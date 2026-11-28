@@ -47,6 +47,27 @@ def main() -> int:
             check((common.CHECKS / f"{c}.test.mjs").exists() or (common.CHECKS / f"{c}.py").exists(),
                   f"S-1 {s['id']}: missing hidden check {c}")
 
+    # S-1b: TF_STRESS_EXTRA adds scenarios, fixtures and hidden checks kept outside the repository
+    import tempfile
+    with tempfile.TemporaryDirectory() as ex:
+        ex = Path(ex)
+        for d in ("library", "fixtures/blind-app", "checks"):
+            (ex / d).mkdir(parents=True)
+        (ex / "library" / "x.yaml").write_text("scenarios:\n  - {id: BLIND-T1, name: x, category: Loop speed, engine: model, "
+                                               "fixture: blind-app, input: x, expect: {check: blind_t1}}\n")
+        (ex / "checks" / "blind_t1.test.mjs").write_text("")
+        saved = common.EXTRA
+        common.EXTRA = ex
+        try:
+            errs = []
+            got = [s["id"] for s in common.load_library(errs)]
+            check("BLIND-T1" in got and not errs, f"S-1b extra library: {errs} {got[-3:]}")
+            check(common.fixture_dir("blind-app") == ex / "fixtures" / "blind-app"
+                  and common.check_dir("blind_t1") == ex / "checks" and common.check_dir("typo") == common.CHECKS,
+                  "S-1b extra fixture and check lookup")
+        finally:
+            common.EXTRA = saved
+
     # S-2: a typo in a scenario is an error, not a silently skipped check
     bad = common.LIBRARY / "zz_test_bad.yaml"
     bad.write_text("id: BAD-1\nname: x\ncategory: Nope\nengine: model\nexpect: {outcom: delivered}\nsetup: [{fault: nope}]\n")

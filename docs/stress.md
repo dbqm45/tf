@@ -98,6 +98,10 @@ wraps every registered hook without changing its behaviour and logs its duration
              human_change_lost]
 ```
 
+**Scenarios outside the repository:** `TF_STRESS_EXTRA=<dir>` adds `<dir>/library/*.yaml`, `<dir>/fixtures/<name>/` and
+`<dir>/checks/<name>.test.mjs` — for a blind set written by an independent author, whose hidden tests and reference
+solutions must not reach the factory's repository (nor its authors). A `config` fault with `tiers` rebuilds the agents.
+
 Unknown keys, faults and categories are errors (`tools/stress.py check`): a typo must not switch a check off.
 
 ## Reading the report

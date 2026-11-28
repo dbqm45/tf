@@ -17,6 +17,24 @@ LIBRARY = STRESS / "library"
 CORPUS = STRESS / "corpus"
 FIXTURES = STRESS / "fixtures"
 CHECKS = STRESS / "checks"
+# TF_STRESS_EXTRA=<dir>: scenarios kept outside the repository (library/*.yaml, fixtures/<name>/, checks/<name>.test.mjs),
+# e.g. a blind set whose hidden tests and reference solutions the factory's authors never read.
+EXTRA = Path(os.environ["TF_STRESS_EXTRA"]).resolve() if os.environ.get("TF_STRESS_EXTRA") else None
+
+
+def fixture_dir(name: str) -> Path | None:
+    for base in (FIXTURES, EXTRA / "fixtures" if EXTRA else None):
+        if base is not None and (base / name).is_dir():
+            return base / name
+    return None
+
+
+def check_dir(name: str) -> Path:
+    """The checks directory that has the hidden check `name` (the repository's, else TF_STRESS_EXTRA's)."""
+    if EXTRA and not any((CHECKS / f).exists() for f in (name, f"{name}.test.mjs", f"{name}.py")):
+        if any((EXTRA / "checks" / f).exists() for f in (name, f"{name}.test.mjs", f"{name}.py")):
+            return EXTRA / "checks"
+    return CHECKS
 sys.path.insert(0, str(ROOT / "core" / "factory" / "_vendor"))
 import yaml  # noqa: E402  (the factory's vendored PyYAML)
 
@@ -79,7 +97,8 @@ def load_library(errors: list[str] | None = None) -> list[dict]:
     (a typo must not silently switch a check off)."""
     out, seen = [], set()
     errors = errors if errors is not None else []
-    for f in sorted(LIBRARY.glob("*.yaml")):
+    extra = sorted((EXTRA / "library").glob("*.yaml")) if EXTRA else []
+    for f in sorted(LIBRARY.glob("*.yaml")) + extra:
         doc = load_yaml(f)
         for s in doc.get("scenarios", [doc] if "id" in doc else []):
             sid = s.get("id", f"?{f.name}")
@@ -161,7 +180,7 @@ def template(fixture: str, work: Path, layout: str = "default", packs: str = "no
     dest = work / "_templates" / f"{fixture}-{layout}-{packs}"
     if dest.exists():
         shutil.rmtree(dest)
-    src = FIXTURES / fixture if (FIXTURES / fixture).is_dir() else ROOT / "tools" / "bench" / "fixture"
+    src = fixture_dir(fixture) or ROOT / "tools" / "bench" / "fixture"
     shutil.copytree(src, dest)
     if (dest / "_quality-gate.json").exists():            # the bench fixture keeps its gate config aside
         (dest / ".claude").mkdir(exist_ok=True)
@@ -297,6 +316,8 @@ def apply_faults(proj: Path, setup: list[dict], env: dict, work: Path, fixture: 
                 cur[top] = {**(cur.get(top) or {}), **vals} if isinstance(vals, dict) else vals
             f_cfg.parent.mkdir(parents=True, exist_ok=True)
             f_cfg.write_text(yaml.safe_dump(cur, allow_unicode=True, sort_keys=False), encoding="utf-8")
+            if "tiers" in (f.get("values") or {}):   # tier models live in the generated agents: rebuild them
+                run([sys.executable, ".tf/factory/build.py"], proj, env=clean_env(), timeout=300)
             if git(proj, "status", "--porcelain").stdout.strip():
                 _commit(proj, "chore: project configuration")
         elif kind == "env":

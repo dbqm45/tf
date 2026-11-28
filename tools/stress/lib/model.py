@@ -15,7 +15,7 @@ import sys
 import time
 from pathlib import Path
 
-from common import CHECKS, STRESS, apply_faults, clean_env, copy_project, duration, git, run, stats, template
+from common import CHECKS, STRESS, apply_faults, check_dir, clean_env, copy_project, duration, git, run, stats, template
 
 PY = sys.executable
 
@@ -306,6 +306,7 @@ def collect(proj: Path, base: str = "main") -> dict:
 
 
 def hidden_check(name: str, proj: Path) -> dict:
+    CHECKS = check_dir(name)
     f = CHECKS / name
     if f.suffix == ".mjs" or (CHECKS / f"{name}.test.mjs").exists():
         f = f if f.suffix == ".mjs" else CHECKS / f"{name}.test.mjs"
