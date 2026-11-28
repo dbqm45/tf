@@ -6,7 +6,7 @@ many inputs, task sizes, ways of working and broken environments: a library of d
 thresholds, PASS / FAIL with the exact reason, and a report that ranks the hotspots.
 
 ```sh
-python3 tools/stress.py list                          # the library (53 scenarios), with categories and tags
+python3 tools/stress.py list                          # the library (54 scenarios), with categories and tags
 python3 tools/stress.py run --engine mech             # no model, no cost, a few minutes
 python3 tools/stress.py run --suite smoke --yes       # the smoke set: mech + a handful of model runs
 python3 tools/stress.py run --engine model --concurrency 4 --yes
@@ -106,5 +106,8 @@ wall time, the most expensive calls (count, seconds each, errors), wasted calls 
 model calls per run, the edge cases each mech probe got wrong — and, for every failed model scenario, its timeline.
 `compare` flags a scenario that went from PASS to FAIL, a model run slower or costlier than the thresholds, a mech
 case that broke, and a mech call that got 50% slower.
+
+CI (`factory-checks.yml`, job `stress-edge`) runs `run --suite edge --engine mech` on every pull request: the four
+corpora, correctness only (about 45 s). The speed thresholds depend on the machine, so they stay a local measurement.
 
 The tests: `python3 tests/test_stress.py` (no model: the fake claude `tools/stress/fake_claude.py`).

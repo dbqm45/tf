@@ -32,6 +32,21 @@ jobs:
       - name: pdi contract copies match the release tag (tools/pdi-contract.json)
         run: python3 tools/sync_contract.py check
 
+  stress-edge:
+    # tf stress without a model (docs/stress.md): the corpora of edge-case inputs — task weight, input recognition, guard
+    # evasions and false denies, TDD gate sequences. Correctness only: the speed thresholds of the other mech scenarios
+    # depend on the machine, so they stay a local measurement (python3 tools/stress.py run --engine mech).
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python3 tools/stress.py run --suite edge --engine mech --out .work/stress/ci
+
   addons:
     runs-on: ubuntu-latest
     timeout-minutes: 10
