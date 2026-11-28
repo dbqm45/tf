@@ -273,6 +273,20 @@ def main() -> int:
         r = work(s, "--once", "--budget", "2", "--dry-run")
         check(r.returncode == 0 and "--model sonnet" in r.stdout,
               f"WO-20c: work.model goes to the session as --model: {r.returncode} {r.stdout}{r.stderr}")
+        (s / ".tf" / "config" / "config.yaml").write_text("work:\n  model: opus\n  model_by_weight: {heavy: sonnet}\n",
+                                                         encoding="utf-8")
+        r = work(s, "--once", "--budget", "2", "--dry-run")
+        check(r.returncode == 2 and "work.model_by_weight" in r.stdout,
+              f"WO-20d: an unknown weight in work.model_by_weight → refusal: {r.returncode} {r.stdout}")
+        tj = s / CHANGES / "IMP-9" / "task.json"
+        saved_task = tj.read_text(encoding="utf-8")
+        tj.write_text(json.dumps({**json.loads(saved_task), "weight": "normal"}), encoding="utf-8")
+        (s / ".tf" / "config" / "config.yaml").write_text("work:\n  model: opus\n  model_by_weight: {normal: sonnet}\n",
+                                                         encoding="utf-8")
+        r = work(s, "--once", "--budget", "2", "--dry-run")
+        check(r.returncode == 0 and "--model sonnet" in r.stdout and "work.model_by_weight" in r.stdout,
+              f"WO-20e: a normal task gets the model of its weight: {r.returncode} {r.stdout}{r.stderr}")
+        tj.write_text(saved_task, encoding="utf-8")
         (s / ".tf" / "config" / "config.yaml").write_text("work:\n  task_budget_usd: 5\n", encoding="utf-8")
         r = work(s, "--once", "--budget", "2")
         wt9 = s / ".tf" / "worktrees" / "IMP-9"

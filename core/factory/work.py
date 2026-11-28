@@ -52,7 +52,7 @@ LOG = Path(".tf") / "logs" / "work.jsonl"
 MANIFEST = Path(".claude") / "factory-manifest.json"
 OWN_CONFIG = Path(".tf") / "config"
 OPEN_STAGES = ("intake", "spec", "plan", "implementation", "review")
-DEFAULTS = {"budget_usd": 0, "task_budget_usd": 20, "permission_mode": "acceptEdits", "lock_hours": 6, "timeout_minutes": 180, "model": ""}
+DEFAULTS = {"budget_usd": 0, "task_budget_usd": 20, "permission_mode": "acceptEdits", "lock_hours": 6, "timeout_minutes": 180, "model": "", "model_by_weight": {}}
 # unattended, nobody answers a permission question: in -p mode a tool outside the allowed list is rejected.
 # acceptEdits (default) accepts file edits in the working directory (worktree) — without it the loop cannot write code, because
 # the factory settings do not allow Edit/Write (pilot 2026-11-15); dontAsk rejects edits too; broader modes are out
@@ -315,6 +315,28 @@ def session_settings(wt: Path) -> Path:
 MODEL = re.compile(r"[A-Za-z][A-Za-z0-9.\[\]_-]{1,63}")   # an alias (sonnet, opus) or a model id
 
 
+WEIGHTS = ("light", "quick", "normal", "full")
+
+
+def task_model(root: Path, task: dict, by_weight: dict, default: str | None) -> tuple[str | None, str]:
+    """work.model_by_weight: the session model for the task's weight (task.json, else the proposal from ticket.md);
+    a weight without an entry — work.model. Returns (model, why)."""
+    if not by_weight:
+        return default, ""
+    weight = task.get("weight")
+    if weight not in WEIGHTS:
+        try:
+            spec = importlib.util.spec_from_file_location("tf_task_weight_work",
+                                                          Path(__file__).resolve().with_name("task_weight.py"))
+            tw = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(tw)
+            weight = tw.propose(root, task["key"]).get("weight")
+        except Exception:  # noqa: BLE001 — no proposal: the default model
+            weight = None
+    chosen = by_weight.get(weight) if weight else None
+    return (chosen, f"weight {weight}, work.model_by_weight") if chosen else (default, "")
+
+
 def agent_command(key: str, budget: str, mode: str, wt: Path | None = None, plugin_layout: bool = False,
                   model: str | None = None) -> list[str]:
     agent = shlex.split(os.environ.get("TF_WORK_AGENT") or "claude")
@@ -500,6 +522,12 @@ def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | No
     if model and not MODEL.fullmatch(model):
         print(f"✗ work.model \"{clean(model, 40)}\": give a model alias (sonnet, opus) or a model id")
         return 2
+    by_weight = cfg.get("model_by_weight") or {}
+    if not isinstance(by_weight, dict) or any(w not in WEIGHTS or not MODEL.fullmatch(str(m or ""))
+                                              for w, m in by_weight.items()):
+        print("✗ work.model_by_weight: a map of weights (light, quick, normal, full) to model aliases or ids, "
+              "e.g. {normal: sonnet, light: sonnet}")
+        return 2
     if base is not None and (not base or base.startswith("-") or CONTROL.search(base)):
         print("✗ --base: give a branch name or a commit")
         return 2
@@ -532,10 +560,13 @@ def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | No
                 return 2
             print(f"• {msg}")
             continue
+        run_model, why = task_model(root, task, by_weight, model)
         if dry:
             print(f"• task: {k} — {clean(task.get('title'))}")
+            if why:
+                print(f"• model: {run_model} ({why})")
             print(f"• worktree: {(root / WORKTREES / k).as_posix()} (branch story/{k.lower()} from {base or 'HEAD'})")
-            print(f"• command: {shlex.join(agent_command(k, budget, mode, root / WORKTREES / k, has_plugin(root), model))}")
+            print(f"• command: {shlex.join(agent_command(k, budget, mode, root / WORKTREES / k, has_plugin(root), run_model))}")
             return 0
         ok, note = claim(root, k, float(cfg.get("lock_hours") or 6))
         if not ok:
@@ -562,12 +593,13 @@ def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | No
                 return 2
             watched = control_set(root, wt)
             before = snapshot(root, [*watched, ".git/hooks", ".git/config"])
-            print(f"• {k}: /tf-task loop in {wt.as_posix()}, limit {budget} USD")
+            print(f"• {k}: /tf-task loop in {wt.as_posix()}, limit {budget} USD"
+                  + (f", model {run_model} ({why})" if why else ""))
             write_log(root, {"key": k, "event": "start", "run": run_id, "started": started, "budget_usd": float(budget),
                              "worktree": wt.relative_to(root).as_posix()})   # before the agent: an interruption counts too
             out = ""
             try:
-                proc = subprocess.run(agent_command(k, budget, mode, wt, has_plugin(wt), model), cwd=wt, env=agent_env(),
+                proc = subprocess.run(agent_command(k, budget, mode, wt, has_plugin(wt), run_model), cwd=wt, env=agent_env(),
                                       stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
                                       timeout=float(cfg.get("timeout_minutes") or 180) * 60)
                 code, out = proc.returncode, proc.stdout or ""

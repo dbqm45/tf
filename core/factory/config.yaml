@@ -569,5 +569,9 @@ work:
   lock_hours: 6
   timeout_minutes: 180
   model: ""
+  # model_by_weight: the session model per task weight, e.g. {normal: sonnet, light: sonnet}; a weight without an entry
+  # uses `model` (unattended work takes no full-weight task). Measured with tf stress (docs/stress.md): Sonnet ~40% faster
+  # and ~half the cost on S/M tasks, slightly more cautious with suspicious stories. Empty — off.
+  model_by_weight: {}
 # Extra environment variables for the agent (e.g. GITHUB_TOKEN) you provide in your own environment: TF_WORK_ENV_ALLOW=GITHUB_TOKEN
 # — deliberately not here, because this file comes with the repository.
