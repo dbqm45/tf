@@ -1151,20 +1151,35 @@ def cmd_finish_slice(run_dir: Path, slice_id: str, files: str, message: str, pro
     code = cmd_step(run_dir, slice_id, [f"R{rnd}", "verify", "run"], project)
     if code:
         return code
-    code = cmd_verify(run_dir, slice_id, files, command, timeout, project, full, force)
+    # the security scan reads the same tree as verify: it runs alongside it (tf stress: ~3 s of semgrep per slice
+    # hidden behind the tests); its result counts only after a green verify
+    scanner = HERE / "security_scan.py"
+    scan = None
+    if scanner.is_file():
+        args = [sys.executable, str(scanner), "scan", "--slice", slice_id, "--attempt", str(rnd),
+                "--out", str(run_dir / "security" / slice_id)]
+        scan = subprocess.Popen(args, cwd=project, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace",
+                                env={**os.environ, "CLAUDE_PROJECT_DIR": str(project), "PYTHONUTF8": "1"})
+    try:
+        code = cmd_verify(run_dir, slice_id, files, command, timeout, project, full, force)
+    except BaseException:
+        if scan is not None:
+            scan.kill()
+        raise
     if code:
+        if scan is not None:
+            scan.kill()
+            scan.communicate()
         cmd_step(run_dir, slice_id, [f"R{rnd}", "verify", "fail"], project)
         print(f"GATE {slice_id}: FAIL (verify, attempt {rnd}/{MAX_ROUNDS}) — fix it and repeat finish-slice (the next round)")
         return code
     cmd_step(run_dir, slice_id, [f"R{rnd}", "verify", "pass"], project)
     summary.append("verify green")
-    scanner = HERE / "security_scan.py"
-    if scanner.is_file():
+    if scan is not None:
         cmd_step(run_dir, slice_id, [f"R{rnd}", "scan", "run"], project)
-        args = [sys.executable, str(scanner), "scan", "--slice", slice_id, "--attempt", str(rnd),
-                "--out", str(run_dir / "security" / slice_id)]
-        r = subprocess.run(args, cwd=project, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           env={**os.environ, "CLAUDE_PROJECT_DIR": str(project), "PYTHONUTF8": "1"})
+        out, err = scan.communicate()
+        r = subprocess.CompletedProcess(args, scan.returncode, out, err)
         gate = [ln for ln in r.stdout.splitlines() if ln.startswith(("GATE", "STOP", "Reason:", "Needed", "Resume:"))]
         if r.returncode != 0:
             cmd_step(run_dir, slice_id, [f"R{rnd}", "scan", "fail"], project)
