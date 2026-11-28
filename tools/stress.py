@@ -35,6 +35,8 @@ Standard library only (plus the factory's vendored PyYAML).
 from __future__ import annotations
 
 import argparse
+import statistics
+import threading
 import json
 import os
 import subprocess
@@ -108,10 +110,38 @@ def run_one(sc: dict, work: Path, o) -> dict:
     return base
 
 
-def consent(o, n: int, budget: float) -> bool:
-    if o.yes or n == 0:
+def history_costs(dirs: list[Path]) -> dict:
+    """Median cost per scenario id from earlier result.json files (an estimate before a paid campaign)."""
+    seen = {}
+    for d in dirs:
+        for f in sorted(d.glob("*/result.json")) + ([d / "result.json"] if (d / "result.json").is_file() else []):
+            try:
+                for r in json.loads(f.read_text(encoding="utf-8")).get("scenarios", []):
+                    c = (r.get("profile") or {}).get("cost_usd")
+                    if r.get("engine") == "model" and c and r.get("verdict") != "ERROR":
+                        seen.setdefault(r["id"], []).append(float(c))
+            except (OSError, ValueError, AttributeError):
+                continue
+    return {k: statistics.median(v) for k, v in seen.items()}
+
+
+def estimate(model_s: list[dict], hist: dict) -> tuple[float, int]:
+    """(estimated USD, runs without history): a run without history counts as half its session budget."""
+    known = [hist[s["id"]] for s in model_s if s["id"] in hist]
+    unknown = [float(s.get("budget", 3)) / 2 for s in model_s if s["id"] not in hist]
+    return sum(known) + sum(unknown), len(unknown)
+
+
+def consent(o, n: int, budget: float, est: tuple[float, int] | None = None) -> bool:
+    if n == 0:
         return True
-    print(f"{n} model run(s), up to ${budget:.0f} in tokens. Continue? [y/N] ", end="", flush=True)
+    if est is not None:
+        cap = f" · campaign limit ${o.max_total_usd:.0f}" if getattr(o, "max_total_usd", None) else ""
+        print(f"{n} model run(s): estimated ${est[0]:.0f} (from earlier runs; {est[1]} without history counted as half "
+              f"their budget){cap}; at most ${budget:.0f} by the session budgets.")
+    if o.yes:
+        return True
+    print("Continue? [y/N] ", end="", flush=True)
     return sys.stdin.readline().strip().lower() in ("y", "yes", "t", "tak")
 
 
@@ -127,7 +157,8 @@ def cmd_run(o) -> int:
         return 2
     mech_s = [s for s in chosen if s["engine"] == "mech"]
     model_s = [s for s in chosen if s["engine"] == "model"] * max(1, o.repeat)
-    if not consent(o, len(model_s), sum(float(s.get("budget", 3)) for s in model_s)):
+    hist = history_costs([ROOT / ".work" / "stress", *[Path(d) for d in (o.history or [])]])
+    if not consent(o, len(model_s), sum(float(s.get("budget", 3)) for s in model_s), estimate(model_s, hist)):
         return 2
     out = Path(o.out or ROOT / ".work" / "stress" / datetime.now().strftime("%Y%m%d-%H%M%S")).resolve()
     work = out / "work"
@@ -140,13 +171,26 @@ def cmd_run(o) -> int:
         for s in model_s:
             mech.template(s.get("fixture", "node-tasks"), work, s.get("layout", "default"),
                           "pack-it" if s.get("fixture", "node-tasks") == "node-tasks" else "none")
-        reps = {}
+        reps, spent, lock = {}, [0.0], threading.Lock()
 
         def go(sc):
             ns = argparse.Namespace(**vars(o))
-            reps[sc["id"]] = reps.get(sc["id"], -1) + 1
-            ns._rep = reps[sc["id"]]
+            with lock:
+                reps[sc["id"]] = reps.get(sc["id"], -1) + 1
+                ns._rep = reps[sc["id"]]
+                # --max-total-usd: no new run once the spend so far plus this run's estimate would pass the limit
+                need = hist.get(sc["id"], float(sc.get("budget", 3)) / 2)
+                if o.max_total_usd and spent[0] + need > o.max_total_usd:
+                    return {"id": sc["id"], "name": sc.get("name", ""), "category": sc["category"], "engine": "model",
+                            "tags": sc["tags"], "description": sc.get("description", ""), "verdict": "SKIP",
+                            "repeat": ns._rep, "wall_s": 0, "profile": {},
+                            "checks": [{"name": "campaign limit", "ok": False,
+                                        "actual": f"${spent[0]:.2f} spent + ~${need:.2f}",
+                                        "expected": f"≤ ${o.max_total_usd:.2f} (--max-total-usd)"}]}
+                spent[0] += need                     # reserved; replaced by the real cost when the run ends
             r = run_one(sc, work, ns)
+            with lock:
+                spent[0] += ((r.get("profile") or {}).get("cost_usd") or 0) - need
             r["repeat"] = ns._rep
             return r
 
@@ -284,6 +328,9 @@ def main(argv: list[str]) -> int:
             r.add_argument("--scenario", nargs="*")
             r.add_argument("--engine", default="all")
             r.add_argument("--repeat", type=int, default=1)
+            r.add_argument("--max-total-usd", type=float, default=None,
+                           help="stop starting model runs once the campaign's spend would pass this many USD")
+            r.add_argument("--history", nargs="*", help="more result directories for the cost estimate")
         else:
             r.add_argument("--scenario", required=True)
             r.add_argument("--sizes", default="1,2,4")

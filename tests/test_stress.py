@@ -122,6 +122,15 @@ def main() -> int:
         check(pr["cost_usd"] == 1.75 and pr["turns"] == 10 and pr["models"] == {"m": 1.75} and pr["wall_s"] == 30.0,
               f"S-5c two sessions summed: {pr['cost_usd']} {pr['turns']} {pr['models']} {pr['wall_s']}")
 
+        # S-5d: --max-total-usd skips model runs that would pass the campaign limit (the estimate comes first)
+        out = work / "capped"
+        r = subprocess.run([sys.executable, str(ROOT / "tools" / "stress.py"), "run", "--scenario", "LOOP-001",
+                            "--repeat", "2", "--claude", f"{sys.executable} {FAKE}", "--max-total-usd", "0.05", "--yes",
+                            "--out", str(out)], capture_output=True, text=True, timeout=600)
+        res = json.loads((out / "result.json").read_text()) if (out / "result.json").is_file() else {"scenarios": []}
+        check("estimated $" in r.stdout and [x["verdict"] for x in res["scenarios"]] == ["SKIP", "SKIP"],
+              f"S-5d campaign limit: {r.stdout[-400:]} {[x['verdict'] for x in res['scenarios']]}")
+
         # S-6: the model engine end to end with the fake claude (node fixture): PASS, profile, probe log
         sc = {"id": "T-MODEL", "name": "fake typo", "category": "Loop speed", "engine": "model", "fixture": "node-tasks",
               "input": "typo", "budget": 1, "tags": [],
