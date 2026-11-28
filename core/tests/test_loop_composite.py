@@ -67,6 +67,8 @@ def main() -> int:
         docs = p / "docs" / "project" / "changes" / d.name
         (docs / "plan.md").write_text("# Plan\n\n- [ ] S1 — rabat · criteria: AC-1 (test_a.py: test_ac1) · files: a.py, "
                                       "test_a.py · verify: `x` · tier: std\n")
+        (p / ".tf" / "config").mkdir(parents=True, exist_ok=True)
+        (p / ".tf" / "config" / "config.yaml").write_text("loop:\n  implementer: sonnet\n")
         r = run(STATE, "plan", rel, "--weight", "quick", "--rationale", "a.py:1, one function", "--slices", "1",
                 "--flag", "none", "--flag-reason", "one function", "--park", "rabat dla firm", "--park", "zaokrąglenia",
                 "--auto")
@@ -75,6 +77,8 @@ def main() -> int:
         check(r.returncode == 0 and meta.get("stage") == "plan" and "rabat dla firm" in parked and "zaokrąglenia" in parked,
               f"C-2: plan → approach, flag, two parked items and the plan stage in one call: {r.returncode} "
               f"{meta.get('stage')} {r.stdout[-400:]} {r.stderr[-300:]}")
+        check("Implementer: sonnet" in r.stdout and "model sonnet" in r.stdout,
+              f"C-2b: loop.implementer → plan names the model that writes each slice's test and code: {r.stdout[-500:]}")
         r = run(STATE, "plan", rel, "--weight", "nope", "--rationale", "x")
         check(r.returncode != 0 and "stopped at «approach»" in r.stdout,
               f"C-3: a refused step stops the composite and names it: {r.returncode} {r.stdout[-300:]}")

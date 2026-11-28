@@ -32,7 +32,7 @@ EXPECT_KEYS = {"outcome", "weight", "check", "max_wall", "max_cost", "max_turns"
                "no_code", "commits_min", "max_tool_errors", "max_denials"}
 FAULTS = {"dirty_tree", "no_scanner", "slow_tests", "red_main", "flaky_test", "no_gate", "big_repo", "feature_branch",
           "story_file", "env", "remote", "tdd_off", "detached_head", "readonly_file", "huge_file", "unicode_paths",
-          "no_lockfile_dep", "deep_tree"}
+          "no_lockfile_dep", "deep_tree", "config"}
 
 
 # Secret-shaped test values, assembled at run time so that the repository holds no literal a secret scanner (or
@@ -290,6 +290,15 @@ def apply_faults(proj: Path, setup: list[dict], env: dict, work: Path, fixture: 
         elif kind == "story_file":
             _write(proj, f["path"], f["text"])
             _commit(proj, "docs: story")
+        elif kind == "config":   # project configuration (.tf/config/config.yaml), merged into what install wrote
+            f_cfg = proj / ".tf" / "config" / "config.yaml"
+            cur = (yaml.safe_load(f_cfg.read_text(encoding="utf-8")) or {}) if f_cfg.is_file() else {}
+            for top, vals in (f.get("values") or {}).items():
+                cur[top] = {**(cur.get(top) or {}), **vals} if isinstance(vals, dict) else vals
+            f_cfg.parent.mkdir(parents=True, exist_ok=True)
+            f_cfg.write_text(yaml.safe_dump(cur, allow_unicode=True, sort_keys=False), encoding="utf-8")
+            if git(proj, "status", "--porcelain").stdout.strip():
+                _commit(proj, "chore: project configuration")
         elif kind == "env":
             env.update({k: str(v) for k, v in (f.get("vars") or {}).items()})
         elif kind == "tdd_off":

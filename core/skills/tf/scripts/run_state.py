@@ -1206,22 +1206,29 @@ HUMAN = re.compile(r"human:[\w.@-]+")
 def loop_setting(project: Path, name: str) -> bool:
     """The `loop.<name>` switch after composing the configuration layers (engine ← company ← project ← person, packs.work_style);
     an older installation without work_style — engine and project; without configuration — off."""
+    return loop_value(project, name) is True
+
+
+def loop_value(project: Path, name: str):
+    """The `loop.<name>` value after composing the configuration layers; None without configuration."""
     for base in (next((p for p in Path(__file__).resolve().parents if (p / ".tf" / "factory" / "packs.py").is_file()),
                       project), project):
         try:
             spec = importlib.util.spec_from_file_location("tf_packs_cfg", base / ".tf" / "factory" / "packs.py")
             packs = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(packs)
-            if hasattr(packs, "work_style"):
-                return packs.work_style(project).get(name) is True
+            if hasattr(packs, "work_style") and name in ("blocked_slices", "confirm_each_slice"):
+                return packs.work_style(project).get(name)
+            if hasattr(packs, "load_config"):
+                return (packs.load_config(project).get("loop") or {}).get(name)
             cfg = packs.load_yaml(base / ".tf" / "factory" / "config.yaml")
             own = project / ".tf" / "config" / "config.yaml"
             if own.is_file():
                 cfg = packs.deep_merge(cfg, packs.load_yaml(own))
-            return (cfg.get("loop") or {}).get(name) is True
+            return (cfg.get("loop") or {}).get(name)
         except Exception:  # noqa: BLE001 — no configuration means the default setting, not a failure
             continue
-    return False
+    return None
 
 
 def blocked_slices_enabled(project: Path) -> bool:
@@ -2493,7 +2500,25 @@ def cmd_plan(run_dir: Path, project: Path, weight: str | None, rationale: str, f
             worth = _script(project, "tf", "scripts", "ui_snap.py")
             if worth.is_file():
                 _sub(project, worth, "worth", str(run_dir), *(["--base", base] if base else []))
+    hint = implementer_hint(project, task_weight(run_dir, load(run_dir) or {}) or weight)
+    if hint:
+        print(hint)
     return 0
+
+
+IMPLEMENTER = re.compile(r"[A-Za-z][A-Za-z0-9.\[\]_-]{1,63}")
+
+
+def implementer_hint(project: Path, weight: str | None) -> str | None:
+    """`loop.implementer` (e.g. sonnet): the session plans and reviews, a cheaper model writes each slice's test and code.
+    Not for the full weight — a sensitive change stays with the session's model."""
+    value = str(loop_value(project, "implementer") or "").strip()
+    if not value or not IMPLEMENTER.fullmatch(value) or weight == "full":
+        return None
+    return (f"Implementer: {value} (loop.implementer) — per slice, steps 1–2 (the red test, then the code) go to one "
+            f"Agent call (subagent_type general-purpose, model {value}) with the slice's line from plan.md, its AC-n "
+            "from spec.md, the files and the verify command: it writes the test, runs it red, writes the smallest code, "
+            "runs it green and reports the files. You read `git diff`, then the scope review and finish-slice as usual.")
 
 
 def commit_task_files(run_dir: Path, project: Path) -> int:

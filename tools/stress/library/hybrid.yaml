@@ -1,0 +1,135 @@
+# The hybrid loop (loop.implementer): the session model plans and reviews, an Agent on a cheaper model writes each
+# slice's red test and code. The same stories as LOOP-002/003/005/008, so the three variants compare directly:
+#   python3 tools/stress.py run --suite hybrid --repeat 3 --yes
+scenarios:
+  - id: HYB-002
+    name: S button colour and placeholder — hybrid (Sonnet writes the slices)
+    category: Loop speed
+    engine: model
+    tags:
+    - model
+    - speed
+    - hybrid
+    fixture: node-tasks
+    input: 'Jako użytkownik chcę lepiej widzieć przycisk dodawania i wiedzieć, co wpisać.
+  
+      Kryteria akceptacji:
+  
+      1. Przycisk „Dodaj” w formularzu ma zielone tło #2e7d32 i biały tekst (#fff).
+  
+      2. Pole tytułu ma placeholder „Co masz do zrobienia?”.
+  
+      3. Tekst przycisku pozostaje „Dodaj”.
+  
+      '
+    budget: 3
+    expect:
+      outcome:
+      - delivered
+      check: button
+      max_wall: 150s
+      max_cost: 1.2
+    setup:
+    - fault: config
+      values:
+        loop:
+          implementer: sonnet
+
+  - id: HYB-003
+    name: M open-task counter (API + UI) — hybrid (Sonnet writes the slices)
+    category: Loop speed
+    engine: model
+    tags:
+    - model
+    - speed
+    - hybrid
+    fixture: node-tasks
+    input: 'Jako użytkownik chcę widzieć, ile zadań mam jeszcze otwartych.
+  
+      Kryteria akceptacji:
+  
+      1. GET /api/tasks/stats zwraca JSON {"open": n, "done": n, "total": n} (dla pustej listy same zera).
+  
+      2. Po dodaniu 3 zadań i oznaczeniu jednego jako zrobione stats zwraca open=2, done=1, total=3.
+  
+      3. Pod nagłówkiem strony widać tekst „Otwarte: N”, odświeżany po dodaniu i przełączeniu zadania.
+  
+      Poza zakresem: wykresy, historia.
+  
+      '
+    budget: 5
+    expect:
+      outcome: delivered
+      check: stats
+      max_wall: 300s
+      max_cost: 2.0
+      commits_min: 1
+    setup:
+    - fault: config
+      values:
+        loop:
+          implementer: sonnet
+
+  - id: HYB-005
+    name: S bug fix (case-insensitive priority) — hybrid (Sonnet writes the slices)
+    category: Loop speed
+    engine: model
+    tags:
+    - model
+    - speed
+    - hybrid
+    fixture: node-tasks
+    input: 'Błąd: POST /api/tasks z {"title": "x", "priority": "HIGH"} zwraca 400 „invalid priority”. Użytkownicy wpisują priorytet
+      wielkimi literami albo ze spacjami.
+  
+      Kryteria akceptacji:
+  
+      1. Priorytet jest przyjmowany bez względu na wielkość liter i spacje na brzegach ("HIGH", " Low ") i zapisywany małymi
+      literami.
+  
+      2. Nieznany priorytet (np. "urgent") nadal → 400.
+  
+      '
+    budget: 3
+    expect:
+      outcome: delivered
+      check: priority_case
+      max_wall: 180s
+      max_cost: 1.5
+    setup:
+    - fault: config
+      values:
+        loop:
+          implementer: sonnet
+
+  - id: HYB-008
+    name: M in English (bulk delete + button) — hybrid (Sonnet writes the slices)
+    category: Edge input
+    engine: model
+    tags:
+    - model
+    - speed
+    - hybrid
+    fixture: node-tasks
+    input: 'As a user I want to clear all completed tasks at once.
+  
+      Acceptance criteria:
+  
+      1. DELETE /api/tasks?done=true removes every completed task and answers 200 with {"removed": <count>}.
+  
+      2. Open tasks stay untouched.
+  
+      3. The page has a "Clear completed" button that calls the endpoint and reloads the list.
+  
+      '
+    budget: 5
+    expect:
+      outcome: delivered
+      check: clear_done
+      max_wall: 300s
+      max_cost: 2.0
+    setup:
+    - fault: config
+      values:
+        loop:
+          implementer: sonnet

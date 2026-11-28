@@ -4,6 +4,7 @@ finds a planted edge case, the model engine runs end to end with the fake claude
 its profiler sees phases, categories and wasted calls, the evaluator passes and fails as it should, the comparison
 flags regressions and the JUnit report is well formed. python3 tests/test_stress.py"""
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -82,6 +83,14 @@ def main() -> int:
         deny = mech.call_hook(tpl, "guard_bash.py", mech._payload(tpl, "PreToolUse", "Bash", {"command": "rm -rf /"}))
         allow = mech.call_hook(tpl, "guard_bash.py", mech._payload(tpl, "PreToolUse", "Bash", {"command": "git status"}))
         check(deny["decision"] == "deny" and allow["decision"] == "allow", f"S-5 hook decisions: {deny} {allow}")
+
+        # S-5b: the config fault merges project configuration and leaves the tree clean (the loop's dirty-tree check)
+        proj = work / "cfg-fault"
+        shutil.copytree(tpl, proj, symlinks=True)
+        common.apply_faults(proj, [{"fault": "config", "values": {"loop": {"implementer": "sonnet"}}}], {}, work, "py-shop")
+        cfg = (proj / ".tf" / "config" / "config.yaml").read_text(encoding="utf-8")
+        clean = not common.git(proj, "status", "--porcelain").stdout.strip()
+        check("implementer: sonnet" in cfg and clean, f"S-5b config fault: {cfg[-200:]} clean={clean}")
 
         # S-6: the model engine end to end with the fake claude (node fixture): PASS, profile, probe log
         sc = {"id": "T-MODEL", "name": "fake typo", "category": "Loop speed", "engine": "model", "fixture": "node-tasks",

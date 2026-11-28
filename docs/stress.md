@@ -6,11 +6,12 @@ many inputs, task sizes, ways of working and broken environments: a library of d
 thresholds, PASS / FAIL with the exact reason, and a report that ranks the hotspots.
 
 ```sh
-python3 tools/stress.py list                          # the library (54 scenarios), with categories and tags
+python3 tools/stress.py list                          # the library (58 scenarios), with categories and tags
 python3 tools/stress.py run --engine mech             # no model, no cost, a few minutes
 python3 tools/stress.py run --suite smoke --yes       # the smoke set: mech + a handful of model runs
 python3 tools/stress.py run --engine model --concurrency 4 --yes
 python3 tools/stress.py capacity --scenario LOOP-002 --sizes 1,2,4 --yes
+python3 tools/stress.py run --suite hybrid --repeat 3 --yes   # loop.implementer: Opus plans, Sonnet writes slices
 python3 tools/stress.py compare old/result.json new/result.json      # regressions, exit 1
 python3 tools/stress.py rescore <out-dir>             # re-profile and re-judge saved runs, no model calls
 ```
@@ -63,7 +64,7 @@ wraps every registered hook without changing its behaviour and logs its duration
 
 `dirty_tree`, `red_main`, `slow_tests`, `flaky_test`, `no_gate`, `no_scanner`, `big_repo`, `huge_file`, `deep_tree`,
 `unicode_paths`, `feature_branch`, `detached_head`, `story_file`, `remote`, `no_lockfile_dep`, `tdd_off`, `env`,
-`readonly_file` — see `apply_faults` in `tools/stress/lib/common.py`.
+`readonly_file`, `config` (project configuration, e.g. `{fault: config, values: {loop: {implementer: sonnet}}}`) — see `apply_faults` in `tools/stress/lib/common.py`.
 
 ## A scenario
 

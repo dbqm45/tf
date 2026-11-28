@@ -515,6 +515,9 @@ loop:
   # scope_review_minutes: the fast lane (weight quick) waits this long for scope-reviewer's answer; then the loop goes on
   # (`run_state.py finish-slice … --review incomplete`) and the PR description says the review was not completed.
   scope_review_minutes: 5
+  # implementer: a model alias or id (e.g. sonnet) — the session plans and reviews, and each slice's red test and code
+  # are written by an Agent on this model (`run_state.py plan` says so). Not for the full weight. Empty — the session writes them.
+  implementer: ""
 
 # Visual check of UI changes in the /tf-task loop (`ui_snap.py worth <run>`): screenshots before/after exist only when it is worth it.
 # No UI files in the plan or the diff = no visual check at all. Yes: at least min_ui_files UI files, or at least min_ui_lines
