@@ -55,13 +55,14 @@ def prompt_for(sc: dict, layout: str) -> str:
     return f"{pfx} {text} --auto --budget {budget}"
 
 
-def run_claude(argv: list[str], cwd: Path, env: dict, timeout_s: float, out: Path) -> dict:
-    """Runs claude with stream-json; every line gets its arrival time (seconds since start) as `_t`."""
-    t0 = time.monotonic()
+def run_claude(argv: list[str], cwd: Path, env: dict, timeout_s: float, out: Path, offset: float = 0.0) -> dict:
+    """Runs claude with stream-json; every line gets its arrival time (seconds since start) as `_t`. With `offset` the
+    session continues an earlier one in the same stream file (appended, times shifted)."""
+    t0 = time.monotonic() - offset
     p = subprocess.Popen(argv, cwd=str(cwd), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          stdin=subprocess.DEVNULL, start_new_session=True)
     killed = False
-    with open(out, "w", encoding="utf-8") as fh:
+    with open(out, "a" if offset else "w", encoding="utf-8") as fh:
         while True:
             line = p.stdout.readline()
             if not line:
@@ -77,7 +78,7 @@ def run_claude(argv: list[str], cwd: Path, env: dict, timeout_s: float, out: Pat
                     continue                      # keep only the start of each model response (its ttft)
             e["_t"] = round(now, 3)
             fh.write(json.dumps(e, ensure_ascii=False) + "\n")
-            if now > timeout_s and not killed:
+            if now - offset > timeout_s and not killed:
                 os.killpg(p.pid, signal.SIGINT)
                 killed = True
     try:
@@ -85,7 +86,7 @@ def run_claude(argv: list[str], cwd: Path, env: dict, timeout_s: float, out: Pat
     except subprocess.TimeoutExpired:
         os.killpg(p.pid, signal.SIGKILL)
         p.wait()
-    return {"wall_s": round(time.monotonic() - t0, 2), "rc": p.returncode, "killed": killed,
+    return {"wall_s": round(time.monotonic() - t0 - offset, 2), "rc": p.returncode, "killed": killed,
             "stderr": (p.stderr.read() or "")[-1500:]}
 
 
@@ -157,7 +158,14 @@ def profile(stream: Path, hooks_log: Path | None = None) -> dict:
             if not parent and e.get("ttft_ms") is not None:
                 ttft.append(e["ttft_ms"] / 1000)
             continue
-        if typ == "result":
+        if typ == "result":                         # a resumed run has one result per session: sum them
+            if result:
+                e = {**e, "total_cost_usd": (result.get("total_cost_usd") or 0) + (e.get("total_cost_usd") or 0),
+                     "num_turns": (result.get("num_turns") or 0) + (e.get("num_turns") or 0),
+                     "duration_api_ms": (result.get("duration_api_ms") or 0) + (e.get("duration_api_ms") or 0),
+                     "modelUsage": {k: {"costUSD": (result.get("modelUsage") or {}).get(k, {}).get("costUSD", 0)
+                                        + (e.get("modelUsage") or {}).get(k, {}).get("costUSD", 0)}
+                                    for k in {*(result.get("modelUsage") or {}), *(e.get("modelUsage") or {})}}}
             result = e
             continue
         if typ == "system" and e.get("subtype") == "permission_denied":
@@ -413,6 +421,28 @@ def score(sc: dict, proj: Path, rr: dict | None = None, faults: list | None = No
             "project": str(proj), "model": model or "default"}
 
 
+RESUME = ("{pfx} {key}\n\nZatwierdzam plan. Kontynuuj realizację do końca bez dalszych pytań: komunikaty commitów "
+          "są Twoje, push i PR według polityki projektu.")
+
+
+def approve_and_resume(sc, proj, env, argv, timeout, out, rr, layout) -> dict:
+    """`approve_plan: true` — a human who approves the plan when the run stops for it (a full-weight task in Auto) and
+    resumes the task in a new session, as at the terminal: `run_state.py approve`, then `/tf-task <KEY>`."""
+    waiting = [p.parent for p in (proj / ".tf" / "runs").glob("*/run.json")
+               if (json.loads(p.read_text(encoding="utf-8")).get("stop_code") == "plan-approval")]
+    if not waiting:
+        return rr
+    d = waiting[0]
+    run([PY, ".claude/skills/tf/scripts/run_state.py", "approve", str(d.relative_to(proj))], proj, env=clean_env())
+    (proj / ".stress" / "approved.json").write_text(json.dumps({"key": d.name, "at_s": rr["wall_s"]}))
+    pfx = "/tf:tf-task" if layout == "plugin" else "/tf-task"
+    i = argv.index("-p")
+    argv2 = [*argv[:i + 1], RESUME.format(pfx=pfx, key=d.name), *argv[i + 2:]]
+    r2 = run_claude(argv2, proj, env, timeout, out, offset=rr["wall_s"])
+    return {**r2, "wall_s": round(rr["wall_s"] + r2["wall_s"], 2), "approved": d.name,
+            "stderr": (rr.get("stderr") or "") + (r2.get("stderr") or "")}
+
+
 def run_model(sc: dict, work: Path, opts) -> dict:
     fixture = sc.get("fixture", "node-tasks")
     layout = sc.get("layout", "default")
@@ -436,5 +466,7 @@ def run_model(sc: dict, work: Path, opts) -> dict:
     out = proj / ".stress" / "stream.jsonl"
     timeout = duration(sc.get("timeout", opts.timeout * 60))
     rr = run_claude(argv, proj, env, timeout, out)
+    if sc.get("approve_plan"):
+        rr = approve_and_resume(sc, proj, env, argv, timeout, out, rr, layout)
     run([PY, ".claude/skills/tf/scripts/dashboard_live.py", "stop", "--project", str(proj)], proj, env=clean_env())
     return score(sc, proj, rr, faults, model)

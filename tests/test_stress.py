@@ -113,6 +113,15 @@ def main() -> int:
         clean = not common.git(proj, "status", "--porcelain").stdout.strip()
         check("implementer: sonnet" in cfg and clean, f"S-5b config fault: {cfg[-200:]} clean={clean}")
 
+        # S-5c: a resumed run (approve_plan) has two sessions in one stream: cost and turns add up
+        st = work / "two-sessions.jsonl"
+        st.write_text("\n".join(json.dumps(e) for e in (
+            {"type": "result", "_t": 10.0, "total_cost_usd": 0.5, "num_turns": 4, "modelUsage": {"m": {"costUSD": 0.5}}},
+            {"type": "result", "_t": 30.0, "total_cost_usd": 1.25, "num_turns": 6, "modelUsage": {"m": {"costUSD": 1.25}}})))
+        pr = model.profile(st)
+        check(pr["cost_usd"] == 1.75 and pr["turns"] == 10 and pr["models"] == {"m": 1.75} and pr["wall_s"] == 30.0,
+              f"S-5c two sessions summed: {pr['cost_usd']} {pr['turns']} {pr['models']} {pr['wall_s']}")
+
         # S-6: the model engine end to end with the fake claude (node fixture): PASS, profile, probe log
         sc = {"id": "T-MODEL", "name": "fake typo", "category": "Loop speed", "engine": "model", "fixture": "node-tasks",
               "input": "typo", "budget": 1, "tags": [],

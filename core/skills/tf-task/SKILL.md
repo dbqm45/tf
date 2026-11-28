@@ -21,7 +21,7 @@ Rules that win over "doing more":
   several in one call. With `--auto` → a STOP block.
 - **Git questions:** the human approves each commit message, the push, the PR title (`--auto`: commit with your
   message, unasked): `references/git-questions.md`.
-- **In parallel:** independent calls in one response (Reads; Write `spec.md` + `plan.md`; `scope-reviewer` with
+- **In parallel:** independent calls in one response (Reads; `spec.md` + `plan.md`; `scope-reviewer` with
   `run_state.py verify`, reused by `finish-slice`).
 - **One action per command:** you do not chain commands with `;`, `&&` or a pipe, no `sed`, `>>` and heredoc —
   Claude Code rejects a compound command when unsupervised. You read with Read, write the plan with Write or Edit.
@@ -55,11 +55,11 @@ prints `Input`, `Key`, `Tracker`, `Next`; do what `Next` says (every kind of inp
 
 ## 0. Start
 **One call:** `run_report.py start "<tytuł>" --story-file <plik> --begin` with `--auto` or `--plan` [`--budget N`]
-(`--story "<treść>"`; an issue: `--key PROJ-123 --source "<skąd>"`) creates the task (the run directory `.tf/runs/<KEY>/`
-outside git; the permanent files `docs/project/changes/<KEY>/`), checks the clean tree, `security_scan.py cooldown`,
+(`--story "<treść>"`; an issue: `--key PROJ-123 --source "<skąd>"`); the file holds the input **verbatim** (weight
+reads it). It creates the task (`.tf/runs/<KEY>/` outside git, `docs/project/changes/<KEY>/` in git), checks the clean tree, `security_scan.py cooldown`,
 creates `story/<slug>` from the default branch, records the intake stage, lists the files, lints the story.
 Exit 3 = a recorded STOP (a dirty tree: the human's edits stay; the cooldown: `tf cooldown --fix`): show it, end.
-   Pass the `Weight: …` line on in one sentence (`references/weight.md`).
+   `Weight: …` in one sentence (`references/weight.md`).
    **Do not skip, before §1:** `⚠ … no related` → work out the narrowest tests-of-`{files}` command from the build files,
    check it on one file, `run_state.py gate-related` (`references/verify-scope.md`); `⚠ scanner:` → AskUserQuestion:
    install it or record the decision (`references/security.md`).
@@ -79,7 +79,7 @@ The intake stage is recorded by `--begin`; follow its `Mode:` line. Can it be do
   split; with `--auto` → STOP with a proposed split (one story per main action).
 - **Against earlier decisions:** grep the story's key terms in other tasks' `spec.md` and `decisions.md`; a contradiction
   or an overlap → a question (update the old spec / go on / stop).
-- A small ambiguity → the conservative option, an **[assumption]**.
+- A small ambiguity → the conservative option, **[assumption]**.
 - **Your approach is a judgement** (`references/weight.md`): one class or label in N templates → `quick`, one slice,
   one parametrized test per criterion, narrow verify, no spec, `plan.md` first; new domain logic across modules →
   `normal`/`full`, spec, slices. You record it with the plan (§2): `--weight … --rationale "<evidence>"`.
@@ -164,9 +164,9 @@ After a STOP: `run_state.py stage <katalog> needs --needs stop --code <kod> --re
 `environment`, `dependency`, `contract`, `permissions` (`references/modes-and-stops.md`).
 
 ## Example
-**Input:** `/tf-task "Jako księgowa chcę zaimportować plik faktur (CSV) i zobaczyć pozycje z błędem." --auto`
+**Input:** `/tf-task "Jako magazynier chcę zaimportować listę produktów (CSV) i zobaczyć wiersze z błędem." --auto`
 
-**Result:** S1 a correct CSV · S2 rows with an error · S3 a rejected file; `parked.md`: duplicates; one PR.
+**Result:** S1 a correct CSV · S2 error rows · S3 a rejected file; `parked.md`: duplicates; one PR.
 
 ## Sources
 - Anthropic, "Prompting Claude Opus 5.5" (platform.claude.com, read 2026-10-20).

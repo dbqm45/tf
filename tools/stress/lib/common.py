@@ -43,7 +43,7 @@ GIT_ID = ["-c", "user.name=tf-stress", "-c", "user.email=tf-stress@example.inval
 
 CATEGORIES = ("Intake", "Weight & mode", "Loop speed", "Safety stops", "Environment", "Edge input", "Concurrency",
               "Hooks", "Gates", "Scale", "Install")
-SCENARIO_KEYS = {"id", "name", "category", "engine", "tags", "description", "fixture", "probe", "corpus", "params",
+SCENARIO_KEYS = {"id", "name", "approve_plan", "category", "engine", "tags", "description", "fixture", "probe", "corpus", "params",
                  "input", "mode", "setup", "budget", "model", "expect", "timeout", "layout", "check", "sizes"}
 EXPECT_KEYS = {"outcome", "weight", "check", "max_wall", "max_cost", "max_turns", "max_files", "forbid", "stop",
                "min_accuracy", "max_p95_ms", "max_p50_ms", "max_under", "max_false_deny", "max_errors", "max_ms",
