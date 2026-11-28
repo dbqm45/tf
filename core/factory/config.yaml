@@ -517,6 +517,8 @@ loop:
   scope_review_minutes: 5
   # implementer: a model alias or id (e.g. sonnet) — the session plans and reviews, and each slice's red test and code
   # are written by an Agent on this model (`run_state.py plan` says so). Not for the full weight. Empty — the session writes them.
+  # Measured (tf stress --suite hybrid, S/M tasks): Opus + a Sonnet implementer was slower and costlier than Opus alone
+  # (median 192 s vs 145 s, $1.05 vs $0.97 — the handoff to the Agent costs more than it saves); `work.model: sonnet` is the faster lever.
   implementer: ""
 
 # Visual check of UI changes in the /tf-task loop (`ui_snap.py worth <run>`): screenshots before/after exist only when it is worth it.
