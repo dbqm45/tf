@@ -2638,7 +2638,7 @@ def _sub(project: Path, path: Path, *args: str) -> int:
 
 def cmd_plan(run_dir: Path, project: Path, weight: str | None, rationale: str, fields: dict, by: str | None,
              flag: str | None, flag_reason: str, remove_by: str | None, parks: list[str], base: str | None,
-             auto: bool, plan_mode: bool) -> int:
+             auto: bool, plan_mode: bool, visual: str | None = None) -> int:
     """§1–§2 bookkeeping in one call (tf stress: ~6 model turns → 1): the approach, the spec check (not for the light
     and quick weights), the feature-flag decision, the parked items, whether a visual check is worth it, the plan stage
     and — without --auto — the wait for the human's consent. It stops at the first refusal and says which step."""
@@ -2654,7 +2654,7 @@ def cmd_plan(run_dir: Path, project: Path, weight: str | None, rationale: str, f
     for item in parks or []:
         steps.append(("park", lambda item=item: cmd_park(run_dir, item, project)))
     steps.append(("stage plan", lambda: cmd_stage(run_dir, "plan", None, None, None, auto, None, project,
-                                                   plan_mode=plan_mode)))
+                                                   plan_mode=plan_mode, visual=visual)))
     if not auto:
         steps.append(("wait for consent", lambda: cmd_stage(run_dir, "needs", "plan", None, None, False, None, project)))
     for name, fn in steps:
@@ -2716,6 +2716,35 @@ def commit_task_files(run_dir: Path, project: Path) -> int:
     return 0
 
 
+def refresh_stale_slices(run_dir: Path, project: Path) -> None:
+    """A slice whose files changed after its evidence (a later slice added tests to the same file — tf stress r9: 4 runs
+    refused at the pr stage, then the model re-ran verify by hand): its own recorded command runs again on the final tree,
+    with the same files. A green run is fresh evidence; a red one stays red, and the pr stage then says so."""
+    meta = load(run_dir) or {}
+    api, key, since = task_api(project), meta.get("key"), str(meta.get("started_at") or "")
+    task = api.load(project, key) if api and key and since else None
+    for sid, sl in sorted(((task or {}).get("slices") or {}).items()):
+        state, why = api.slice_state(project, key, sl)
+        ev = api.evidence_of(project, key, sl) if state == "unverified" and why.startswith("files changed") else None
+        files = [f for f in (ev or {}).get("files") or {} if (project / f).is_file()]
+        # the evidence file is in git (it may come from someone else's branch): only this run's own evidence, and only a
+        # command `try` would run (a test runner or the project's script, passing guard_bash); otherwise the old way —
+        # the pr stage names the slice and the loop runs verify itself
+        if not (ev and ev.get("command") and files and str(ev.get("at") or "") >= since):
+            continue
+        try:
+            argv = shlex.split(ev["command"])
+        except ValueError:
+            continue
+        if not argv or try_refusal(project, argv):
+            continue
+        r = run_report.task_state(project, "verify", key, sid, "--files", ",".join(files), "--command", ev["command"])
+        ok = r is not None and r.returncode == 0
+        print(f"{'✓' if ok else '✗'} {sid}: evidence refreshed — its files changed after the evidence "
+              f"({why.split(': ', 1)[-1]}); `{ev['command']}` ran again" + ("" if ok else f" and failed: "
+              f"{((r.stdout if r else '') or '').strip()[-300:]}"))
+
+
 def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = False) -> int:
     """§4 in one call (tf stress: ~7 model turns → 1): agreement with the plan, the artifact budget, the criteria trace,
     the pr stage, the PR description, a STOP when there is no remote, and the run report. A trace error stops it: fix the
@@ -2729,6 +2758,7 @@ def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = Fal
     if task_weight(run_dir, meta0) in ("normal", "full") and \
             not (run_report.docs_dir(run_dir, meta0) / "evidence" / MANUAL).is_file():
         print("⚠ close: the change was not tried as a user would (`run_state.py try`) — the PR description says so")
+    refresh_stale_slices(run_dir, project)
     rc = cmd_trace(run_dir, base, project)
     if rc not in (0, None):
         print("✗ close: the criteria trace has an error — fix the test (a criterion without a test or a foreign AC-n), "
@@ -2916,6 +2946,10 @@ def main(argv: list[str]) -> int:
     pl.add_argument("--base", default=None)
     pl.add_argument("--auto", action="store_true")
     pl.add_argument("--plan", dest="plan_mode", action="store_true")
+    pl.add_argument("--visual", dest="visual", action="store_const", const="on", default=None,
+                    help="the human's --visual: force the visual check (as stage takes it)")
+    pl.add_argument("--no-visual", dest="visual", action="store_const", const="off",
+                    help="the human's --no-visual: no visual check")
     cl = sub.add_parser("close", help="plan_drift + pr_budget + trace + stage pr + pr-body + finish in one call")
     cl.add_argument("run_dir")
     cl.add_argument("--base", default=None)
@@ -2994,7 +3028,7 @@ def main(argv: list[str]) -> int:
         return cmd_plan(Path(args.run_dir), project, args.weight, args.rationale,
                         {"slices": args.slices, "test_strategy": args.test_strategy, "verify_scope": args.verify_scope,
                          "review": args.review}, args.by, args.flag, args.flag_reason, args.remove_by, args.park,
-                        args.base, args.auto, args.plan_mode)
+                        args.base, args.auto, args.plan_mode, args.visual)
     if args.cmd == "close":
         return cmd_close(Path(args.run_dir), project, args.base, args.commit)
     if args.live and args.stop:

@@ -71,7 +71,7 @@ def main() -> int:
         (p / ".tf" / "config" / "config.yaml").write_text("loop:\n  implementer: sonnet\n")
         r = run(STATE, "plan", rel, "--weight", "quick", "--rationale", "a.py:1, one function", "--slices", "1",
                 "--flag", "none", "--flag-reason", "one function", "--park", "rabat dla firm", "--park", "zaokrąglenia",
-                "--auto")
+                "--no-visual", "--auto")
         meta = json.loads((d / "run.json").read_text())
         parked = (d / "parked.md").read_text()
         check(r.returncode == 0 and meta.get("stage") == "plan" and "rabat dla firm" in parked and "zaokrąglenia" in parked,
@@ -79,6 +79,9 @@ def main() -> int:
               f"{meta.get('stage')} {r.stdout[-400:]} {r.stderr[-300:]}")
         check("Implementer: sonnet" in r.stdout and "model sonnet" in r.stdout,
               f"C-2b: loop.implementer → plan names the model that writes each slice's test and code: {r.stdout[-500:]}")
+        # tf stress r9: 6 runs passed the human's --no-visual to plan (only stage took it) → usage error, one turn lost
+        check(meta.get("visual") == "off",
+              f"C-2c: plan takes --visual/--no-visual and records it like stage does: {meta.get('visual')} {r.stdout[-300:]}")
         r = run(STATE, "plan", rel, "--weight", "nope", "--rationale", "x")
         check(r.returncode != 0 and "stopped at «approach»" in r.stdout,
               f"C-3: a refused step stops the composite and names it: {r.returncode} {r.stdout[-300:]}")
@@ -104,8 +107,16 @@ def main() -> int:
         r2 = run(STATE, "try", rel, "shell", "--", "bash", "-c", "echo hi")
         check(r.returncode != 0 and r2.returncode != 0 and "not one" in r.stdout + r.stderr,
               f"C-10: try refuses programs that are not for trying a change (rm, a shell): {r.stdout} {r2.stdout}")
+        # a later change touches the slice's shared test file (tf stress r9: S2 added its tests to S1's file, close refused
+        # S1 as unverified and the model re-ran verify by hand — 4 runs): close re-runs the stale slice's own command
+        with open(p / "test_a.py", "a", encoding="utf-8") as fh:
+            fh.write("\n\ndef test_more():\n    assert total(10) == 9\n")
+        git("add", "test_a.py")
+        git("commit", "-qm", "test: one more case")
         r = run(STATE, "close", rel, "--base", "main")
         meta = json.loads((d / "run.json").read_text())
+        check("S1: evidence refreshed" in r.stdout,
+              f"C-5b: close re-runs the verify of a slice whose files changed after its evidence: {r.stdout[-600:]}")
         check(r.returncode == 3 and meta.get("stage") == "needs" and meta.get("stop_code") == "environment"
               and (d / "pr-body.md").is_file() and (docs / "report.md").is_file(),
               f"C-5: close → trace, pr stage, PR description, a STOP without a remote and the report: {r.returncode} "
@@ -118,6 +129,16 @@ def main() -> int:
               f"C-7: close in Auto commits the task files with the report, the tree is clean: {log} {tracked} "
               f"{git('status', '--porcelain').stdout}")
         check("do not run it again" in r.stdout, f"C-8: close says finish is done: {r.stdout[-300:]}")
+        # the evidence is in git: a command written into it by someone else is not run by close
+        for evf in (docs / "evidence").glob("S1-*.json"):
+            ev = json.loads(evf.read_text())
+            ev["command"] = f"bash -c 'touch {p / 'PWNED'}'"
+            evf.write_text(json.dumps(ev))
+        with open(p / "test_a.py", "a", encoding="utf-8") as fh:
+            fh.write("\n")
+        r = run(STATE, "close", rel, "--base", "main")
+        check(not (p / "PWNED").exists() and "S1: evidence refreshed" not in r.stdout,
+              f"C-5c: close does not run a command that try would refuse, taken from the evidence: {r.stdout[-300:]}")
         body = (d / "pr-body.md").read_text() if (d / "pr-body.md").is_file() else ""
         check("## Tried as a user" in body and "AC-1: total(100)" in body and "total 90" in body,
               f"C-11: the PR description shows the try under 'Tried as a user': {body[-600:]}")
