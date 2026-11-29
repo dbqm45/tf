@@ -169,6 +169,10 @@ shared_agents:
       criteria — it stays; it goes beyond them — "out of scope". Out of scope are: handling cases the criteria do not
       name, a refactor on the side, a new dependency the slice does not need, code "for the future".
       The exception: a change needed so that a criterion or security is not broken — it stays with a reason.
+      Tests check behaviour through the slice's seam — the public entry the criterion speaks of (an endpoint, a command,
+      an exported function or component): a test that asserts private functions, internal file paths, call order or the
+      code's structure (it breaks on a refactor that keeps the behaviour) is `[important]`, unless the criterion itself names
+      that structure.
       Mark every finding with one label: `[important]` — code outside the criteria that has to be reverted or fixed
       in this slice; `[minor]` — a remark that does not change behaviour (a name, a comment, style); `[pre-existing]` — a
       problem in the code from before the change, which this diff did not introduce. A finding names a class of problem

@@ -112,6 +112,12 @@ def main() -> int:
     limit = 15000
     refs = sorted(f.name for f in (skill / "references").glob("*.md")) if (skill / "references").is_dir() else []
     check(len(body) <= limit, f"T-20: SKILL.md has {len(body)} characters (limit {limit}) — move the details to references/")
+    reviewer = next(iter(agents.rglob("scope-reviewer.md")), None)
+    rtext = reviewer.read_text(encoding="utf-8") if reviewer else ""
+    check("through the public entry" in body.split("## 3.", 1)[-1].split("## 4.", 1)[0]
+          and "seam" in rtext and "private functions" in rtext and "unless the criterion itself names" in rtext,
+          "T-20b: a slice test goes through the public entry; the scope review flags tests coupled to the implementation "
+          "(private functions, file paths, structure) unless the criterion names that structure")
     check(refs and all(f"references/{n}" in body for n in refs)
           and {"intake.md", "pdi-cuts.md", "feature-flag.md", "security.md", "weight.md",
                "modes-and-stops.md"} <= set(refs),
