@@ -68,8 +68,8 @@
   "offline": "2026-11-20"
  },
  "core-source-research": {
-  "fingerprint": "e9a4db99e30e5d95",
-  "offline": "2026-11-24"
+  "fingerprint": "fc33645c7fde5eda",
+  "offline": "2026-11-29"
  },
  "core-stack-sync": {
   "fingerprint": "3c31817dd48426ef",
@@ -84,7 +84,7 @@
   "offline": "2026-11-20"
  },
  "tf": {
-  "fingerprint": "27714ed0b754074f",
+  "fingerprint": "9f0e387cb11eead3",
   "offline": "2026-11-29"
  },
  "tf-design": {
@@ -92,7 +92,7 @@
   "offline": "2026-11-21"
  },
  "tf-task": {
-  "fingerprint": "deb682acd0c764d4",
+  "fingerprint": "9d485fe1623b9788",
   "offline": "2026-11-29"
  }
 }

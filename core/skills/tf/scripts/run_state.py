@@ -1720,6 +1720,56 @@ def tried_section(docs: Path, weight: str | None) -> list[str]:
     return out
 
 
+WALK_SKIP = re.compile(r"(^|/)(docs/project/|\.tf/|\.claude/)|(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|"
+                       r"poetry\.lock|uv\.lock|Cargo\.lock|go\.sum)$|\.(md|lock|svg|png|jpg|snap)$")
+HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@ ?(.*)$")
+
+
+def walkthrough_section(project: Path, base: str | None, files: int = 4, hunks: int = 2, lines: int = 8) -> list[str]:
+    """Where the change lives in the code, as excerpts cut from the diff by the script (not retyped by the model, so they
+    cannot be invented): the changed source files, each with its first hunks at `file:line` and the added lines. The human
+    who approves the PR sees how it works without opening every file (Willison: cognitive debt; Howard: understanding debt)."""
+    if not base:
+        return []
+    r = subprocess.run(["git", "-C", str(project), "diff", "--unified=0", "--no-color", f"{base}...HEAD"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0 or not r.stdout.strip():
+        return []
+    sections, cur, path = [], None, None
+    for ln in r.stdout.splitlines():
+        if ln.startswith("+++ "):
+            path = ln[6:] if ln.startswith("+++ b/") else None
+            cur = None
+            if path and not WALK_SKIP.search(path) and not TEST_FILE.search(path) and len(sections) < files:
+                sections.append({"path": path, "hunks": []})
+                cur = sections[-1]
+            continue
+        if cur is None:
+            continue
+        m = HUNK.match(ln)
+        if m:
+            if len(cur["hunks"]) < hunks:
+                cur["hunks"].append({"line": int(m.group(1)), "ctx": m.group(2).strip(), "added": []})
+            else:
+                cur = None
+            continue
+        if ln.startswith("+") and cur["hunks"] and len(cur["hunks"][-1]["added"]) < lines:
+            cur["hunks"][-1]["added"].append(scrub(ln[1:])[:160])
+    sections = [x for x in sections if any(h["added"] for h in x["hunks"])]
+    if not sections:
+        return []
+    out = ["", "## How it works (excerpts from the change)", ""]
+    for x in sections:
+        for h in x["hunks"]:
+            if not h["added"]:
+                continue
+            where = f"{x['path']}:{h['line']}" + (f" — in {as_data(h['ctx'], 80)}" if h["ctx"] else "")
+            fence = "````" if any("```" in a for a in h["added"]) else "```"
+            out += [f"- {code_span(where)}", f"  {fence}", *[f"  {a}" for a in h["added"]], f"  {fence}"]
+    out.append("- Excerpts cut from `git diff` by the script; the whole change is in the diff of this PR.")
+    return out
+
+
 def pr_body(run_dir: Path, meta: dict, project: Path, base: str | None) -> tuple[str, list[str]]:
     """The PR description and the list of slices without green evidence."""
     key, docs = meta["key"], run_report.docs_dir(run_dir, meta)
@@ -1754,6 +1804,7 @@ def pr_body(run_dir: Path, meta: dict, project: Path, base: str | None) -> tuple
     if not found:
         out.append(f"- The slices' commits were not determined: git does not know the base branch {code_span(base or ', '.join(BASES))}.")
 
+    out += walkthrough_section(project, found)
     out += ["", "## Criteria trace", ""]
     if (docs / "spec.md").is_file():
         out.append(engine_md(project, "trace_check.py", key, "--md", *base_args)
