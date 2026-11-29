@@ -41,6 +41,8 @@ tf — the team factory command: install, update, packs, health check (standard 
                               # records "scanner off by decision (who, when)" instead of a FAIL; tf doctor shows it
   tf task start <KEY> --title "<title>" | stage <KEY> <stage> | status <KEY>
   tf task start <CHG>-<TSK> --title "<title>" --change <CHG> --cut <TSK>   # task of a pdi change cut
+  tf task start <KEY> --title "<title>" --after <KEY>[,…] | after <KEY> <KEY>[,…]|-   # a part of a split: tf work
+                              # takes it once the earlier parts are merged and closed
   tf task freeze <KEY> <file> --by human:<id> | reopen <KEY> <file> --by human:<id> --reason "<why>"
   tf status [--json] [--open] [--all] # open tasks (--all: closed ones too): stage, slices with current evidence, files to refresh, what waits for you;
                               # --open opens the live view in the browser: the local live server (updates on every

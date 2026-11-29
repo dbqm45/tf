@@ -9,8 +9,8 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
-AUDIT = next(p for p in (ROOT / ".tf" / "factory" / "config_audit.py", ROOT / "factory" / "config_audit.py") if p.is_file())
+AUDIT = next(c for p in HERE.parents for c in (p / ".tf" / "factory" / "config_audit.py", p / "factory" / "config_audit.py")
+             if c.is_file())
 
 
 def run(project: Path, *args):

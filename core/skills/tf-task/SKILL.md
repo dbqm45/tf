@@ -75,7 +75,7 @@ The intake stage is recorded by `--begin`; follow its `Mode:` line. Can it be do
 - No acceptance criteria → up to 3 questions; with `--auto` → STOP with them. Each question and the answer
   verbatim: `run_state.py qa <katalog> "<pytanie>" "<odpowiedź>" --by human:<id>`.
 - **The shape of the story** (`requirements_lint.py --story` in `--begin`, (pack-it)): AC-001…004 → an **[assumption]** or a question in the plan. STORY-001 (several actions or actors) → you ask about a
-  split; with `--auto` → STOP with a proposed split (one story per main action).
+  split; with `--auto` → STOP with a proposed split (one story per main action; the chosen split → tasks with `--after`).
 - **Against earlier decisions:** grep the story's key terms in other tasks' `spec.md` and `decisions.md`; a contradiction
   or an overlap → a question (update the old spec / go on / stop).
 - A small ambiguity → the conservative option, **[assumption]**.

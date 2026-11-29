@@ -5,6 +5,8 @@ the model calls commands, it does not edit the state by hand. No model and no ne
 
   tf task start <KEY> --title "<title>" [--weight light|quick|normal|full] [--mode plan|normal|auto]
   tf task start <CHG>-<TSK> --title "<title>" --change <CHG> --cut <TSK>      # a pdi change cut task
+  tf task start <KEY> --title "<title>" --after <KEY>[,<KEY>…]   # a part of a split: tf work takes it once those are merged
+  tf task after <KEY> <KEY>[,<KEY>…] | -                          # set (or clear: -) what the task waits for
   tf task stage <KEY> <stage> [--force]
   tf task status <KEY> [--json]
   tf task slice <KEY> S1 planned|implemented|blocked [--title "<value>"] [--reason "<block reason>"]
@@ -875,8 +877,43 @@ def mode_refusal(root: Path, mode: str) -> str | None:
     return None
 
 
+def after_refusal(root: Path, key: str, deps: list[str]) -> str | None:
+    for d in deps:
+        if not KEY.fullmatch(d):
+            return f"the key \"{d}\" in --after does not match the pattern (e.g. PROJ-123)"
+        if d == key:
+            return f"{key} cannot wait for itself"
+        if load(root, d) is None:
+            return f"--after {d}: no such task — create it first (tf task start {d} --title …)"
+    return None
+
+
+def cmd_after(root: Path, key: str, deps: list[str]) -> int:
+    task = load(root, key)
+    if task is None:
+        return fail(f"no task {key} — tf task start {key} --title \"…\"")
+    if deps and after_refusal(root, key, deps):
+        return fail(after_refusal(root, key, deps), 2)
+    seen, todo = set(), list(deps)
+    while todo:                       # a cycle would leave every part waiting for ever
+        d = todo.pop()
+        if d == key:
+            return fail(f"{key} → {', '.join(deps)}: a cycle — one of them already waits for {key}", 2)
+        if d not in seen:
+            seen.add(d)
+            todo.extend((load(root, d) or {}).get("after") or [])
+    if deps:
+        task["after"] = deps
+    else:
+        task.pop("after", None)
+    task["updated"] = now()
+    save(root, task)
+    print(f"✓ {key} waits for: {', '.join(deps)}" if deps else f"✓ {key} waits for nothing")
+    return 0
+
+
 def cmd_start(root: Path, key: str, title: str, weight: str, mode: str | None, change: str | None = None,
-              cut: str | None = None) -> int:
+              cut: str | None = None, after: list[str] | None = None) -> int:
     if load(root, key) is not None:
         return fail(f"the task {key} already exists ({CHANGES / key / 'task.json'}) — its state: tf task status {key}")
     if task_path(root, key).exists():   # unreadable (hand-edited, a bad merge): a new task would lose its slices and evidence
@@ -891,6 +928,10 @@ def cmd_start(root: Path, key: str, title: str, weight: str, mode: str | None, c
             "created": stamp, "updated": stamp}
     if change:                       # a pdi change cut task
         task["change"], task["cut"] = change, cut
+    if after:                        # a part of a split: unattended work takes it once these are merged (closed)
+        if after_refusal(root, key, after):
+            return fail(after_refusal(root, key, after), 2)
+        task["after"] = after
     if weight != "normal":           # a weight given explicitly at creation is already an assignment — `weight --apply` will not lower it
         task["weight_log"] = [{"from": "normal", "to": weight, "by": "process:start", "at": stamp}]
     save(root, task)
@@ -1481,6 +1522,10 @@ def main(argv: list[str]) -> int:
     s.add_argument("--mode", default=None, help="plan|normal|auto; without the option — task.default_mode (the working style, tf style)")
     s.add_argument("--change", default=None, help="the pdi change key, e.g. CHG-12 (a cut task; together with --cut)")
     s.add_argument("--cut", default=None, help="the cut key from the change plan, e.g. TSK-57 (together with --change)")
+    s.add_argument("--after", default=None, help="KEY[,KEY…]: tasks that must be merged first (a part of a split)")
+    af = sub.add_parser("after")
+    af.add_argument("key")
+    af.add_argument("deps", help="KEY[,KEY…] or - (none)")
     g = sub.add_parser("stage")
     g.add_argument("key")
     g.add_argument("stage")
@@ -1606,7 +1651,10 @@ def main(argv: list[str]) -> int:
             if a.key != f"{a.change}-{a.cut}":
                 return fail(f"a cut task has the key <CHG>-<TSK>: tf task start {a.change}-{a.cut} --title \"…\" "
                             f"--change {a.change} --cut {a.cut}", 2)
-        return cmd_start(root, a.key, a.title.strip(), a.weight, a.mode, a.change, a.cut)
+        return cmd_start(root, a.key, a.title.strip(), a.weight, a.mode, a.change, a.cut,
+                         [d.strip() for d in (a.after or "").split(",") if d.strip()])
+    if a.cmd == "after":
+        return cmd_after(root, a.key, [] if a.deps.strip() == "-" else [d.strip() for d in a.deps.split(",") if d.strip()])
     if a.cmd == "finding":
         if a.slice and not SLICE.fullmatch(a.slice):
             return fail(f"the slice \"{a.slice}\" — expected form S1, S2…", 2)

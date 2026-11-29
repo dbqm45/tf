@@ -150,6 +150,11 @@ def refusal(root: Path, task: dict, folder: str) -> str | None:
                 f"tf task mode {key} auto")
     if waits_for_human(root, key):
         return f"{key}: waits for a human (tf status). It returns to the queue after the answer"
+    for dep in task.get("after") or []:      # a part of a split: its base must already hold the earlier parts
+        d = load_task(root, str(dep)) if KEY.fullmatch(str(dep)) else None
+        if not d or not (d.get("closed") or d.get("stage") in ("deploy", "closed")):
+            return (f"{key}: waits for {clean(dep, 64)} (after). It joins the queue once {clean(dep, 64)} is merged "
+                    "and closed")
     return None
 
 
