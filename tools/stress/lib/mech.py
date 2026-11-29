@@ -558,14 +558,24 @@ def probe_context(proj: Path, sc: dict, work: Path) -> dict:
 
     # Claude Code lists each skill by name and description (none for disable-model-invocation), each agent by its
     # name and description in the Agent tool; metadata/keywords stay on disk.
-    desc, hidden = 0, 0
+    # skillOverrides "name-only" (.tf/factory/skill_profile.py): the name without the description
+    try:
+        overrides = json.loads((proj / ".claude/settings.local.json").read_text(encoding="utf-8")).get("skillOverrides") or {}
+    except (OSError, ValueError):
+        overrides = {}
+    desc, hidden, name_only = 0, 0, 0
     skills = list((proj / ".claude/skills").glob("*/SKILL.md"))
     for s in skills:
         f = front(s)
         if f.get("disable-model-invocation"):
             hidden += 1
             continue
-        desc += len(str(f.get("name", ""))) + len(str(f.get("description", ""))) + len(str(f.get("when_to_use", ""))) + 8
+        name = str(f.get("name", "") or s.parent.name)
+        if overrides.get(name) == "name-only":
+            name_only += 1
+            desc += len(name) + 8
+            continue
+        desc += len(name) + len(str(f.get("description", ""))) + len(str(f.get("when_to_use", ""))) + 8
     agents = list((proj / ".claude/agents").rglob("*.md"))
     adesc = 0
     for a in agents:
@@ -581,7 +591,8 @@ def probe_context(proj: Path, sc: dict, work: Path) -> dict:
     cases = [_case(k, True, "", None, bytes=v, ktok=round(v / 4000, 1)) for k, v in parts.items()]
     cases.append(_case("total", lim is None or ktok <= lim, f"≈{ktok:.1f}k tokens > {lim}k before the first step", None,
                        bytes=total, ktok=round(ktok, 1)))
-    return {"cases": cases, "metrics": {"skills": len(skills), "skills_hidden": hidden, "agents": len(agents), "ktok": round(ktok, 1)}}
+    return {"cases": cases, "metrics": {"skills": len(skills), "skills_hidden": hidden, "skills_name_only": name_only,
+                                        "agents": len(agents), "ktok": round(ktok, 1)}}
 
 
 PROBES = {"weight": probe_weight, "intake": probe_intake, "guards": probe_guards, "tdd": probe_tdd,
