@@ -13,6 +13,7 @@ python3 tools/stress.py run --engine model --concurrency 4 --yes
 python3 tools/stress.py capacity --scenario LOOP-002 --sizes 1,2,4 --yes
 python3 tools/stress.py run --suite hybrid --repeat 3 --yes   # loop.implementer: Opus plans, Sonnet writes slices
 python3 tools/stress.py run --suite blind --max-total-usd 30 --yes   # stops starting runs past $30 (estimate first)
+python3 tools/stress.py run --suite smoke --ablate tf-design --yes   # the same runs without one skill: is it needed?
 python3 tools/stress.py compare old/result.json new/result.json      # regressions, exit 1
 python3 tools/stress.py rescore <out-dir>             # re-profile and re-judge saved runs, no model calls
 ```
@@ -70,7 +71,7 @@ wraps every registered hook without changing its behaviour and logs its duration
 
 `dirty_tree`, `red_main`, `slow_tests`, `flaky_test`, `no_gate`, `no_scanner`, `big_repo`, `huge_file`, `deep_tree`,
 `unicode_paths`, `feature_branch`, `detached_head`, `story_file`, `remote`, `no_lockfile_dep`, `tdd_off`, `env`,
-`readonly_file`, `config` (project configuration, e.g. `{fault: config, values: {loop: {implementer: sonnet}}}`) — see `apply_faults` in `tools/stress/lib/common.py`.
+`readonly_file`, `drop_skill` (the run without one skill; `--ablate`), `config` (project configuration, e.g. `{fault: config, values: {loop: {implementer: sonnet}}}`) — see `apply_faults` in `tools/stress/lib/common.py`.
 
 ## A scenario
 

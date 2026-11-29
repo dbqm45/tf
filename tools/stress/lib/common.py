@@ -50,7 +50,7 @@ EXPECT_KEYS = {"outcome", "weight", "check", "max_wall", "max_cost", "max_turns"
                "no_code", "commits_min", "max_tool_errors", "max_denials"}
 FAULTS = {"dirty_tree", "no_scanner", "slow_tests", "red_main", "flaky_test", "no_gate", "big_repo", "feature_branch",
           "story_file", "env", "remote", "tdd_off", "detached_head", "readonly_file", "huge_file", "unicode_paths",
-          "no_lockfile_dep", "deep_tree", "config"}
+          "no_lockfile_dep", "deep_tree", "config", "drop_skill"}
 
 
 # Secret-shaped test values, assembled at run time so that the repository holds no literal a secret scanner (or
@@ -309,6 +309,12 @@ def apply_faults(proj: Path, setup: list[dict], env: dict, work: Path, fixture: 
         elif kind == "story_file":
             _write(proj, f["path"], f["text"])
             _commit(proj, "docs: story")
+        elif kind == "drop_skill":   # ablation: the run without one skill (does the factory need it? Huyen, Ng)
+            for base in (proj / ".claude" / "skills", proj / ".tf" / "plugin" / "skills"):
+                if (base / f["name"]).is_dir():
+                    shutil.rmtree(base / f["name"])
+            if git(proj, "status", "--porcelain").stdout.strip():
+                _commit(proj, f"chore: without the skill {f['name']}")
         elif kind == "config":   # project configuration (.tf/config/config.yaml), merged into what install wrote
             f_cfg = proj / ".tf" / "config" / "config.yaml"
             cur = (yaml.safe_load(f_cfg.read_text(encoding="utf-8")) or {}) if f_cfg.is_file() else {}

@@ -155,6 +155,10 @@ def cmd_run(o) -> int:
     if not chosen:
         print("✗ no scenario matches")
         return 2
+    if getattr(o, "ablate", None):   # the same scenarios without a skill: ids get a suffix, compare with a plain run
+        chosen = [dict(s, id=f"{s['id']}~{o.ablate}", setup=[*(s.get("setup") or []),
+                                                             {"fault": "drop_skill", "name": o.ablate}])
+                  if s["engine"] == "model" else s for s in chosen]
     mech_s = [s for s in chosen if s["engine"] == "mech"]
     model_s = [s for s in chosen if s["engine"] == "model"] * max(1, o.repeat)
     hist = history_costs([ROOT / ".work" / "stress", *[Path(d) for d in (o.history or [])]])
@@ -273,6 +277,9 @@ def cmd_check(o) -> int:
 
 def cmd_compare(o) -> int:
     a, b = json.loads(Path(o.a).read_text()), json.loads(Path(o.b).read_text())
+    for d in (a, b):   # an ablation run (ids "LOOP-002~skill") compares with the plain run of the same scenarios
+        for r in d.get("scenarios", []):
+            r["id"] = r["id"].split("~", 1)[0]
     regs = report.compare(a, b)
     for r in regs:
         print(f"🔴 {r}")
@@ -331,6 +338,8 @@ def main(argv: list[str]) -> int:
             r.add_argument("--max-total-usd", type=float, default=None,
                            help="stop starting model runs once the campaign's spend would pass this many USD")
             r.add_argument("--history", nargs="*", help="more result directories for the cost estimate")
+            r.add_argument("--ablate", metavar="SKILL",
+                           help="run the model scenarios without this skill (ids get ~SKILL); compare with a plain run")
         else:
             r.add_argument("--scenario", required=True)
             r.add_argument("--sizes", default="1,2,4")

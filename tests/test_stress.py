@@ -113,6 +113,13 @@ def main() -> int:
         clean = not common.git(proj, "status", "--porcelain").stdout.strip()
         check("implementer: sonnet" in cfg and clean, f"S-5b config fault: {cfg[-200:]} clean={clean}")
 
+        # S-5e: drop_skill (the --ablate run) removes one skill from the project copy and keeps the tree clean
+        proj2 = work / "ablate"
+        shutil.copytree(tpl, proj2, symlinks=True)
+        common.apply_faults(proj2, [{"fault": "drop_skill", "name": "tf-design"}], {}, work, "py-shop")
+        check(not (proj2 / ".claude" / "skills" / "tf-design").exists() and (proj2 / ".claude" / "skills" / "tf-task").exists()
+              and not common.git(proj2, "status", "--porcelain").stdout.strip(), "S-5e drop_skill removes only that skill")
+
         # S-5c: a resumed run (approve_plan) has two sessions in one stream: cost and turns add up
         st = work / "two-sessions.jsonl"
         st.write_text("\n".join(json.dumps(e) for e in (
