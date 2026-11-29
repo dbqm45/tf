@@ -63,7 +63,7 @@ Exit 3 = a recorded STOP (a dirty tree: the human's edits stay; the cooldown: `t
    **Do not skip, before §1:** `⚠ … no related` → work out the narrowest tests-of-`{files}` command from the build files,
    check it on one file, `run_state.py gate-related` (`references/verify-scope.md`); `⚠ scanner:` → AskUserQuestion:
    install it or record the decision (`references/security.md`).
-- **The preview:** `run_state.py` records the stages in `run.json`, builds `.tf/runs/dashboard.html`. Pass on
+- **The preview:** `run_state.py` builds `.tf/runs/dashboard.html`. Pass on
   `Dashboard:`, `Tip:`; its error is not a STOP. **A refusal** (`✗`, exit code 2) is a gate: remove the cause,
   repeat.
 
@@ -113,7 +113,7 @@ State: `run_state.py step <katalog> S<n> R<k> <etap> <stan>` — the stages `tes
 `run`, `pass`, `fail`. **R<k>** is the round: after a failed gate the next one (at most two).
 1. **A red test**: only the slice's criteria, through the public entry (TDD; `tdd_guard` guards the order).
    The test carries the criterion's id from the start (`test_ac1_…`, `# AC-1`); added later = an extra commit.
-2. **The smallest code** that turns it green; a mechanical change with a specification → `quick-fixer`.
+2. **The smallest code** that turns it green; a mechanical change → `quick-fixer`.
 3. **The scope review:** always `scope-reviewer` (not you, also with a small diff) gets the slice from the plan
    and the `git diff`. An **important** finding → `run_state.py finding <katalog> S<n> "<ustalenie>"`, `step <katalog> S<n>
    R<k> scope fail`, you revert, a new round; **minor** and **pre-existing** ones → `parked.md`.
@@ -124,21 +124,22 @@ State: `run_state.py step <katalog> S<n> R<k> <etap> <stan>` — the stages `tes
    next slice. `GATE S<n>: FAIL` → fix, call it again (the next round); scan findings: `security/S<n>/feedback.md`; after 2
    attempts STOP, no commit. A missing scanner is a FAIL (`references/security.md`). `--full` once before the PR.
    Separately: `verify`, `security_scan.py scan --slice S<n>`, `run_state.py done`. Footers: `references/pdi-cuts.md`.
-5. **Bigger than judged** (unexpected red tests, files outside the plan, a new unknown) → escalate now: `approach <katalog>
+5. **Bigger than judged** (unexpected red tests, files outside the plan) → escalate now: `approach <katalog>
    --weight <heavier> --rationale "escalated: …"`; down only with the human's OK. **Budget:** `run_report.py status`.
 
 ## 4. Finishing
 1. The conditional phases from the plan (only those).
 2. Full weight: the panel first, `run_state.py panel <katalog>` (`security-reviewer`, `spec-reviewer`).
-3. **One call:** `run_state.py close <katalog> --base <gałąź domyślna>` — agreement with the plan (`plan_drift`: a change
+3. **Try it as a user** (≥ normal): `run_state.py try`, `references/manual-check.md`.
+4. **One call:** `run_state.py close <katalog> --base <gałąź domyślna>` — agreement with the plan (`plan_drift`: a change
    outside the plan → revert it or describe a deviation), the artifact budget (`Verdict: OVER` → shorten or describe the
    exception), the criteria trace (an error stops it: fix the test, rerun), the pr stage, the PR description
    (`run_state.py pr-body` → `.tf/runs/<KEY>/pr-body.md`, with "Jak cofnąć"), a STOP without a remote (exit 3), `report.md`,
    in Auto (or `--commit`) the commit of the task's files.
    Then push (asked first) and one PR: `gh pr create --body-file <plik>`; you add only deviations and the `pr_budget`
    exception. You do not merge. After the PR: `run_state.py stage <katalog> done --pr <numer>`.
-4. **The task's files — one commit** on `story/<slug>` (unless `close` did), also after a STOP. Show time, cost, PR.
-5. **Lessons:** observation → evidence → rule; project: `tf task close … --evidence`; factory: `tf proposals add`
+5. **The task's files — one commit** on `story/<slug>` (unless `close` did), also after a STOP. Show time, cost.
+6. **Lessons:** observation → evidence → rule; project: `tf task close … --evidence`; factory: `tf proposals add`
    (core-agent-retro); a before/after contrast is the strongest evidence.
 
 ## Who does what

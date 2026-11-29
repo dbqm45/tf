@@ -158,6 +158,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -1624,6 +1625,101 @@ def visual_section(vis: dict | None, project: Path, run_dir: Path) -> list[str]:
     return out
 
 
+MANUAL = "manual.json"           # docs/project/changes/<KEY>/evidence/manual.json: the change tried as a user would
+SECRETISH = re.compile(r"(?i)((?:password|passwd|secret|token|api[_-]?key|authorization)\s*[:=]\s*)\S+|"
+                       r"\b[A-Za-z0-9_\-]{32,}\b")
+
+
+def scrub(text: str) -> str:
+    """Output that goes into the PR: values after secret-like names and long token-like strings are masked."""
+    return SECRETISH.sub(lambda m: (m.group(1) or "") + "[masked]", text)
+
+
+TRY_PROGRAMS = {"curl", "wget", "http", "node", "python3", "python", "deno", "bun", "npm", "npx", "pnpm", "yarn", "go",
+                "cargo", "java", "dotnet", "ruby", "php"}
+
+
+def try_refusal(project: Path, command: list[str]) -> str | None:
+    """`try` runs the program itself, so it keeps the guards of a Bash call: only programs for trying a change (an HTTP
+    client, a runtime, the package manager's scripts, the project's own script — the tests already run project code), and
+    the project's `guard_bash` hook decides on the whole command as it would on Bash."""
+    prog = command[0]
+    own = prog.startswith("./") and (project / prog).resolve().is_relative_to(project.resolve())
+    if Path(prog).name not in TRY_PROGRAMS and not own:
+        return (f"try runs only programs for trying a change ({', '.join(sorted(TRY_PROGRAMS))}, or ./<a script of the "
+                f"project>); \"{prog}\" is not one — run it with Bash, where the permission rules apply")
+    hook = project / ".claude" / "hooks" / "guard_bash.py"
+    if hook.is_file():
+        payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": shlex.join(command)}, "cwd": str(project)})
+        r = subprocess.run([sys.executable, str(hook)], input=payload, cwd=project, capture_output=True, text=True,
+                           timeout=30, env={**os.environ, "CLAUDE_PROJECT_DIR": str(project)})
+        try:
+            out = (json.loads(r.stdout).get("hookSpecificOutput") or {}) if r.stdout.strip() else {}
+        except ValueError:
+            out = {}
+        if out.get("permissionDecision") in ("deny", "ask"):
+            return f"the guard refused the command: {out.get('permissionDecisionReason', '')}"
+    return None
+
+
+def cmd_try(run_dir: Path, project: Path, what: str, command: list[str], timeout: float) -> int:
+    """The change tried the way a user would (Willison's "agentic manual testing"): one command against the running
+    application or its public entry (curl, the CLI, a one-line script), its exit code and the tail of its output kept as
+    evidence for the PR. A passing test suite does not prove the feature works as intended."""
+    meta = load(run_dir)
+    if meta is None:
+        return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
+    if not meta.get("key"):
+        return no_task(meta)
+    if not command or not what.strip():
+        return fail('usage: try <directory> "<what you check, e.g. AC-1: the counter after adding 3 tasks>" -- <command> [args…]')
+    refusal = try_refusal(project, command)
+    if refusal:
+        return fail(refusal)
+    try:
+        r = subprocess.run(command, cwd=project, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=timeout, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})   # no artifacts left
+        code, output = r.returncode, (r.stdout + r.stderr)
+    except FileNotFoundError:
+        code, output = 127, f"command not found: {command[0]}"
+    except subprocess.TimeoutExpired as e:
+        code, output = 124, f"timed out after {timeout:g} s: " + (str(e.stdout or "") + str(e.stderr or ""))
+    tail = scrub("\n".join(output.strip().splitlines()[-15:]))[-1200:]
+    target = run_report.docs_dir(run_dir, meta) / "evidence" / MANUAL
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        entries = json.loads(target.read_text(encoding="utf-8"))
+        entries = entries if isinstance(entries, list) else []
+    except (OSError, ValueError):
+        entries = []
+    entries.append({"what": what.strip()[:200], "command": scrub(" ".join(command))[:400], "exit_code": code,
+                    "output": tail, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+    target.write_text(json.dumps(entries, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(tail)
+    print(f"{'✓' if code == 0 else '✗'} tried: {what.strip()[:120]} — exit code {code} (evidence: "
+          f"{target.relative_to(project).as_posix() if target.is_relative_to(project) else target})")
+    if code != 0:
+        print("A behaviour that is wrong when tried → first a red test for it (the next round), then the fix.")
+    return 0 if code == 0 else 1
+
+
+def tried_section(docs: Path, weight: str | None) -> list[str]:
+    out = ["", "## Tried as a user", ""]
+    try:
+        entries = json.loads((docs / "evidence" / MANUAL).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        entries = []
+    for e in entries if isinstance(entries, list) else []:
+        out.append(f"- **{as_data(e.get('what') or '?', 200)}**: {code_span(e.get('command') or '?')} → exit code "
+                   f"{e.get('exit_code')} ({as_data(e.get('at') or '', 40)})")
+        if e.get("output"):
+            out += ["  ```text", *[f"  {ln}" for ln in str(e['output']).splitlines()[:15]], "  ```"]
+    if not entries:
+        out.append("- **not recorded** — the change was not tried through its real entry (`run_state.py try`)"
+                   if weight in ("normal", "full") else "- not recorded (optional at this weight)")
+    return out
+
+
 def pr_body(run_dir: Path, meta: dict, project: Path, base: str | None) -> tuple[str, list[str]]:
     """The PR description and the list of slices without green evidence."""
     key, docs = meta["key"], run_report.docs_dir(run_dir, meta)
@@ -1697,6 +1793,7 @@ def pr_body(run_dir: Path, meta: dict, project: Path, base: str | None) -> tuple
             f"- The evidence is in `{rel_docs}/evidence/` (in this PR); the full command output stays outside the repository."]
 
     out += visual_section(visual_check(run_dir, docs, project, found or None), project, run_dir)
+    out += tried_section(docs, task.get("weight"))
 
     sysdiff = (engine_md(project, "system_diff.py", "--md", *base_args) or "").splitlines()
     out += ["", "## System diff", ""]
@@ -2573,6 +2670,10 @@ def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = Fal
     budget = _script(project, "core-delivery-lifecycle", "scripts", "pr_budget.py")
     if budget.is_file():
         _sub(project, budget, *b)
+    meta0 = load(run_dir) or {}
+    if task_weight(run_dir, meta0) in ("normal", "full") and \
+            not (run_report.docs_dir(run_dir, meta0) / "evidence" / MANUAL).is_file():
+        print("⚠ close: the change was not tried as a user would (`run_state.py try`) — the PR description says so")
     rc = cmd_trace(run_dir, base, project)
     if rc not in (0, None):
         print("✗ close: the criteria trace has an error — fix the test (a criterion without a test or a foreign AC-n), "
@@ -2735,6 +2836,11 @@ def main(argv: list[str]) -> int:
     rv = sub.add_parser("revert")
     rv.add_argument("run_dir")
     rv.add_argument("--by", default=None)
+    tr = sub.add_parser("try", help="try the change the way a user would; the output becomes PR evidence")
+    tr.add_argument("run_dir")
+    tr.add_argument("what")
+    tr.add_argument("--timeout", type=float, default=120.0)
+    tr.add_argument("command", nargs=argparse.REMAINDER)
     pb = sub.add_parser("pr-body")
     pb.add_argument("run_dir")
     pb.add_argument("--base", default=None)
@@ -2823,6 +2929,9 @@ def main(argv: list[str]) -> int:
         return cmd_push(Path(args.run_dir), args.by, args.remote, project)
     if args.cmd == "revert":
         return cmd_revert(Path(args.run_dir), args.by, project)
+    if args.cmd == "try":
+        cmd = args.command[1:] if args.command[:1] == ["--"] else args.command
+        return cmd_try(Path(args.run_dir), project, args.what, cmd, args.timeout)
     if args.cmd == "pr-body":
         return cmd_pr_body(Path(args.run_dir), args.base, project)
     if args.cmd == "plan":

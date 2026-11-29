@@ -87,6 +87,18 @@ def main() -> int:
         r = run(STATE, "finish-slice", rel, "S1", "--files", "a.py,test_a.py", "--command", OK,
                 "--message", "feat(rabat): 10% off")
         check(r.returncode == 0, f"C-4: finish-slice after plan: {r.returncode} {r.stdout[-400:]} {r.stderr[-300:]}")
+        r = run(STATE, "try", rel, "AC-1: total(100)", "--", sys.executable, "-c",
+                "from a import total; print('total', total(100), 'token=' + 'x' * 8)")
+        manual = docs / "evidence" / "manual.json"
+        entry = (json.loads(manual.read_text()) or [{}])[-1] if manual.is_file() else {}
+        check(r.returncode == 0 and entry.get("exit_code") == 0 and "total 90" in entry.get("output", "")
+              and "token=[masked]" in entry.get("output", ""),
+              f"C-9: try runs the change through its entry and keeps the output as evidence, secrets masked: "
+              f"{r.returncode} {entry} {r.stdout[-300:]} {r.stderr[-300:]}")
+        r = run(STATE, "try", rel, "clean up", "--", "rm", "-rf", "build")
+        r2 = run(STATE, "try", rel, "shell", "--", "bash", "-c", "echo hi")
+        check(r.returncode != 0 and r2.returncode != 0 and "not one" in r.stdout + r.stderr,
+              f"C-10: try refuses programs that are not for trying a change (rm, a shell): {r.stdout} {r2.stdout}")
         r = run(STATE, "close", rel, "--base", "main")
         meta = json.loads((d / "run.json").read_text())
         check(r.returncode == 3 and meta.get("stage") == "needs" and meta.get("stop_code") == "environment"
@@ -101,6 +113,9 @@ def main() -> int:
               f"C-7: close in Auto commits the task files with the report, the tree is clean: {log} {tracked} "
               f"{git('status', '--porcelain').stdout}")
         check("do not run it again" in r.stdout, f"C-8: close says finish is done: {r.stdout[-300:]}")
+        body = (d / "pr-body.md").read_text() if (d / "pr-body.md").is_file() else ""
+        check("## Tried as a user" in body and "AC-1: total(100)" in body and "total 90" in body,
+              f"C-11: the PR description shows the try under 'Tried as a user': {body[-600:]}")
 
     for f in fails:
         print(f"✗ {f}")
