@@ -10,6 +10,8 @@ tf — the team factory command: install, update, packs, health check (standard 
   tf remove <pack> [<pack>…]  # remove packs (their files go to .tf/backup/)
   tf list                     # installed packs and modes, what the source offers
   tf doctor [--fix]           # check the install: core/pack versions, required packs, agents, renames
+  tf doctor --security [--json]  # audit the agent's configuration: broad allow rules, foreign hooks, MCP secrets/unpinned
+                              # packages, skills not from the factory, isolation basic (exit 1 on a high finding)
                               # missing factory files (engine, hooks, skill scripts; --fix restores them),
                               # and whether the quality gate is on (.claude/quality-gate.json)
   tf onboard [--yes] [--verify] [--dry-run] [--json]
@@ -795,6 +797,11 @@ def main(argv: list[str]) -> int:
         return 2
     if cmd == "list":
         return cmd_list()
+    if cmd == "doctor" and "--security" in rest:
+        if not need_project():
+            return 2
+        return subprocess.call([sys.executable, str(Path(".tf") / "factory" / "config_audit.py"),
+                                *[a for a in rest if a == "--json"]])
     if cmd == "doctor":
         return cmd_doctor("--fix" in rest, repo or REPO or None)
     if cmd in ("init", "analyze"):
