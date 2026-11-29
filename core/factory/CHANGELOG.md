@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [24.23.0] — 2026-11-29
+### Added
+- **core:** PR walkthrough excerpts, pass^k in tf stress, no foreground dev servers (#459)
+
 ## [24.22.0] — 2026-11-29
 ### Added
 - **core:** tf work --drain --parallel N (#458)
