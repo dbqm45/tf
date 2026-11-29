@@ -120,6 +120,15 @@ def main() -> int:
         check(not (proj2 / ".claude" / "skills" / "tf-design").exists() and (proj2 / ".claude" / "skills" / "tf-task").exists()
               and not common.git(proj2, "status", "--porcelain").stdout.strip(), "S-5e drop_skill removes only that skill")
 
+        # S-5f: pass@k and pass^k over repeats; ERROR runs and single runs are left out
+        rs = [{"id": "A", "engine": "model", "verdict": v} for v in ("PASS", "PASS", "FAIL")] + \
+             [{"id": "B", "engine": "model", "verdict": v} for v in ("PASS", "PASS", "ERROR")] + \
+             [{"id": "C", "engine": "model", "verdict": "PASS"}]
+        rel = {x["id"]: x for x in report.reliability(rs)}
+        check(set(rel) == {"A", "B"} and rel["A"]["pass_at_k"] and not rel["A"]["pass_pow_k"]
+              and rel["B"]["k"] == 2 and rel["B"]["pass_pow_k"]
+              and "pass^k 1/2" in "\n".join(report.reliability_lines(rs)), f"S-5f reliability: {rel}")
+
         # S-5c: a resumed run (approve_plan) has two sessions in one stream: cost and turns add up
         st = work / "two-sessions.jsonl"
         st.write_text("\n".join(json.dumps(e) for e in (
