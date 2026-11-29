@@ -55,7 +55,7 @@ prints `Input`, `Key`, `Tracker`, `Next`; do what `Next` says (every kind of inp
 ## 0. Start
 **One call:** `run_report.py start "<tytuł>" --story-file <plik> --begin` with `--auto` or `--plan` [`--budget N`]
 (`--story "<treść>"`; an issue: `--key PROJ-123 --source "<skąd>"`); the file holds the input **verbatim** (weight
-reads it). It creates the task (`.tf/runs/<KEY>/` outside git, `docs/project/changes/<KEY>/` in git), checks the clean tree, `security_scan.py cooldown`,
+reads it): `.claude/scratch/story-<slug>.md` (git-ignored; not outside the repository, not its root). It creates the task (`.tf/runs/<KEY>/` outside git, `docs/project/changes/<KEY>/` in git), checks the clean tree, `security_scan.py cooldown`,
 creates `story/<slug>` from the default branch, records the intake stage, lists the files, lints the story.
 Exit 3 = a recorded STOP (a dirty tree: the human's edits stay; the cooldown: `tf cooldown --fix`): show it, end.
    `Weight: …` in one sentence (`references/weight.md`).
@@ -129,7 +129,7 @@ after a failed gate the next one (at most two).
 ## 4. Finishing
 1. The conditional phases from the plan (only those).
 2. Full weight: the panel first, `run_state.py panel <katalog>` (`security-reviewer`, `spec-reviewer`).
-3. **Try it as a user** (≥ normal): `run_state.py try`, `references/manual-check.md`.
+3. **Try it as a user** (≥ normal): `run_state.py try <katalog> "AC-n: <what>" -- <cmd>`, `references/manual-check.md`.
 4. **One call:** `run_state.py close <katalog> --base <gałąź domyślna>` — agreement with the plan (`plan_drift`: a change
    outside the plan → revert it or describe a deviation), the artifact budget (`Verdict: OVER` → shorten or describe the
    exception), the criteria trace (an error stops it: fix the test, rerun), the pr stage, the PR description
