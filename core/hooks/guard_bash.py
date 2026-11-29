@@ -72,6 +72,12 @@ DENY = [
      r"(\.env(?!\.(example|sample|template))\b(?![\w(])|id_rsa|id_ed25519|\.aws/credentials|\.ssh/|\.git-credentials)",
      "reading a file with secrets through an interpreter"),
     (r"\brm\s+(?:-{1,2}[a-zA-Z-]+\s+)+(\./)?\.git/?(\s|$|[;&|])", "deleting the repository's history (.git)"),
+    # tf stress r9 LOOP-005: `rm -r .tf` to drop one stray file took the factory engine with it — .tf/ and a private
+    # .claude/ install are outside git, so nothing restores them; remove the one file instead (rm .tf/<file>)
+    (r"(^|[;&|(]\s*|\b(sudo|xargs|exec|command)\s+|\s-c\s+)rm\s+(?:[^;&|\s]+\s+)*?(\./)?(\.tf/?|\.tf/\*|\.tf/factory(/\S*)?|\.claude/?|\.claude/\*|"
+     r"\.claude/(hooks|skills|agents)/?)(\s|$|[;&|])",
+     "deleting the factory's files (.tf/, .tf/factory/, .claude/ hooks, skills, agents): they are outside git and nothing "
+     "restores them — remove only the file you created (rm .tf/<file>)"),
     (r"\bgit\s+(commit|push|merge|rebase|am|cherry-pick)\b[^;&|]*\s--no-verify\b|\bgit\s+commit\b[^;&|]*\s-[a-zA-Z]*n\b",
      "skipping the git hooks (--no-verify): a failed hook is a gate — fix the cause"),
     (r"\bgit\s+config\s+(--global|--system)\b(?!\s+(--get|--list|-l)\b)",
