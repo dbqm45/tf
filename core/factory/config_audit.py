@@ -19,11 +19,13 @@ After ECC's AgentShield, narrowed to what a project can fix itself.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+os.environ.setdefault("PYTHONUTF8", "1")  # child processes (isolation.py) also write and read UTF-8
 for _stream in (sys.stdout, sys.stderr):
     try:
         _stream.reconfigure(encoding="utf-8", errors="replace")
@@ -110,7 +112,7 @@ def audit(root: Path) -> list[dict]:
     if iso.is_file():
         try:
             r = subprocess.run([sys.executable, str(iso), "show", "--json"], cwd=root, capture_output=True, text=True,
-                               timeout=60)
+                               encoding="utf-8", errors="replace", timeout=60)
             level = json.loads(r.stdout).get("level")
             if level == "basic":
                 add("warn", "isolation", "isolation level basic — no sandbox around commands; tf isolation sandbox")
