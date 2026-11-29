@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""`tf work --drain [--parallel N] [--max-total-usd X]`: the queue until it is empty, N runs at a time, each one a
+`--once --key` run; stops at the drain's limit, the account's usage limit or 3 failed runs in a row; one summary.
+A fake agent (`TF_WORK_AGENT`), no model calls. python3 .claude/tests/test_work_drain.py"""
+import importlib.util
+import json
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("wo", HERE / "test_work_once.py")
+wo = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(wo)
+
+
+def main() -> int:
+    fails, total = [], 0
+
+    def check(cond, msg):
+        nonlocal total
+        total += 1
+        if not cond:
+            fails.append(msg)
+
+    with tempfile.TemporaryDirectory() as t:
+        base = Path(t)
+        p = wo.project(base, "q")
+        for i in range(1, 5):
+            wo.task(p, "", "start", f"Q-{i}", "--title", f"Zadanie {i}", "--mode", "auto")
+        wo.task(p, "", "start", "Q-9", "--title", "Payments", "--weight", "full", "--mode", "auto")
+
+        r = wo.work(p, "--drain", "--budget", "2", "--parallel", "3", "--dry-run")
+        check(r.returncode == 0 and all(f"Q-{i}" in r.stdout for i in range(1, 5)) and "Q-9" not in r.stdout
+              and not wo.agent_calls(p), f"D-1: dry-run lists the queue (no full weight), runs nothing: {r.stdout}{r.stderr}")
+        r = wo.work(p, "--drain", "--budget", "2", "--parallel", "9")
+        check(r.returncode == 2 and "--parallel" in r.stdout, f"D-2: --parallel above 8 is refused: {r.stdout}")
+
+        t0 = time.monotonic()
+        r = wo.work(p, "--drain", "--budget", "2", "--parallel", "4", TF_FAKE_SLEEP="1.5", TF_FAKE_COST="0.5")
+        took = time.monotonic() - t0
+        calls = wo.agent_calls(p)
+        keys = sorted({c["argv"][1].split()[1] for c in calls if c["argv"][:1] == ["-p"]})
+        end = [e for e in wo.log(p) if e.get("event") == "drain"]
+        check(r.returncode == 0 and keys == ["Q-1", "Q-2", "Q-3", "Q-4"] and len(calls) == 4,
+              f"D-3: the whole queue, each task once: {r.returncode} {keys} {r.stdout[-600:]}{r.stderr[-300:]}")
+        check(took < 1.5 * 4, f"D-4: 4 runs of 1.5 s with --parallel 4 take less than one after another: {took:.1f} s")
+        check(end and end[-1]["runs"] == 4 and end[-1]["ok"] == 4 and abs(end[-1]["cost_usd"] - 2.0) < 1e-6
+              and "the queue is empty" in r.stdout and "cost 2.00 USD" in r.stdout,
+              f"D-5: one summary: 4 runs, 4 finished, 2.00 USD, journal entry: {end[-1:]} {r.stdout[-400:]}")
+        r = wo.work(p, "--drain", "--budget", "2")
+        check(r.returncode == 3, f"D-6: an empty queue (all have worktrees) → code 3: {r.returncode} {r.stdout[-300:]}")
+
+        # the drain's limit: 3 tasks of 2 USD with a 5 USD limit → 2 runs start, the third would pass the limit
+        q2 = wo.project(base, "q2")
+        for i in range(1, 4):
+            wo.task(q2, "", "start", f"L-{i}", "--title", f"Limit {i}", "--mode", "auto")
+        r = wo.work(q2, "--drain", "--budget", "2", "--max-total-usd", "5", TF_FAKE_COST="2")
+        check(len(wo.agent_calls(q2)) == 2 and "the drain's limit 5 USD" in r.stdout,
+              f"D-7: the drain stops starting runs at --max-total-usd: {len(wo.agent_calls(q2))} {r.stdout[-400:]}")
+
+        # 3 failed runs in a row → stop, the 4th task is not started
+        q3 = wo.project(base, "q3")
+        for i in range(1, 5):
+            wo.task(q3, "", "start", f"F-{i}", "--title", f"Fail {i}", "--mode", "auto")
+        r = wo.work(q3, "--drain", "--budget", "1", TF_FAKE_EXIT="5")
+        check(r.returncode == 1 and len(wo.agent_calls(q3)) == 3 and "3 failed runs in a row" in r.stdout,
+              f"D-8: after 3 failures in a row the drain stops: {len(wo.agent_calls(q3))} {r.stdout[-400:]}")
+
+        # the account's usage limit in a run's output → stop at once
+        q4 = wo.project(base, "q4")
+        for i in range(1, 4):
+            wo.task(q4, "", "start", f"U-{i}", "--title", f"Usage {i}", "--mode", "auto")
+        fake = base / "fake_agent.py"
+        original = fake.read_text(encoding="utf-8")
+        fake.write_text(original.replace("raise SystemExit", "print(\"You've hit your 5-hour limit\")\nraise SystemExit"),
+                        encoding="utf-8")
+        r = wo.work(q4, "--drain", "--budget", "1", TF_FAKE_EXIT="1")
+        fake.write_text(original, encoding="utf-8")
+        check(len(wo.agent_calls(q4)) == 1 and "usage limit" in r.stdout,
+              f"D-9: the account's usage limit stops the drain after the first run: {len(wo.agent_calls(q4))} {r.stdout[-400:]}")
+        logs = list((q4 / ".tf" / "logs").glob("drain-*/U-1.log"))
+        check(logs and "5-hour limit" in logs[0].read_text(encoding="utf-8"),
+              f"D-10: each run's full output is kept in the drain's log directory: {logs}")
+
+    for f in fails:
+        print(f"✗ {f}")
+    print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} drain tests")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
