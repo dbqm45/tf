@@ -1071,9 +1071,8 @@ def cmd_finish(run_dir: Path, session: str | None, as_json: bool, project: Path,
         return 0
     if rep.get("failures"):   # outside git, per run: `tf metrics` sums them over the tasks
         try:
-            (run_dir / "failures.json").write_text(json.dumps({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                                                               **rep["failures"]}, ensure_ascii=False) + "\n",
-                                                   encoding="utf-8")
+            (run_dir / "failures.json").write_bytes((json.dumps({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                                                 **rep["failures"]}, ensure_ascii=False) + "\n").encode("utf-8"))
         except OSError:
             pass
     md = report_md(meta.get("slug") or run_dir.name, rep)

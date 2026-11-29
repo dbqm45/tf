@@ -1694,7 +1694,7 @@ def cmd_try(run_dir: Path, project: Path, what: str, command: list[str], timeout
         entries = []
     entries.append({"what": what.strip()[:200], "command": scrub(" ".join(command))[:400], "exit_code": code,
                     "output": tail, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
-    target.write_text(json.dumps(entries, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    target.write_bytes((json.dumps(entries, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
     print(tail)
     print(f"{'✓' if code == 0 else '✗'} tried: {what.strip()[:120]} — exit code {code} (evidence: "
           f"{target.relative_to(project).as_posix() if target.is_relative_to(project) else target})")
