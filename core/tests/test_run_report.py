@@ -358,6 +358,27 @@ def main() -> int:
               f"R-21: session transcripts from a parent directory: {r.returncode} {r.stdout[-300:]} {r.stderr[-300:]}")
         check(ws_slug in str(nested.get("transcripts", "")), f"R-22: the report says where it got the transcripts: {nested.get('transcripts')}")
 
+        # R-22b: failed tool calls from the transcript — grouped per call kind, kept in failures.json for tf metrics
+        tool = lambda ts, tid, name, inp: {"type": "assistant", "timestamp": ts, "message": {"id": tid, "content": [
+            {"type": "tool_use", "id": tid, "name": name, "input": inp}]}}
+        result = lambda ts, tid, err, text: {"type": "user", "timestamp": ts, "message": {"content": [
+            {"type": "tool_result", "tool_use_id": tid, "is_error": err, "content": text}]}}
+        write_jsonl(cfg2 / "projects" / ws_slug / "W1.jsonl", [
+            assistant("2026-11-03T10:01:00Z", "w1", "claude-opus-5-5", i=10, o=20),
+            tool("2026-11-03T10:01:10Z", "t1", "Bash", {"command": "python3 .claude/skills/tf/scripts/run_report.py start x --budget 3"}),
+            result("2026-11-03T10:01:11Z", "t1", True, "run_report.py: error: unrecognized arguments: --budget 3"),
+            tool("2026-11-03T10:01:20Z", "t2", "Bash", {"command": "git status --short"}),
+            result("2026-11-03T10:01:21Z", "t2", False, ""),
+            tool("2026-11-03T10:01:30Z", "t3", "Read", {"file_path": "/x"}),
+            result("2026-11-03T10:01:31Z", "t3", True, "File does not exist.")])
+        r = run(["finish", str(rdir)], repo, cfg2)
+        fj = json.loads((rdir / "failures.json").read_text()) if (rdir / "failures.json").is_file() else {}
+        labels = {x["label"]: x for x in fj.get("failed", [])}
+        check(fj.get("calls") == 3 and fj.get("errors") == 2 and "run_report.py start" in labels and "Read" in labels
+              and "git status" not in labels and "unrecognized arguments" in labels["run_report.py start"]["example"]
+              and "## Failed tool calls" in r.stdout,
+              f"R-22b: failed tool calls per kind in failures.json and the report: {fj} {r.stdout[-400:]}")
+
         # --session looks for the session in all project directories (the session id is unique)
         other_slug = "-elsewhere"
         write_jsonl(cfg2 / "projects" / other_slug / "X9.jsonl",

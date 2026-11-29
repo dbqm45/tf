@@ -237,6 +237,63 @@ def collect(project: Path, since: datetime, session: str | None) -> dict:
     return data
 
 
+SCRIPT_CALL = re.compile(r"([\w.-]+\.py)\b(?:\s+(?:--?\S+\s+)*([a-z][\w-]*))?")
+
+
+def tool_label(name: str, inp: dict) -> str:
+    """A short, groupable name of a tool call: a factory script and its subcommand, the program of a shell command
+    (with the subcommand of git/npm and the like), or the tool's name."""
+    if name != "Bash":
+        return name
+    cmd = " ".join(str(inp.get("command") or "").split())
+    m = SCRIPT_CALL.search(cmd)
+    if m and (cmd.startswith("python") or cmd.startswith(".")):
+        return " ".join(x for x in m.groups() if x)
+    words = [w for w in cmd.split() if "=" not in w][:2]
+    if words and words[0] in ("git", "npm", "npx", "pnpm", "yarn", "gh", "docker", "cargo", "go", "uv", "pip") and len(words) > 1:
+        return " ".join(words)
+    return words[0] if words else "Bash"
+
+
+def tool_failures(paths: list[Path], since: datetime) -> dict:
+    """Tool calls that ended in an error or a refusal, per call kind (Huyen: find the failure modes and how often each
+    happens) — from the session transcripts, so it counts real work, not only tf stress."""
+    calls: dict[str, dict] = {}
+    for path in paths:
+        names: dict[str, str] = {}
+        try:
+            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                e = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            ts = parse_ts(e.get("timestamp", "")) if isinstance(e, dict) else None
+            if ts is None or ts < since:
+                continue
+            msg = e.get("message") if isinstance(e.get("message"), dict) else {}
+            for c in msg.get("content") or [] if isinstance(msg.get("content"), list) else []:
+                if not isinstance(c, dict):
+                    continue
+                if c.get("type") == "tool_use":
+                    label = tool_label(c.get("name") or "?", c.get("input") or {})
+                    names[c.get("id")] = label
+                    calls.setdefault(label, {"n": 0, "errors": 0, "example": ""})["n"] += 1
+                elif c.get("type") == "tool_result" and c.get("is_error") and c.get("tool_use_id") in names:
+                    row = calls[names[c["tool_use_id"]]]
+                    row["errors"] += 1
+                    if not row["example"]:
+                        text = c.get("content")
+                        text = text if isinstance(text, str) else " ".join(
+                            x.get("text", "") for x in text or [] if isinstance(x, dict))
+                        row["example"] = " ".join(text.split())[:160]
+    failed = sorted(({"label": k, **v} for k, v in calls.items() if v["errors"]), key=lambda r: -r["errors"])
+    return {"calls": sum(v["n"] for v in calls.values()), "errors": sum(v["errors"] for v in calls.values()),
+            "failed": failed[:20]}
+
+
 def tally(mains: list[Path], since: datetime) -> dict:
     files: list[tuple[str, Path]] = []
     for m in mains:
@@ -273,7 +330,8 @@ def tally(mains: list[Path], since: datetime) -> dict:
             else:
                 models[fam]["_unpriced"] = True
     return {"files": len(files), "requests": requests, "last": last, "models": models, "agents": agents,
-            "model_ids": sorted(model_ids), "transcripts": str(mains[0].parent) if mains else None}
+            "model_ids": sorted(model_ids), "transcripts": str(mains[0].parent) if mains else None,
+            "failures": tool_failures([path for _, path in files], since)}
 
 
 def committed_pieces(project: Path, meta: dict) -> int | None:
@@ -371,6 +429,12 @@ def report_md(slug: str, rep: dict) -> str:
             tag = "**escalated** " if a.get("escalated") else ""
             lines.append(f"- {a.get('at', '?')}: {tag}{a.get('from', '?')} → {a.get('weight', '?')} ({a.get('by', '?')}) — "
                          + " ".join(str(a.get("rationale", "")).split())[:300])
+    f = rep.get("failures") or {}
+    if f.get("errors"):
+        lines += ["", "## Failed tool calls", "",
+                  f"- {f['errors']} of {f['calls']} call(s) ended in an error or a refusal — the most frequent:"]
+        lines += [f"  - `{r['label']}`: {r['errors']}/{r['n']}" + (f" — {r['example']}" if r.get("example") else "")
+                  for r in f.get("failed", [])[:6]]
     t = rep.get("time")
     if t:
         share = (lambda v: f" ({100 * v // t['total_s']}%)" if t["total_s"] else "")   # noqa: E731
@@ -995,7 +1059,7 @@ def cmd_finish(run_dir: Path, session: str | None, as_json: bool, project: Path,
            "plan": plan_progress(run_dir, committed_pieces(project, meta)), "parked": parked_count(run_dir), "parked_items": parked_items(run_dir),
            "security": security_section(run_dir), "usage_missing": usage_missing,
            "time": time_breakdown(project, run_dir, meta, since, data["last"]), "approach": approach_log(run_dir, meta),
-           "timeline": timeline_md(meta, since, data["last"])}
+           "timeline": timeline_md(meta, since, data["last"]), "failures": data.get("failures")}
     if status:   # budget check after a slice: one line, no report written
         print(f"cost: {rep['cost_usd']:.4f} USD · tokens: {fmt_tokens(token_totals(rep['models'])['total'])} · "
               f"time: {rep['duration_s'] // 60} min · plan: "
@@ -1005,6 +1069,13 @@ def cmd_finish(run_dir: Path, session: str | None, as_json: bool, project: Path,
             print("✗ the budget is used up: STOP with the code `budget`")
             return 3
         return 0
+    if rep.get("failures"):   # outside git, per run: `tf metrics` sums them over the tasks
+        try:
+            (run_dir / "failures.json").write_text(json.dumps({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                                               **rep["failures"]}, ensure_ascii=False) + "\n",
+                                                   encoding="utf-8")
+        except OSError:
+            pass
     md = report_md(meta.get("slug") or run_dir.name, rep)
     (docs_dir(run_dir, meta) / "report.md").write_bytes(md.encode("utf-8"))
     if meta.get("task_dir"):

@@ -256,6 +256,32 @@ def health_text(res: dict) -> str:
     return f"✓ {head}: no regression" + (f" ({'; '.join(res['notes'])})" if res.get("notes") else "")
 
 
+def tool_failures(repo: Path, start: datetime, end: datetime) -> dict:
+    """Failed tool calls of the tasks' runs in the window (`.tf/runs/*/failures.json`, written by `run_report.py finish`):
+    which calls fail most often in real work — the cheapest place to improve the factory."""
+    rows: dict[str, dict] = {}
+    runs, calls, errors = 0, 0, 0
+    for f in sorted((repo / ".tf" / "runs").glob("*/failures.json")):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        at = _parse(str(d.get("at") or ""))
+        if at is None or not (start <= at < end):
+            continue
+        runs += 1
+        calls += int(d.get("calls") or 0)
+        errors += int(d.get("errors") or 0)
+        for r in d.get("failed") or []:
+            row = rows.setdefault(str(r.get("label")), {"errors": 0, "n": 0, "runs": 0, "example": ""})
+            row["errors"] += int(r.get("errors") or 0)
+            row["n"] += int(r.get("n") or 0)
+            row["runs"] += 1
+            row["example"] = row["example"] or str(r.get("example") or "")
+    top = sorted(({"label": k, **v} for k, v in rows.items()), key=lambda r: (-r["errors"], r["label"]))[:10]
+    return {"runs": runs, "calls": calls, "errors": errors, "top": top}
+
+
 def compute(repo: Path, now: datetime | None = None, weeks: int = 4, revert_days: int = 7, prices: dict | None = None,
             prs: list[dict] | None = None) -> dict:
     """The current window (the last `weeks` weeks) and the base window (`weeks` weeks earlier)."""
@@ -273,7 +299,8 @@ def compute(repo: Path, now: datetime | None = None, weeks: int = 4, revert_days
     args = (reverts, now, revert_days, usage, prices, prs)
     return {"generated": now.isoformat(), "weeks": weeks, "revert_days": revert_days, "pr_history": bool(prs),
             "current": _window(commits, now - span, now, *args),
-            "baseline": _window(commits, now - 2 * span, now - span, *args)}
+            "baseline": _window(commits, now - 2 * span, now - span, *args),
+            "tool_failures": tool_failures(repo, now - span, now)}
 
 
 def _fmt(v, kind: str) -> str:
@@ -314,6 +341,16 @@ def write_report(repo: Path, res: dict) -> Path:
     else:
         lines.append("No commits with `Rework-Cause:` — add the trailer to rework commits after review "
                      "(spec-gap, agent-error, requirement-change, unknown).")
+    tf_ = res.get("tool_failures") or {}
+    lines += ["", "## Failed tool calls in tasks (current window)", ""]
+    if tf_.get("runs"):
+        lines.append(f"{tf_['errors']} of {tf_['calls']} tool call(s) in {tf_['runs']} run(s) ended in an error or a refusal. "
+                     "The most frequent are where a skill, a script or a permission costs turns:")
+        lines += ["", "| Call | Failed | Of | Runs | Example |", "|---|---|---|---|---|"]
+        lines += [f"| `{r['label']}` | {r['errors']} | {r['n']} | {r['runs']} | {r['example'][:100].replace('|', '/')} |"
+                  for r in tf_.get("top", [])]
+    else:
+        lines.append("No run with `failures.json` in the window (`run_report.py finish` writes it).")
     if not res["pr_history"]:
         lines += ["", "No PR history (`gh` not available or not logged in) — cycle time unknown."]
     if res.get("after_update"):

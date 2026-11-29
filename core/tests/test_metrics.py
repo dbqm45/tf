@@ -138,6 +138,20 @@ def main() -> int:
                 or "Revert rate" not in md or "without human work" not in md or js["current"]["changes"] != 5:
             fails.append(f"M-7: the metrics.md and metrics.json report: {md[:400]}")
 
+        # M-7b: failed tool calls of the tasks' runs in the window, summed per call kind (failures.json of each run)
+        for i, (at, errs) in enumerate([((NOW - timedelta(days=2)).isoformat(), 3), ((NOW - timedelta(days=5)).isoformat(), 1),
+                                        ((NOW - timedelta(days=60)).isoformat(), 9)]):
+            d = repo / ".tf" / "runs" / f"K-{i}"
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "failures.json").write_text(json.dumps({"at": at, "calls": 10, "errors": errs, "failed": [
+                {"label": "run_report.py start", "n": 2, "errors": errs, "example": "unrecognized arguments"}]}))
+        tfail = m.tool_failures(repo, NOW - timedelta(weeks=4), NOW)
+        m.write_report(repo, dict(res2, tool_failures=tfail))
+        md = (repo / ".tf" / "reports" / "metrics.md").read_text(encoding="utf-8")
+        if tfail["runs"] != 2 or tfail["errors"] != 4 or tfail["top"][0]["errors"] != 4 \
+                or "## Failed tool calls in tasks" not in md or "`run_report.py start` | 4" not in md:
+            fails.append(f"M-7b: failed tool calls from the runs in the window: {tfail} {md[-500:]}")
+
     # M-8: `tf metrics` in the launcher starts the engine (help without an error)
     tf = (ENGINE / "tf.py").read_text(encoding="utf-8")
     if "metrics" not in tf.split('"""')[1] or '"metrics"' not in tf:
