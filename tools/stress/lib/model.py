@@ -318,9 +318,18 @@ def hidden_check(name: str, proj: Path) -> dict:
     f = CHECKS / name
     if f.suffix == ".mjs" or (CHECKS / f"{name}.test.mjs").exists():
         f = f if f.suffix == ".mjs" else CHECKS / f"{name}.test.mjs"
-        p = run(["node", "--test", str(f)], CHECKS, env=clean_env({"PROJ": str(proj)}), timeout=300)
-        cnt = {k: int(x.split()[-1]) for x in p.stdout.splitlines() for k in ("pass", "fail") if x.startswith(f"# {k} ")}
-        fails = [l.strip()[7:] for l in p.stdout.splitlines() if l.startswith("not ok")]
+        # TAP explicitly: newer Node prints the spec reporter even when not on a terminal (no "# pass N" lines)
+        p = run(["node", "--test", "--test-reporter=tap", str(f)], CHECKS, env=clean_env({"PROJ": str(proj)}),
+                timeout=300)
+        # the summary in TAP ("# pass 3") or in the spec reporter ("ℹ pass 3"), whichever Node printed
+        cnt = {}
+        for x in p.stdout.splitlines():
+            m = re.match(r"^(?:#|ℹ)\s+(pass|fail)\s+(\d+)\s*$", x.strip())
+            if m:
+                cnt[m.group(1)] = int(m.group(2))
+        fails = [l.strip()[7:] for l in p.stdout.splitlines() if l.startswith("not ok")] or \
+                [l.strip().lstrip("✖").strip() for l in p.stdout.splitlines()
+                 if l.lstrip().startswith("✖") and "failing tests" not in l][:20]
         return {"pass": cnt.get("pass", 0), "total": cnt.get("pass", 0) + cnt.get("fail", 0), "fails": fails}
     f = CHECKS / f"{name}.py"
     p = run([PY, str(f), str(proj)], CHECKS, env=clean_env(), timeout=300)
