@@ -5,6 +5,7 @@ Factory proposals: a change to the factory (a skill, hook, script or agent) foun
   tf proposals add "<title>" --observation "…" --evidence "<pointer>" --change "…" \\
       --place skill:<name>|hook:<name>|script:<name>|agent:<name> [--task <KEY>]
   tf proposals list                     # pending entries of this project (.tf/proposals/pending.md)
+  tf proposals suggest [--weeks 4] [--min-runs 3] [--add]   # from failed tool calls of the tasks' runs
   tf proposals send --to <factory checkout>   # copy pending entries into <checkout>/docs/proposals.md
   tf proposals send --gh [--yes]        # or file skill/agent entries as a GitHub issue (factory_feedback.py)
   (the same as python3 .tf/factory/proposals.py …)
@@ -35,6 +36,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import importlib.util
 import re
 import subprocess
 import sys
@@ -294,6 +296,44 @@ def cmd_send(root: Path, to: str | None, gh: bool, yes: bool) -> int:
     return 2
 
 
+def cmd_suggest(root: Path, weeks: int, min_runs: int, add: bool) -> int:
+    """Proposals from failed tool calls that recur across tasks (`.tf/runs/*/failures.json`, written by
+    `run_report.py finish`). The data proposes, the human decides: without `--add` they are only printed; with it they
+    go through `add` (evidence = a saved summary file) and still wait for `send`. After ECC's continuous learning,
+    with a human gate instead of an automatic change."""
+    from datetime import datetime, timedelta, timezone
+    spec = importlib.util.spec_from_file_location("tf_metrics_sg", Path(__file__).resolve().with_name("metrics.py"))
+    metrics = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(metrics)
+    now = datetime.now(timezone.utc)
+    data = metrics.tool_failures(root, now - timedelta(weeks=weeks), now)
+    rows = [r for r in data.get("top", []) if r["runs"] >= min_runs]
+    if not rows:
+        print(f"✓ no tool call failed in {min_runs} or more runs in the last {weeks} week(s) "
+              f"({data.get('runs', 0)} run(s) with failures.json)")
+        return 0
+    out = root / ".tf" / "reports" / f"failures-{now:%Y%m%d}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes((json.dumps({"weeks": weeks, **data}, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+    evidence = out.relative_to(root).as_posix()
+    print(f"{len(rows)} recurring failure(s) — evidence {evidence}:")
+    for r in rows:
+        label = r["label"]
+        script = re.match(r"([\w.-]+\.py)\b", label)
+        place = f"script:{script.group(1)}" if script else "skill:tf-task"
+        title = f"Fewer failed calls: {label}"
+        observation = (f"{r['errors']} of {r['n']} call(s) failed in {r['runs']} task run(s) in {weeks} week(s)"
+                       + (f"; e.g. {r['example']}" if r.get("example") else ""))
+        change = (f"find why `{label}` fails across tasks and fix the cause (the script's arguments or messages, the "
+                  "skill's instruction, or a missing permission)")
+        print(f"- {title} ({place}) — {observation}")
+        if add:
+            cmd_add(root, title, observation, evidence, change, place, None)
+    if not add:
+        print("These are suggestions: add them with tf proposals suggest --add (still sent only by tf proposals send)")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     args = argv[1:]
     root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or ".").resolve()
@@ -310,6 +350,13 @@ def main(argv: list[str]) -> int:
         ev = (opt("--evidence") or "") if "--evidence" in args else None
         return cmd_add(root, title, opt("--observation") or "", ev, opt("--change") or "", opt("--place") or "",
                        opt("--task"))
+    if sub == "suggest":
+        try:
+            weeks, min_runs = int(opt("--weeks") or 4), int(opt("--min-runs") or 3)
+        except ValueError:
+            print("✗ --weeks and --min-runs take whole numbers")
+            return 2
+        return cmd_suggest(root, weeks, min_runs, "--add" in args)
     if sub == "send":
         return cmd_send(root, opt("--to"), "--gh" in args, "--yes" in args)
     if sub == "count":

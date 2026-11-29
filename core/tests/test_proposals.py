@@ -112,6 +112,28 @@ def main() -> int:
         line = tf.proposals_warning(other)
         check(line.startswith("⚠ 1 unsent factory proposals") and "send" in line and tf.proposals_warning(app) == "",
               f"PROP-10: tf doctor shows a ⚠ with the count of unsent proposals: {line!r}")
+        # PROP-10b: suggestions from failed tool calls that recur across task runs (failures.json); --add goes through add
+        from datetime import datetime, timezone
+        sugg = project(base, "sugg", "https://github.com/acme/factory.git")
+        (sugg / ".tf" / "factory").mkdir(parents=True, exist_ok=True)
+        (sugg / ".tf" / "factory" / "metrics.py").write_bytes((PROPOSALS.parent / "metrics.py").read_bytes())
+        (sugg / ".tf" / "factory" / "proposals.py").write_bytes(PROPOSALS.read_bytes())
+        sp = sugg / ".tf" / "factory" / "proposals.py"
+        at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        for i, labels in enumerate([["run_report.py start", "Read"], ["run_report.py start"], ["run_report.py start", "Read"]]):
+            d = sugg / ".tf" / "runs" / f"S-{i}"
+            d.mkdir(parents=True)
+            (d / "failures.json").write_text(json.dumps({"at": at, "calls": 9, "errors": len(labels), "failed": [
+                {"label": x, "n": 2, "errors": 1, "example": "unrecognized arguments: --budget 3"} for x in labels]}))
+        r = run(sugg, sp, "suggest")
+        check(r.returncode == 0 and "Fewer failed calls: run_report.py start" in r.stdout and "script:run_report.py" in r.stdout
+              and "Fewer failed calls: Read" not in r.stdout and not (sugg / ".tf" / "proposals" / "pending.md").exists(),
+              f"PROP-10b: suggest prints only calls failing in 3+ runs and adds nothing: {r.stdout} {r.stderr}")
+        r = run(sugg, sp, "suggest", "--add")
+        pend2 = sugg / ".tf" / "proposals" / "pending.md"
+        txt = pend2.read_text(encoding="utf-8") if pend2.is_file() else ""
+        check("Fewer failed calls: run_report.py start" in txt and "Evidence: .tf/reports/failures-" in txt,
+              f"PROP-10c: --add records it as a pending proposal with the saved summary as evidence: {r.stdout} {txt}")
         r = run(other, PROPOSALS, "send", "--to", str(base / "nope"))
         check(r.returncode == 2, f"PROP-11: send --to refuses a directory that is not a factory checkout: {r.stdout}")
         r = run(other, PROPOSALS, "send", "--to", str(fac))

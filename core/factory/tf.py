@@ -53,6 +53,7 @@ tf — the team factory command: install, update, packs, health check (standard 
   tf task close <KEY> [--lesson "<lesson>" --evidence "<pointer>" --by human:<id>]   # close a merged task; refuses with an open rollback decision or a finding without a control; a lesson without evidence is parked
   tf proposals add "<title>" --observation "…" --evidence "<pointer>" --change "…" --place skill:<name>   # a factory change with evidence: into the factory checkout, else .tf/proposals/pending.md
   tf proposals list | send --to <factory checkout> | send --gh [--yes]   # unsent proposals; copy them to a checkout or file a GitHub issue
+  tf proposals suggest [--add]   # proposals from tool calls that fail across tasks (failures.json); --add records them
   tf task mode <KEY> [plan|normal|auto]   # who approves: plan stops after the plan, normal waits for the human's approval of the plan, auto does not
                               # one place per task: docs/project/changes/<KEY>/task.json and the task index
                               # (.tf/factory/task_state.py)
