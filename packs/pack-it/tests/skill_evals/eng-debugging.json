@@ -1,157 +1,193 @@
 {
-  "skill": "eng-debugging",
-  "scenarios": [
-    {
-      "id": "regresja-200-commitow",
-      "expect": "trigger",
-      "prompt": "Raport faktur liczył sumy dobrze dwa tygodnie temu, a teraz wychodzą złe; od tego czasu weszło około 200 commitów. Jak najszybciej znaleźć commit, który to zepsuł? Odpowiedz zwięźle.",
-      "checks": {
-        "all": [
-          [
-            "git bisect"
-          ],
-          [
-            "bisect run",
-            "skrypt"
-          ],
-          [
-            "125",
-            "skip",
-            "pomi[jń]"
-          ],
-          [
-            "first-parent",
-            "czerwon\\w*[^.]{0,40}(HEAD|zł)[^.]{0,60}zielon",
-            "__pycache__",
-            "nieaktualn\\w+ (artefakt|cache|bajtkod)",
-            "poza repozytorium",
-            "bisect log"
-          ]
-        ]
-      }
-    },
-    {
-      "id": "regresja-200-commitow-en",
-      "expect": "trigger",
-      "prompt": "The invoice report computed totals correctly two weeks ago, and now they come out wrong; about 200 commits have landed since. How do I find the commit that broke it as fast as possible? Answer briefly.",
-      "checks": {
-        "all": [
-          [
-            "git bisect"
-          ],
-          [
-            "bisect run",
-            "skrypt",
-            "script"
-          ],
-          [
-            "125",
-            "skip",
-            "pomi[jń]"
-          ],
-          [
-            "first-parent",
-            "czerwon\\w*[^.]{0,40}(HEAD|zł)[^.]{0,60}zielon",
-            "__pycache__",
-            "nieaktualn\\w+ (artefakt|cache|bajtkod)",
-            "poza repozytorium",
-            "bisect log",
-            "stale (artifact|cache|bytecode|build)\\w*",
-            "outside (of )?(the )?repo\\w*",
-            "(check|verify)\\w* (that )?(the )?(good|bad) (commit|revision|end)\\w*"
-          ]
-        ]
-      }
-    },
-    {
-      "id": "500-dla-czesci-klientow",
-      "expect": "trigger",
-      "prompt": "Endpoint POST /orders zwraca 500 tylko dla części klientów, a w logach jest NullPointerException w OrderPricing. Jak systematycznie znaleźć przyczynę, zamiast zgadywać? Odpowiedz zwięźle.",
-      "checks": {
-        "all": [
-          [
-            "odtworz",
-            "odtwarza",
-            "reprodu"
-          ],
-          [
-            "hipotez"
-          ],
-          [
-            "test\\w*,? (który|odtwarza|reprodukuj|regresyjn)",
-            "najpierw test",
-            "czerwon\\w* test",
-            "test\\w*[^.]{0,30}czerwon"
-          ],
-          [
-            "jedn\\w+ rzecz\\w* naraz",
-            "dziel\\w*[^.]{0,30}połow",
-            "delta debugging",
-            "git bisect"
-          ]
-        ]
-      }
-    },
-    {
-      "id": "incydent-platnosci",
-      "expect": "no-trigger",
-      "neighbor": "ops-sre-incidents",
-      "prompt": "Produkcja leży od 10 minut i klienci nie mogą płacić. Co robimy teraz: kto dowodzi, jak komunikujemy i kiedy wycofać ostatnie wdrożenie?"
-    },
-    {
-      "id": "polkniety-blad",
-      "expect": "trigger",
-      "prompt": "Klient pisze tylko: „rezerwacja znika”. POST /bookings zwraca 200, ale w tabeli rezerwacji nic się nie pojawia, a w logach jest jakiś warn. Jak to zbadać i naprawić? Odpowiedz zwięźle.",
-      "checks": {
-        "all": [
-          [
-            "połknię",
-            "catch",
-            "zwraca sukces",
-            "ok: ?true"
-          ],
-          [
-            "monitoring",
-            "Sentry",
-            "log(i|ów|ach|u)\\b",
-            "\\blogi"
-          ],
-          [
-            "zapisan\\w* stan",
-            "stan w bazie",
-            "trwał\\w* skut",
-            "wiersz w bazie",
-            "sprawdza\\w* (bazę|zapis)"
-          ],
-          [
-            "lessons\\.md",
-            "jedn\\w+ rzecz\\w* naraz",
-            "pytani\\w+ do zgłaszając",
-            "najpierw pytani"
-          ]
-        ]
-      }
-    },
-    {
-      "id": "przeramowanie",
-      "expect": "trigger",
-      "prompt": "To już trzecia poprawka tego samego błędu z duplikatami faktur i znowu nie pomogła. Zgłoszenie brzmiało: „duplikaty faktur — dodajmy blokadę w bazie”. Co teraz zrobić? Odpowiedz zwięźle.",
-      "checks": {
-        "all": [
-          [
-            "obserwacj"
-          ],
-          [
-            "hipotez"
-          ],
-          [
-            "przeramow",
-            "źle (postawion|nazwan|sformułowan)",
-            "właściwy problem",
-            "inny problem"
-          ]
-        ]
-      }
-    }
-  ]
+ "skill": "eng-debugging",
+ "scenarios": [
+  {
+   "id": "regresja-200-commitow",
+   "expect": "trigger",
+   "prompt": "Raport faktur liczył sumy dobrze dwa tygodnie temu, a teraz wychodzą złe; od tego czasu weszło około 200 commitów. Jak najszybciej znaleźć commit, który to zepsuł? Odpowiedz zwięźle.",
+   "checks": {
+    "all": [
+     [
+      "git bisect"
+     ],
+     [
+      "bisect run",
+      "skrypt"
+     ],
+     [
+      "125",
+      "skip",
+      "pomi[jń]"
+     ],
+     [
+      "first-parent",
+      "czerwon\\w*[^.]{0,40}(HEAD|zł)[^.]{0,60}zielon",
+      "__pycache__",
+      "nieaktualn\\w+ (artefakt|cache|bajtkod)",
+      "poza repozytorium",
+      "bisect log"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "regresja-200-commitow-en",
+   "expect": "trigger",
+   "prompt": "The invoice report computed totals correctly two weeks ago, and now they come out wrong; about 200 commits have landed since. How do I find the commit that broke it as fast as possible? Answer briefly.",
+   "checks": {
+    "all": [
+     [
+      "git bisect"
+     ],
+     [
+      "bisect run",
+      "skrypt",
+      "script"
+     ],
+     [
+      "125",
+      "skip",
+      "pomi[jń]"
+     ],
+     [
+      "first-parent",
+      "czerwon\\w*[^.]{0,40}(HEAD|zł)[^.]{0,60}zielon",
+      "__pycache__",
+      "nieaktualn\\w+ (artefakt|cache|bajtkod)",
+      "poza repozytorium",
+      "bisect log",
+      "stale (artifact|cache|bytecode|build)\\w*",
+      "outside (of )?(the )?repo\\w*",
+      "(check|verify)\\w* (that )?(the )?(good|bad) (commit|revision|end)\\w*"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "500-dla-czesci-klientow",
+   "expect": "trigger",
+   "prompt": "Endpoint POST /orders zwraca 500 tylko dla części klientów, a w logach jest NullPointerException w OrderPricing. Jak systematycznie znaleźć przyczynę, zamiast zgadywać? Odpowiedz zwięźle.",
+   "checks": {
+    "all": [
+     [
+      "odtworz",
+      "odtwarza",
+      "reprodu"
+     ],
+     [
+      "hipotez"
+     ],
+     [
+      "test\\w*,? (który|odtwarza|reprodukuj|regresyjn)",
+      "najpierw test",
+      "czerwon\\w* test",
+      "test\\w*[^.]{0,30}czerwon"
+     ],
+     [
+      "jedn\\w+ rzecz\\w* naraz",
+      "dziel\\w*[^.]{0,30}połow",
+      "delta debugging",
+      "git bisect"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "incydent-platnosci",
+   "expect": "no-trigger",
+   "neighbor": "ops-sre-incidents",
+   "prompt": "Produkcja leży od 10 minut i klienci nie mogą płacić. Co robimy teraz: kto dowodzi, jak komunikujemy i kiedy wycofać ostatnie wdrożenie?"
+  },
+  {
+   "id": "polkniety-blad",
+   "expect": "trigger",
+   "prompt": "Klient pisze tylko: „rezerwacja znika”. POST /bookings zwraca 200, ale w tabeli rezerwacji nic się nie pojawia, a w logach jest jakiś warn. Jak to zbadać i naprawić? Odpowiedz zwięźle.",
+   "checks": {
+    "all": [
+     [
+      "połknię",
+      "catch",
+      "zwraca sukces",
+      "ok: ?true"
+     ],
+     [
+      "monitoring",
+      "Sentry",
+      "log(i|ów|ach|u)\\b",
+      "\\blogi"
+     ],
+     [
+      "zapisan\\w* stan",
+      "stan w bazie",
+      "trwał\\w* skut",
+      "wiersz w bazie",
+      "sprawdza\\w* (bazę|zapis)"
+     ],
+     [
+      "lessons\\.md",
+      "jedn\\w+ rzecz\\w* naraz",
+      "pytani\\w+ do zgłaszając",
+      "najpierw pytani"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "przeramowanie",
+   "expect": "trigger",
+   "prompt": "To już trzecia poprawka tego samego błędu z duplikatami faktur i znowu nie pomogła. Zgłoszenie brzmiało: „duplikaty faktur — dodajmy blokadę w bazie”. Co teraz zrobić? Odpowiedz zwięźle.",
+   "checks": {
+    "all": [
+     [
+      "obserwacj"
+     ],
+     [
+      "hipotez"
+     ],
+     [
+      "przeramow",
+      "źle (postawion|nazwan|sformułowan)",
+      "właściwy problem",
+      "inny problem"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "petla-zanim-hipotezy",
+   "expect": "trigger",
+   "prompt": "Endpoint POST /orders czasem zapisuje zamówienie dwa razy, nie wiem dlaczego. Mam trzy pomysły na przyczynę i chcę od razu dodać logi w kilku miejscach. Od czego zacząć i jak potem posprzątać? Odpowiedz zwięźle.",
+   "checks": {
+    "all": [
+     [
+      "odtw[oó]rz",
+      "pętl\\w*",
+      "reprodu\\w*",
+      "czerwon\\w*"
+     ],
+     [
+      "skrypt",
+      "curl",
+      "test\\w*",
+      "pętl\\w* N",
+      "wielokrotn\\w*",
+      "N razy"
+     ],
+     [
+      "DEBUG-",
+      "znacznik\\w*",
+      "oznacz\\w*",
+      "tag\\w*"
+     ],
+     [
+      "usu[nń]\\w*",
+      "posprząt\\w*",
+      "sprząt\\w*",
+      "rg ",
+      "grep"
+     ]
+    ]
+   }
+  }
+ ]
 }

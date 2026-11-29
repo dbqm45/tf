@@ -38,6 +38,7 @@ import json
 import os
 import re
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 import subprocess
 import sys
 from pathlib import Path
@@ -499,13 +500,13 @@ def cmd_scan(a) -> int:
         notes.append(f"{', '.join(missing)}: {decision_text(dec)}")
     else:
         errors += [f"the scanner {n} is missing — install it: {INSTALL[n]}" for n in missing]
+    # semgrep and the dependency audits are independent processes: they run at the same time (tf stress: the scan is the
+    # longest step of a slice); errors are collected in the order of the sequential version
+    tasks = []
     if files and "semgrep" not in missing:
-        try:
-            run_semgrep(root, files, out)
-        except ScanError as e:
-            errors.append(str(e))
+        tasks.append(lambda: run_semgrep(root, files, out))
     elif not files or dec:
-        run_semgrep(root, [], out)
+        tasks.append(lambda: run_semgrep(root, [], out))
     counts: dict[str, int] = {}
     for t, f in jobs:
         if t in missing:
@@ -513,8 +514,12 @@ def cmd_scan(a) -> int:
         stem = "npm-audit" if t == "npm" else "pip-audit"
         counts[stem] = counts.get(stem, 0) + 1
         name = f"{stem}.sarif" if counts[stem] == 1 else f"{stem}-{counts[stem]}.sarif"
+        tasks.append(lambda t=t, f=f, name=name: (run_npm_audit if t == "npm" else run_pip_audit)(root, f, out, name))
+    with ThreadPoolExecutor(max(1, len(tasks))) as ex:
+        futures = [ex.submit(fn) for fn in tasks]
+    for fut in futures:
         try:
-            (run_npm_audit if t == "npm" else run_pip_audit)(root, f, out, name)
+            fut.result()
         except ScanError as e:
             errors.append(str(e))
     v = verdict(sorted(out.glob("*.sarif")), errors)

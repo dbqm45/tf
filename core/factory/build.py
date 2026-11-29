@@ -114,8 +114,13 @@ def always_for(persona: dict, cfg: dict) -> list[str]:
     return _union(cfg.get("always_skills"), pack.get("always_skills"))
 
 def load_yaml(path: Path) -> dict:
-    with path.open(encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
+    return packs_mod.load_yaml(path)
+
+
+def _parse(text: str):
+    """YAML text (a SKILL.md frontmatter) through the content-keyed cache when the engine has it."""
+    cache = getattr(packs_mod, "yaml_cache", None)
+    return cache.safe_load(text) if cache is not None else yaml.safe_load(text)
 
 
 PROFILE_FILE = ROOT / ".claude" / "factory-profile.json"
@@ -288,7 +293,7 @@ def load_skills() -> dict[str, dict]:
     for p in sorted(SKILLS_DIR.glob("*/SKILL.md")):
         text = p.read_text(encoding="utf-8")
         m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
-        meta = yaml.safe_load(m.group(1)) if m else {}
+        meta = _parse(m.group(1)) if m else {}
         meta = meta or {}
         meta["_dir"] = p.parent.name
         meta["_lines"] = text.count("\n")
@@ -899,7 +904,7 @@ def render_catalog() -> str:
             text = p.read_text(encoding="utf-8", errors="replace")
             m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
             try:
-                meta = (yaml.safe_load(m.group(1)) if m else {}) or {}
+                meta = (_parse(m.group(1)) if m else {}) or {}
             except yaml.YAMLError:
                 meta = {}
             name = meta.get("name", p.parent.name) if isinstance(meta, dict) else p.parent.name

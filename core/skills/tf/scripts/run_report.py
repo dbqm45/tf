@@ -3,6 +3,9 @@
 A task run („task → PR”, skill tf): the run directory and the cost report.
 
   python3 .claude/skills/tf/scripts/run_report.py start "<title>" [--key PROJ-123] [--story "<content>" | --story-file FILE] [--source "<where from>"]
+  python3 .claude/skills/tf/scripts/run_report.py start "<title>" --story-file FILE --begin [--auto|--plan]   # + clean tree,
+        # cooldown, the story branch and the intake stage in the same call (a dirty tree → a recorded STOP, exit 3); a task
+        # created by `tf task start` (task.json, no run, no plan) is adopted, not refused
   python3 .claude/skills/tf/scripts/run_report.py start --task TSK-57 [--change CHG-12] ["<title>"]   # a cut from a pdi change plan
   python3 .claude/skills/tf/scripts/run_report.py start --key EBO-1236 --from-tracker ["<title>"] [--refresh]   # the script fetches the content from Jira
   python3 .claude/skills/tf/scripts/run_report.py status <run-directory> [--session ID]   # one line: cost, time, plan
@@ -234,6 +237,63 @@ def collect(project: Path, since: datetime, session: str | None) -> dict:
     return data
 
 
+SCRIPT_CALL = re.compile(r"([\w.-]+\.py)\b(?:\s+(?:--?\S+\s+)*([a-z][\w-]*))?")
+
+
+def tool_label(name: str, inp: dict) -> str:
+    """A short, groupable name of a tool call: a factory script and its subcommand, the program of a shell command
+    (with the subcommand of git/npm and the like), or the tool's name."""
+    if name != "Bash":
+        return name
+    cmd = " ".join(str(inp.get("command") or "").split())
+    m = SCRIPT_CALL.search(cmd)
+    if m and (cmd.startswith("python") or cmd.startswith(".")):
+        return " ".join(x for x in m.groups() if x)
+    words = [w for w in cmd.split() if "=" not in w][:2]
+    if words and words[0] in ("git", "npm", "npx", "pnpm", "yarn", "gh", "docker", "cargo", "go", "uv", "pip") and len(words) > 1:
+        return " ".join(words)
+    return words[0] if words else "Bash"
+
+
+def tool_failures(paths: list[Path], since: datetime) -> dict:
+    """Tool calls that ended in an error or a refusal, per call kind (Huyen: find the failure modes and how often each
+    happens) — from the session transcripts, so it counts real work, not only tf stress."""
+    calls: dict[str, dict] = {}
+    for path in paths:
+        names: dict[str, str] = {}
+        try:
+            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                e = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            ts = parse_ts(e.get("timestamp", "")) if isinstance(e, dict) else None
+            if ts is None or ts < since:
+                continue
+            msg = e.get("message") if isinstance(e.get("message"), dict) else {}
+            for c in msg.get("content") or [] if isinstance(msg.get("content"), list) else []:
+                if not isinstance(c, dict):
+                    continue
+                if c.get("type") == "tool_use":
+                    label = tool_label(c.get("name") or "?", c.get("input") or {})
+                    names[c.get("id")] = label
+                    calls.setdefault(label, {"n": 0, "errors": 0, "example": ""})["n"] += 1
+                elif c.get("type") == "tool_result" and c.get("is_error") and c.get("tool_use_id") in names:
+                    row = calls[names[c["tool_use_id"]]]
+                    row["errors"] += 1
+                    if not row["example"]:
+                        text = c.get("content")
+                        text = text if isinstance(text, str) else " ".join(
+                            x.get("text", "") for x in text or [] if isinstance(x, dict))
+                        row["example"] = " ".join(text.split())[:160]
+    failed = sorted(({"label": k, **v} for k, v in calls.items() if v["errors"]), key=lambda r: -r["errors"])
+    return {"calls": sum(v["n"] for v in calls.values()), "errors": sum(v["errors"] for v in calls.values()),
+            "failed": failed[:20]}
+
+
 def tally(mains: list[Path], since: datetime) -> dict:
     files: list[tuple[str, Path]] = []
     for m in mains:
@@ -270,7 +330,8 @@ def tally(mains: list[Path], since: datetime) -> dict:
             else:
                 models[fam]["_unpriced"] = True
     return {"files": len(files), "requests": requests, "last": last, "models": models, "agents": agents,
-            "model_ids": sorted(model_ids), "transcripts": str(mains[0].parent) if mains else None}
+            "model_ids": sorted(model_ids), "transcripts": str(mains[0].parent) if mains else None,
+            "failures": tool_failures([path for _, path in files], since)}
 
 
 def committed_pieces(project: Path, meta: dict) -> int | None:
@@ -368,6 +429,12 @@ def report_md(slug: str, rep: dict) -> str:
             tag = "**escalated** " if a.get("escalated") else ""
             lines.append(f"- {a.get('at', '?')}: {tag}{a.get('from', '?')} → {a.get('weight', '?')} ({a.get('by', '?')}) — "
                          + " ".join(str(a.get("rationale", "")).split())[:300])
+    f = rep.get("failures") or {}
+    if f.get("errors"):
+        lines += ["", "## Failed tool calls", "",
+                  f"- {f['errors']} of {f['calls']} call(s) ended in an error or a refusal — the most frequent:"]
+        lines += [f"  - `{r['label']}`: {r['errors']}/{r['n']}" + (f" — {r['example']}" if r.get("example") else "")
+                  for r in f.get("failed", [])[:6]]
     t = rep.get("time")
     if t:
         share = (lambda v: f" ({100 * v // t['total_s']}%)" if t["total_s"] else "")   # noqa: E731
@@ -788,14 +855,19 @@ def cmd_start(title: str | None, story: str | None, project: Path, task: str | N
         return 2
     run_dir, docs, story_name = project / WORK / key, project / CHANGES / key, "ticket.md"
     taken = [p for p in (run_dir, docs / "task.json", docs / "plan.md", docs / "spec.md", docs / story_name) if p.exists()]
-    if taken:
+    # a task created by `tf task start` (task.json and maybe ticket.md, no run, no plan): this start adopts it — the
+    # Auto queue (`tf task mode <KEY> auto`, `tf work --once`) begins exactly like that (tf stress W-T3)
+    adopt = (not cut and not run_dir.exists() and (docs / "task.json").is_file()
+             and not (docs / "plan.md").exists() and not (docs / "spec.md").exists())
+    if taken and not adopt:
         print(f"✗ The run already exists: {taken[0]} — "
               + (f"resume it (/tf-task {task}) or delete this directory to start the cut again." if cut
                  else "finish it or give another title or `--key`."))
         return 2
     base = git_base(project)              # before any task file exists: what `run_state.py revert` returns to
-    r = task_state(project, "start", key, "--title", title, *(["--change", cut["change"], "--cut", task] if cut else []))
-    if r is None or r.returncode != 0:
+    r = None if adopt else task_state(project, "start", key, "--title", title,
+                                      *(["--change", cut["change"], "--cut", task] if cut else []))
+    if not adopt and (r is None or r.returncode != 0):
         print(f"✗ the task {key} could not be created: "
               + ((r.stdout + r.stderr).strip() if r else "no .tf/factory/task_state.py — update the factory (tf update)"))
         return 2
@@ -817,7 +889,10 @@ def cmd_start(title: str | None, story: str | None, project: Path, task: str | N
                                                    ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
     # task: where the content comes from and when it was fetched (a tracker issue, a file, a conversation); a pdi cut has its own header
     text = f"# {title}\n\n{(story or '').strip()}\n" if cut else ticket_text(title, story, source, now)
-    (docs / story_name).write_bytes(text.encode("utf-8"))
+    if not (adopt and (docs / story_name).is_file() and not (story or "").strip()):   # an adopted ticket keeps its content
+        (docs / story_name).write_bytes(text.encode("utf-8"))
+    elif not story:
+        story = (docs / story_name).read_text(encoding="utf-8")
     (docs / "plan.md").write_bytes((PLAN_TEMPLATE.format(title=title)).encode("utf-8"))
     (run_dir / "parked.md").write_bytes((PARKED_TEMPLATE.format(title=title)).encode("utf-8"))
     print(run_dir.relative_to(project) if run_dir.is_relative_to(project) else run_dir)
@@ -855,6 +930,101 @@ def cmd_start(title: str | None, story: str | None, project: Path, task: str | N
     return 0
 
 
+def default_branch(project: Path) -> str | None:
+    """origin/HEAD's branch, else main, else master (the branch a story branch starts from)."""
+    def git(*a):
+        return subprocess.run(["git", "-C", str(project), *a], capture_output=True, text=True, timeout=30)
+    head = git("symbolic-ref", "--short", "--quiet", "refs/remotes/origin/HEAD").stdout.strip()
+    for name in ([head.split("/", 1)[1]] if "/" in head else []) + ["main", "master"]:
+        if git("rev-parse", "--verify", "--quiet", f"refs/heads/{name}").returncode == 0:
+            return name
+    return None
+
+
+def latest_run(project: Path) -> Path | None:
+    runs = [p.parent for p in (project / WORK).glob("*/run.json")]
+    return max(runs, key=lambda p: (p / "run.json").stat().st_mtime) if runs else None
+
+
+def record_budget(project: Path, budget: float | None) -> None:
+    """`start --budget USD` (the /tf-task flag): kept in run.json, `status` compares the cost with it."""
+    run_dir = latest_run(project) if budget is not None else None
+    meta = read_meta(run_dir) if run_dir else None
+    if meta:
+        meta["budget_usd"] = budget
+        (run_dir / "run.json").write_bytes((json.dumps(meta, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+        print(f"budget: {budget:g} USD")
+
+
+FILES_SHOWN = 150
+
+
+def repo_overview(project: Path, run_dir: Path) -> None:
+    """The tracked files (no `ls`/`git ls-files` turn, tf stress) and the story's shape lint when installed."""
+    r = subprocess.run(["git", "-C", str(project), "ls-files"], capture_output=True, text=True, timeout=60)
+    files = [f for f in r.stdout.splitlines() if not f.startswith((".claude/", ".tf/"))]
+    if files:
+        more = f" … and {len(files) - FILES_SHOWN} more (git ls-files)" if len(files) > FILES_SHOWN else ""
+        print(f"Files ({len(files)}): " + " ".join(files[:FILES_SHOWN]) + more)
+    lint = project / ".claude/skills/proc-requirements-shaping/scripts/requirements_lint.py"
+    meta = read_meta(run_dir) or {}
+    story = project / meta["task_dir"] / "ticket.md" if meta.get("task_dir") else None
+    if lint.is_file() and story and story.is_file():
+        out = subprocess.run([sys.executable, str(lint), "--story", str(story)], cwd=project, capture_output=True,
+                             text=True, timeout=60)
+        text = (out.stdout + out.stderr).strip()
+        print("Story lint: " + (text if text else "✓"))
+
+
+def cmd_begin(project: Path, pre_dirty: list[str] | None, auto: bool, plan_mode: bool) -> int:
+    """`start --begin`: after the task exists, the rest of §0 in the same call — the clean-tree check, the version
+    cooldown, the story branch from the default branch and the intake stage (tf stress: four model turns fewer per
+    task). A dirty tree or a failed cooldown is recorded as a STOP in the task (it shows in tf status)."""
+    import run_state
+    run_dir = latest_run(project)
+    if run_dir is None:
+        print("✗ --begin: no run directory after start")
+        return 2
+    rel = run_dir.relative_to(project).as_posix() if run_dir.is_relative_to(project) else str(run_dir)
+
+    def stop(code: str, reason: str) -> int:
+        run_state.cmd_stage(run_dir, "needs", "stop", reason, None, False, None, project, code=code)
+        print(f"STOP — §0 start\nReason: {reason}\nDone: the task {run_dir.name} is recorded · Resume: /tf-task {run_dir.name}")
+        return 3
+
+    if pre_dirty:
+        shown = ", ".join(pre_dirty[:5]) + (f" and {len(pre_dirty) - 5} more" if len(pre_dirty) > 5 else "")
+        return stop("environment", f"the working tree is not clean ({shown}): the human commits, stashes or discards "
+                                   "these changes — the loop does not touch them")
+    cool = subprocess.run([sys.executable, str(Path(__file__).with_name("security_scan.py")), "cooldown"], cwd=project,
+                          capture_output=True, text=True, timeout=120)
+    if cool.stdout.strip():
+        print(cool.stdout.strip().splitlines()[0])
+    if cool.returncode != 0:
+        return stop("environment", "the version cooldown check failed — the human runs `tf cooldown --fix`: "
+                                   + (cool.stdout + cool.stderr).strip()[-300:])
+    slug = (read_meta(run_dir).get("slug") or run_dir.name.lower())[:60]
+
+    def git(*a):
+        return subprocess.run(["git", "-C", str(project), *a], capture_output=True, text=True, timeout=60)
+    base = default_branch(project)
+    if base and git("branch", "--show-current").stdout.strip() != base:
+        sw = git("switch", base)
+        if sw.returncode != 0:
+            return stop("environment", f"cannot switch to {base}: {sw.stderr.strip()[-200:]}")
+    branch = f"story/{slug}"
+    sw = git("switch", "-c", branch)
+    if sw.returncode != 0:
+        sw = git("switch", branch)
+    if sw.returncode != 0:
+        return stop("environment", f"cannot create the branch {branch}: {sw.stderr.strip()[-200:]}")
+    print(f"✓ branch {branch} from {base or 'HEAD'}")
+    rc = run_state.cmd_stage(run_dir, "intake", None, None, None, auto, None, project, plan_mode=plan_mode)
+    repo_overview(project, run_dir)
+    print(f"Run directory: {rel}")
+    return rc
+
+
 def cmd_finish(run_dir: Path, session: str | None, as_json: bool, project: Path, status: bool = False) -> int:
     try:
         meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
@@ -889,12 +1059,22 @@ def cmd_finish(run_dir: Path, session: str | None, as_json: bool, project: Path,
            "plan": plan_progress(run_dir, committed_pieces(project, meta)), "parked": parked_count(run_dir), "parked_items": parked_items(run_dir),
            "security": security_section(run_dir), "usage_missing": usage_missing,
            "time": time_breakdown(project, run_dir, meta, since, data["last"]), "approach": approach_log(run_dir, meta),
-           "timeline": timeline_md(meta, since, data["last"])}
+           "timeline": timeline_md(meta, since, data["last"]), "failures": data.get("failures")}
     if status:   # budget check after a slice: one line, no report written
         print(f"cost: {rep['cost_usd']:.4f} USD · tokens: {fmt_tokens(token_totals(rep['models'])['total'])} · "
               f"time: {rep['duration_s'] // 60} min · plan: "
-              f"{rep['plan']['done']}/{rep['plan']['total']} · postponed: {rep['parked']}")
+              f"{rep['plan']['done']}/{rep['plan']['total']} · postponed: {rep['parked']}"
+              + (f" · budget: {meta['budget_usd']:g} USD" if meta.get("budget_usd") else ""))
+        if meta.get("budget_usd") and rep["cost_usd"] >= meta["budget_usd"]:
+            print("✗ the budget is used up: STOP with the code `budget`")
+            return 3
         return 0
+    if rep.get("failures"):   # outside git, per run: `tf metrics` sums them over the tasks
+        try:
+            (run_dir / "failures.json").write_bytes((json.dumps({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                                                 **rep["failures"]}, ensure_ascii=False) + "\n").encode("utf-8"))
+        except OSError:
+            pass
     md = report_md(meta.get("slug") or run_dir.name, rep)
     (docs_dir(run_dir, meta) / "report.md").write_bytes(md.encode("utf-8"))
     if meta.get("task_dir"):
@@ -936,6 +1116,11 @@ def main(argv: list[str]) -> int:
                    help="fetch the --key issue from Jira with a script (read-only; credentials from environment variables)")
     s.add_argument("--source", default=None,
                    help="where the task content comes from, e.g. \"jira EBO-1236\" or the issue address (goes to ticket.md)")
+    s.add_argument("--begin", action="store_true",
+                   help="also the rest of §0: the clean tree, the cooldown, the story branch and the intake stage")
+    s.add_argument("--auto", action="store_true", help="with --begin: the task's mode Auto (stage intake --auto)")
+    s.add_argument("--plan", dest="plan_mode", action="store_true", help="with --begin: the mode Plan")
+    s.add_argument("--budget", type=float, default=None, help="the /tf-task --budget in USD (a hard STOP; in run.json)")
     s.add_argument("--refresh", action="store_true",
                    help="with --from-tracker: read the issue again although ticket.md exists (rewrites only ticket.md)")
     for name in ("status", "finish"):
@@ -978,7 +1163,16 @@ def main(argv: list[str]) -> int:
                     run_json.write_bytes((json.dumps(meta, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
                 print(f"story refreshed: {cached.relative_to(project).as_posix()} — compare it with plan.md and spec.md")
                 return 0
-        return cmd_start(args.title, story, project, args.task, args.change, args.key, source, fetch)
+        pre_dirty = dirty_paths(project) if args.begin else None
+        if pre_dirty and args.story_file:   # the story the loop itself wrote for --story-file is not a human's change
+            mine = Path(args.story_file).resolve()
+            pre_dirty = [x for x in pre_dirty if (project / x).resolve() != mine]
+        rc = cmd_start(args.title, story, project, args.task, args.change, args.key, source, fetch)
+        if rc == 0:
+            record_budget(project, args.budget)
+        if rc != 0 or not args.begin:
+            return rc
+        return cmd_begin(project, pre_dirty, args.auto, args.plan_mode)
     return cmd_finish(Path(args.run_dir), args.session, args.json, project, status=args.cmd == "status")
 
 

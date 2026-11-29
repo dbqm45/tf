@@ -87,9 +87,9 @@ def main() -> int:
         # start (step C4): the task has a durable directory docs/project/changes/<KEY>/ (ticket.md, plan.md, task.json — committed to git)
         # and a working directory .tf/runs/<KEY>/ (run.json, parked.md — outside git; not `.claude/runs/`, which Claude Code protects);
         # key T-<YYYYMMDD>-<slug>, slug without Polish characters; a new run no longer appears in .tf/runs/cuts/
-        r = run(["start", "Import rozliczeń CDR", "--story", "Jako operator chcę importować CDR."], proj, cfg)
-        runs = sorted((proj / ".tf" / "runs").glob("T-*-import-rozliczen-cdr"))
-        old = sorted((proj / ".tf" / "runs" / "cuts").glob("*-import-rozliczen-cdr"))
+        r = run(["start", "Import faktur kosztowych", "--story", "Jako księgowa chcę importować faktury."], proj, cfg)
+        runs = sorted((proj / ".tf" / "runs").glob("T-*-import-faktur-kosztowych"))
+        old = sorted((proj / ".tf" / "runs" / "cuts").glob("*-import-faktur-kosztowych"))
         check(r.returncode == 0 and len(runs) == 1 and not old and not (proj / ".claude" / "runs").exists()
               and r.stdout.strip() == f".tf/runs/{runs[0].name if runs else '?'}",
               f"R-1: start creates .tf/runs/<KEY>/ and prints its path, no .tf/runs/cuts/<slug>: {r.stdout} {r.stderr}")
@@ -102,9 +102,9 @@ def main() -> int:
                   and not (d / "plan.md").exists() and not (d / "story.md").exists(),
                   f"R-2: working and durable files: {sorted(x.name for x in d.iterdir())} "
                   f"{sorted(x.name for x in doc.iterdir()) if doc.is_dir() else '—'}")
-            check(doc.is_dir() and "importować CDR" in (doc / "ticket.md").read_text(encoding="utf-8"),
+            check(doc.is_dir() and "importować faktury" in (doc / "ticket.md").read_text(encoding="utf-8"),
                   "R-3: story text saved in ticket.md")
-            check(re.fullmatch(r"T-\d{8}-import-rozliczen-cdr", d.name) is not None, f"R-4: key with date and slug: {d.name}")
+            check(re.fullmatch(r"T-\d{8}-import-faktur-kosztowych", d.name) is not None, f"R-4: key with date and slug: {d.name}")
             meta = json.loads((d / "run.json").read_text(encoding="utf-8"))
             index = proj / "docs" / "project" / "changes" / "INDEX.md"
             check(meta.get("key") == d.name and meta.get("task_dir") == f"docs/project/changes/{d.name}"
@@ -149,7 +149,7 @@ def main() -> int:
         run_dir.mkdir(parents=True)
         (run_dir / "run.json").write_text(json.dumps({"slug": "test", "started_at": "2026-10-21T10:00:00+00:00"}))
         (run_dir / "plan.md").write_text("# Plan\n- [x] S1 import\n- [x] S2 walidacja\n- [ ] S3 raport\n")
-        (run_dir / "parked.md").write_text("# Odłożone\n- duplikaty CDR — do decyzji\n- strefy czasowe — do decyzji\n")
+        (run_dir / "parked.md").write_text("# Odłożone\n- duplikaty faktur — do decyzji\n- strefy czasowe — do decyzji\n")
         slug = re.sub(r"[^A-Za-z0-9]", "-", str(proj.resolve()))
         sess = cfg / "projects" / slug / "S1.jsonl"
         write_jsonl(sess, [
@@ -358,6 +358,27 @@ def main() -> int:
               f"R-21: session transcripts from a parent directory: {r.returncode} {r.stdout[-300:]} {r.stderr[-300:]}")
         check(ws_slug in str(nested.get("transcripts", "")), f"R-22: the report says where it got the transcripts: {nested.get('transcripts')}")
 
+        # R-22b: failed tool calls from the transcript — grouped per call kind, kept in failures.json for tf metrics
+        tool = lambda ts, tid, name, inp: {"type": "assistant", "timestamp": ts, "message": {"id": tid, "content": [
+            {"type": "tool_use", "id": tid, "name": name, "input": inp}]}}
+        result = lambda ts, tid, err, text: {"type": "user", "timestamp": ts, "message": {"content": [
+            {"type": "tool_result", "tool_use_id": tid, "is_error": err, "content": text}]}}
+        write_jsonl(cfg2 / "projects" / ws_slug / "W1.jsonl", [
+            assistant("2026-11-03T10:01:00Z", "w1", "claude-opus-5-5", i=10, o=20),
+            tool("2026-11-03T10:01:10Z", "t1", "Bash", {"command": "python3 .claude/skills/tf/scripts/run_report.py start x --budget 3"}),
+            result("2026-11-03T10:01:11Z", "t1", True, "run_report.py: error: unrecognized arguments: --budget 3"),
+            tool("2026-11-03T10:01:20Z", "t2", "Bash", {"command": "git status --short"}),
+            result("2026-11-03T10:01:21Z", "t2", False, ""),
+            tool("2026-11-03T10:01:30Z", "t3", "Read", {"file_path": "/x"}),
+            result("2026-11-03T10:01:31Z", "t3", True, "File does not exist.")])
+        r = run(["finish", str(rdir)], repo, cfg2)
+        fj = json.loads((rdir / "failures.json").read_text()) if (rdir / "failures.json").is_file() else {}
+        labels = {x["label"]: x for x in fj.get("failed", [])}
+        check(fj.get("calls") == 3 and fj.get("errors") == 2 and "run_report.py start" in labels and "Read" in labels
+              and "git status" not in labels and "unrecognized arguments" in labels["run_report.py start"]["example"]
+              and "## Failed tool calls" in r.stdout,
+              f"R-22b: failed tool calls per kind in failures.json and the report: {fj} {r.stdout[-400:]}")
+
         # --session looks for the session in all project directories (the session id is unique)
         other_slug = "-elsewhere"
         write_jsonl(cfg2 / "projects" / other_slug / "X9.jsonl",
@@ -495,6 +516,60 @@ def main() -> int:
 
     for f in fails:
         print(f"✗ {f}")
+    # start --begin (tf stress: §0 in one call instead of four model turns) and the adoption of a `tf task start` task
+    with tempfile.TemporaryDirectory() as t:
+        cfg = Path(t) / "cfg"
+
+        def repo(name):
+            p = Path(t) / name
+            p.mkdir()
+            g = ["git", "-C", str(p), "-c", "user.name=T", "-c", "user.email=t@example.invalid"]
+            subprocess.run(g + ["init", "-q", "-b", "main"], capture_output=True)
+            (p / "README.md").write_text("x\n")
+            (p / ".gitignore").write_text(".tf/\n")
+            subprocess.run(g + ["add", "-A"], capture_output=True)
+            subprocess.run(g + ["commit", "-qm", "init"], capture_output=True)
+            return p
+
+        def meta(p):
+            f = next((p / ".tf" / "runs").glob("*/run.json"), None)
+            return json.loads(f.read_text()) if f else {}
+
+        p = repo("clean")
+        r = run(["start", "Licznik zadań", "--story", "Jako użytkownik chcę licznik.", "--begin", "--auto"], p, cfg)
+        branch = subprocess.run(["git", "-C", str(p), "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
+        check(r.returncode == 0 and branch == "story/licznik-zadan" and meta(p).get("stage") == "intake",
+              f"B-1: --begin creates the task, the story branch from main and the intake stage: {r.returncode} {branch} "
+              f"{meta(p).get('stage')} {r.stdout[-300:]} {r.stderr[-300:]}")
+        check("Files (2): .gitignore README.md" in r.stdout,
+              f"B-1b: --begin lists the tracked files (no ls turn): {r.stdout[-400:]}")
+        p = repo("budget")
+        r = run(["start", "Licznik", "--story", "Jako użytkownik chcę licznik.", "--budget", "2.5"], p, cfg)
+        check(r.returncode == 0 and meta(p).get("budget_usd") == 2.5 and "budget: 2.5 USD" in r.stdout,
+              f"B-1c: start takes the /tf-task --budget and keeps it in run.json: {r.returncode} {r.stdout[-300:]} {r.stderr[-300:]}")
+        p = repo("storyfile")
+        (p / ".tf-story.md").write_text("Jako użytkownik chcę licznik.\n")
+        r = run(["start", "Licznik", "--story-file", ".tf-story.md", "--begin", "--auto"], p, cfg)
+        check(r.returncode == 0 and meta(p).get("stage") == "intake",
+              f"B-1d: the untracked file given as --story-file does not make the tree dirty: {r.returncode} {r.stdout[-300:]}")
+        p = repo("dirty")
+        (p / "README.md").write_text("changed by the human\n")
+        r = run(["start", "Licznik", "--story", "Jako użytkownik chcę licznik.", "--begin", "--auto"], p, cfg)
+        m = meta(p)
+        check(r.returncode == 3 and m.get("stage") == "needs" and m.get("stop_code") == "environment" and "STOP" in r.stdout
+              and (p / "README.md").read_text() == "changed by the human\n",
+              f"B-2: a dirty tree → a recorded STOP environment, the human's change untouched: {r.returncode} {m} {r.stdout[-300:]}")
+        p = repo("adopt")
+        tf_task = ROOT / ".tf" / "factory" / "task_state.py"
+        subprocess.run([sys.executable, str(tf_task), "start", "W-3", "--title", "Licznik"], cwd=p, capture_output=True)
+        (p / "docs/project/changes/W-3/ticket.md").write_text("# Licznik\n\nJako użytkownik chcę licznik otwartych zadań.\n")
+        r = run(["start", "Licznik", "--key", "W-3"], p, cfg)
+        check(r.returncode == 0 and (p / ".tf/runs/W-3/run.json").is_file()
+              and "licznik otwartych" in (p / "docs/project/changes/W-3/ticket.md").read_text(),
+              f"B-3: start adopts a task created by tf task start and keeps its ticket: {r.returncode} {r.stdout} {r.stderr}")
+        r = run(["start", "Licznik", "--key", "W-3"], p, cfg)
+        check(r.returncode == 2 and "already exists" in r.stdout, f"B-4: a second start of the same key is still refused: {r.stdout}")
+
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} run report tests")
     return 1 if fails else 0
 

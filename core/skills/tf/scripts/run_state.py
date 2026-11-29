@@ -3,6 +3,11 @@
 Task run state and the preview (skill tf): the only writer of the stage and round in run.json
 and the dashboard generator. The state is written by the script, not the model — the model only calls the command.
 
+  python3 .claude/skills/tf/scripts/run_state.py plan <run-directory> --weight <w> --rationale "<evidence>" [--slices N]
+        [--flag <key> | --flag none --flag-reason "…"] [--park "<item>"]… [--base <branch>] [--auto|--plan]
+        # approach + spec check + flag + parked + stage plan + worth (+ needs plan) in one call
+  python3 .claude/skills/tf/scripts/run_state.py close <run-directory> [--base <branch>]
+        # plan_drift + pr_budget + trace + stage pr + PR step + pr-body (+ STOP without a remote) + the report in one call
   python3 .claude/skills/tf/scripts/run_state.py stage <run-directory> <stage> [--needs plan|stop] [--code <code>] [--auto|--plan]
   python3 .claude/skills/tf/scripts/run_state.py mode <run-directory> [plan|normal|auto]   # the task's mode
   python3 .claude/skills/tf/scripts/run_state.py approve <run-directory>                   # the human's consent to the plan
@@ -129,7 +134,7 @@ after `done` the run waits for the human's consent (`Next: STOP`), and `verify` 
 `launch` (called by `run_report.py start`) builds the dashboard and opens it in the browser; you turn this off in
 `.claude/tf.json`: {"dashboard": false} (entirely) or {"dashboard_open": false} (builds, but does not open);
 both on by default. The variables TF_DASHBOARD=0 and TF_DASHBOARD_OPEN=0 do the same without the file.
-Live mode (`dashboard_live`, on by default; {"dashboard_live": false} or TF_DASHBOARD_LIVE=0 turns it off, CI too):
+Live mode (`dashboard_live`, on by default; {"dashboard_live": false} or TF_DASHBOARD_LIVE=0 turns it off, CI and `claude -p` too):
 the page opens from a local server (`dashboard_live.py`: 127.0.0.1, a free port, a random token in the address), which
 pushes every state change to the page over Server-Sent Events — no reload, the open panel and the scroll stay.
 `launch` starts it only when it opens the page (a running one is reused and its address printed); when it cannot start
@@ -153,6 +158,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -1146,20 +1152,35 @@ def cmd_finish_slice(run_dir: Path, slice_id: str, files: str, message: str, pro
     code = cmd_step(run_dir, slice_id, [f"R{rnd}", "verify", "run"], project)
     if code:
         return code
-    code = cmd_verify(run_dir, slice_id, files, command, timeout, project, full, force)
+    # the security scan reads the same tree as verify: it runs alongside it (tf stress: ~3 s of semgrep per slice
+    # hidden behind the tests); its result counts only after a green verify
+    scanner = HERE / "security_scan.py"
+    scan = None
+    if scanner.is_file():
+        args = [sys.executable, str(scanner), "scan", "--slice", slice_id, "--attempt", str(rnd),
+                "--out", str(run_dir / "security" / slice_id)]
+        scan = subprocess.Popen(args, cwd=project, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace",
+                                env={**os.environ, "CLAUDE_PROJECT_DIR": str(project), "PYTHONUTF8": "1"})
+    try:
+        code = cmd_verify(run_dir, slice_id, files, command, timeout, project, full, force)
+    except BaseException:
+        if scan is not None:
+            scan.kill()
+        raise
     if code:
+        if scan is not None:
+            scan.kill()
+            scan.communicate()
         cmd_step(run_dir, slice_id, [f"R{rnd}", "verify", "fail"], project)
         print(f"GATE {slice_id}: FAIL (verify, attempt {rnd}/{MAX_ROUNDS}) — fix it and repeat finish-slice (the next round)")
         return code
     cmd_step(run_dir, slice_id, [f"R{rnd}", "verify", "pass"], project)
     summary.append("verify green")
-    scanner = HERE / "security_scan.py"
-    if scanner.is_file():
+    if scan is not None:
         cmd_step(run_dir, slice_id, [f"R{rnd}", "scan", "run"], project)
-        args = [sys.executable, str(scanner), "scan", "--slice", slice_id, "--attempt", str(rnd),
-                "--out", str(run_dir / "security" / slice_id)]
-        r = subprocess.run(args, cwd=project, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           env={**os.environ, "CLAUDE_PROJECT_DIR": str(project), "PYTHONUTF8": "1"})
+        out, err = scan.communicate()
+        r = subprocess.CompletedProcess(args, scan.returncode, out, err)
         gate = [ln for ln in r.stdout.splitlines() if ln.startswith(("GATE", "STOP", "Reason:", "Needed", "Resume:"))]
         if r.returncode != 0:
             cmd_step(run_dir, slice_id, [f"R{rnd}", "scan", "fail"], project)
@@ -1201,22 +1222,29 @@ HUMAN = re.compile(r"human:[\w.@-]+")
 def loop_setting(project: Path, name: str) -> bool:
     """The `loop.<name>` switch after composing the configuration layers (engine ← company ← project ← person, packs.work_style);
     an older installation without work_style — engine and project; without configuration — off."""
+    return loop_value(project, name) is True
+
+
+def loop_value(project: Path, name: str):
+    """The `loop.<name>` value after composing the configuration layers; None without configuration."""
     for base in (next((p for p in Path(__file__).resolve().parents if (p / ".tf" / "factory" / "packs.py").is_file()),
                       project), project):
         try:
             spec = importlib.util.spec_from_file_location("tf_packs_cfg", base / ".tf" / "factory" / "packs.py")
             packs = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(packs)
-            if hasattr(packs, "work_style"):
-                return packs.work_style(project).get(name) is True
+            if hasattr(packs, "work_style") and name in ("blocked_slices", "confirm_each_slice"):
+                return packs.work_style(project).get(name)
+            if hasattr(packs, "load_config"):
+                return (packs.load_config(project).get("loop") or {}).get(name)
             cfg = packs.load_yaml(base / ".tf" / "factory" / "config.yaml")
             own = project / ".tf" / "config" / "config.yaml"
             if own.is_file():
                 cfg = packs.deep_merge(cfg, packs.load_yaml(own))
-            return (cfg.get("loop") or {}).get(name) is True
+            return (cfg.get("loop") or {}).get(name)
         except Exception:  # noqa: BLE001 — no configuration means the default setting, not a failure
             continue
-    return False
+    return None
 
 
 def blocked_slices_enabled(project: Path) -> bool:
@@ -1540,7 +1568,7 @@ def visual_check(run_dir: Path, docs: Path, project: Path, base: str | None | bo
         if base is False and not screens.is_dir():
             return None
         res = ui_snap.worth(run_dir, project, base)
-        if not res["yes"]:
+        if not res["yes"] and not res.get("no_address"):   # worth it, but no preview address: still a skipped check
             return None
         return {"state": "skipped", "reason": "the change is worth a visual check (" + as_data("; ".join(res["reasons"]), 200)
                                               + ") but none was recorded (`screens/` is missing)"}
@@ -1594,6 +1622,101 @@ def visual_section(vis: dict | None, project: Path, run_dir: Path) -> list[str]:
         n = vis["mismatches"]
         out.append(f"- looked at against the criteria: {vis['matches']} match, {n} {'mismatch' if n == 1 else 'mismatches'}"
                    + (" — **red result**" if n else ""))
+    return out
+
+
+MANUAL = "manual.json"           # docs/project/changes/<KEY>/evidence/manual.json: the change tried as a user would
+SECRETISH = re.compile(r"(?i)((?:password|passwd|secret|token|api[_-]?key|authorization)\s*[:=]\s*)\S+|"
+                       r"\b[A-Za-z0-9_\-]{32,}\b")
+
+
+def scrub(text: str) -> str:
+    """Output that goes into the PR: values after secret-like names and long token-like strings are masked."""
+    return SECRETISH.sub(lambda m: (m.group(1) or "") + "[masked]", text)
+
+
+TRY_PROGRAMS = {"curl", "wget", "http", "node", "python3", "python", "deno", "bun", "npm", "npx", "pnpm", "yarn", "go",
+                "cargo", "java", "dotnet", "ruby", "php"}
+
+
+def try_refusal(project: Path, command: list[str]) -> str | None:
+    """`try` runs the program itself, so it keeps the guards of a Bash call: only programs for trying a change (an HTTP
+    client, a runtime, the package manager's scripts, the project's own script — the tests already run project code), and
+    the project's `guard_bash` hook decides on the whole command as it would on Bash."""
+    prog = command[0]
+    own = prog.startswith("./") and (project / prog).resolve().is_relative_to(project.resolve())
+    if Path(prog).name not in TRY_PROGRAMS and not own:
+        return (f"try runs only programs for trying a change ({', '.join(sorted(TRY_PROGRAMS))}, or ./<a script of the "
+                f"project>); \"{prog}\" is not one — run it with Bash, where the permission rules apply")
+    hook = project / ".claude" / "hooks" / "guard_bash.py"
+    if hook.is_file():
+        payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": shlex.join(command)}, "cwd": str(project)})
+        r = subprocess.run([sys.executable, str(hook)], input=payload, cwd=project, capture_output=True, text=True,
+                           timeout=30, env={**os.environ, "CLAUDE_PROJECT_DIR": str(project)})
+        try:
+            out = (json.loads(r.stdout).get("hookSpecificOutput") or {}) if r.stdout.strip() else {}
+        except ValueError:
+            out = {}
+        if out.get("permissionDecision") in ("deny", "ask"):
+            return f"the guard refused the command: {out.get('permissionDecisionReason', '')}"
+    return None
+
+
+def cmd_try(run_dir: Path, project: Path, what: str, command: list[str], timeout: float) -> int:
+    """The change tried the way a user would (Willison's "agentic manual testing"): one command against the running
+    application or its public entry (curl, the CLI, a one-line script), its exit code and the tail of its output kept as
+    evidence for the PR. A passing test suite does not prove the feature works as intended."""
+    meta = load(run_dir)
+    if meta is None:
+        return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
+    if not meta.get("key"):
+        return no_task(meta)
+    if not command or not what.strip():
+        return fail('usage: try <directory> "<what you check, e.g. AC-1: the counter after adding 3 tasks>" -- <command> [args…]')
+    refusal = try_refusal(project, command)
+    if refusal:
+        return fail(refusal)
+    try:
+        r = subprocess.run(command, cwd=project, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=timeout, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})   # no artifacts left
+        code, output = r.returncode, (r.stdout + r.stderr)
+    except FileNotFoundError:
+        code, output = 127, f"command not found: {command[0]}"
+    except subprocess.TimeoutExpired as e:
+        code, output = 124, f"timed out after {timeout:g} s: " + (str(e.stdout or "") + str(e.stderr or ""))
+    tail = scrub("\n".join(output.strip().splitlines()[-15:]))[-1200:]
+    target = run_report.docs_dir(run_dir, meta) / "evidence" / MANUAL
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        entries = json.loads(target.read_text(encoding="utf-8"))
+        entries = entries if isinstance(entries, list) else []
+    except (OSError, ValueError):
+        entries = []
+    entries.append({"what": what.strip()[:200], "command": scrub(" ".join(command))[:400], "exit_code": code,
+                    "output": tail, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+    target.write_bytes((json.dumps(entries, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+    print(tail)
+    print(f"{'✓' if code == 0 else '✗'} tried: {what.strip()[:120]} — exit code {code} (evidence: "
+          f"{target.relative_to(project).as_posix() if target.is_relative_to(project) else target})")
+    if code != 0:
+        print("A behaviour that is wrong when tried → first a red test for it (the next round), then the fix.")
+    return 0 if code == 0 else 1
+
+
+def tried_section(docs: Path, weight: str | None) -> list[str]:
+    out = ["", "## Tried as a user", ""]
+    try:
+        entries = json.loads((docs / "evidence" / MANUAL).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        entries = []
+    for e in entries if isinstance(entries, list) else []:
+        out.append(f"- **{as_data(e.get('what') or '?', 200)}**: {code_span(e.get('command') or '?')} → exit code "
+                   f"{e.get('exit_code')} ({as_data(e.get('at') or '', 40)})")
+        if e.get("output"):
+            out += ["  ```text", *[f"  {ln}" for ln in str(e['output']).splitlines()[:15]], "  ```"]
+    if not entries:
+        out.append("- **not recorded** — the change was not tried through its real entry (`run_state.py try`)"
+                   if weight in ("normal", "full") else "- not recorded (optional at this weight)")
     return out
 
 
@@ -1670,6 +1793,7 @@ def pr_body(run_dir: Path, meta: dict, project: Path, base: str | None) -> tuple
             f"- The evidence is in `{rel_docs}/evidence/` (in this PR); the full command output stays outside the repository."]
 
     out += visual_section(visual_check(run_dir, docs, project, found or None), project, run_dir)
+    out += tried_section(docs, task.get("weight"))
 
     sysdiff = (engine_md(project, "system_diff.py", "--md", *base_args) or "").splitlines()
     out += ["", "## System diff", ""]
@@ -2162,6 +2286,8 @@ def options(project: Path) -> dict:
         opts["dashboard_live"] = False
     if os.environ.get("CI"):          # CI and tests: without opening the browser and without the live server
         opts["dashboard_open"] = opts["dashboard_live"] = False
+    if os.environ.get("CLAUDE_CODE_ENTRYPOINT") == "sdk-cli":   # `claude -p` (tf work, scripts): nobody opens a page, and a
+        opts["dashboard_open"] = opts["dashboard_live"] = False  # live server would idle 30 min per run (tf stress)
     return opts
 
 
@@ -2442,6 +2568,146 @@ def refresh(project: Path) -> None:
         pass
 
 
+def _script(project: Path, *parts: str) -> Path:
+    """A sibling skill's script next to this one (.claude/skills/… or the plugin's skills/)."""
+    return Path(__file__).resolve().parents[2].joinpath(*parts)
+
+
+def _sub(project: Path, path: Path, *args: str) -> int:
+    r = subprocess.run([sys.executable, str(path), *args], cwd=project, capture_output=True, text=True, timeout=600)
+    out = (r.stdout + r.stderr).strip()
+    if out:
+        print(out)
+    return r.returncode
+
+
+def cmd_plan(run_dir: Path, project: Path, weight: str | None, rationale: str, fields: dict, by: str | None,
+             flag: str | None, flag_reason: str, remove_by: str | None, parks: list[str], base: str | None,
+             auto: bool, plan_mode: bool) -> int:
+    """§1–§2 bookkeeping in one call (tf stress: ~6 model turns → 1): the approach, the spec check (not for the light
+    and quick weights), the feature-flag decision, the parked items, whether a visual check is worth it, the plan stage
+    and — without --auto — the wait for the human's consent. It stops at the first refusal and says which step."""
+    steps = [("approach", lambda: cmd_approach(run_dir, project, weight, rationale, fields, by))]
+    if (weight or "") not in ("light", "quick"):
+        steps.append(("spec check", lambda: cmd_spec(run_dir, project)))
+    if flag == "none":
+        steps.append(("flag", lambda: cmd_flag(run_dir, "none", None, None, flag_reason or "", project)))
+    elif flag:
+        steps.append(("flag", lambda: cmd_flag(run_dir, "set", flag, remove_by, "", project)))
+    else:
+        steps.append(("flag mode", lambda: cmd_flag(run_dir, "mode", None, None, "", project)))
+    for item in parks or []:
+        steps.append(("park", lambda item=item: cmd_park(run_dir, item, project)))
+    steps.append(("stage plan", lambda: cmd_stage(run_dir, "plan", None, None, None, auto, None, project,
+                                                   plan_mode=plan_mode)))
+    if not auto:
+        steps.append(("wait for consent", lambda: cmd_stage(run_dir, "needs", "plan", None, None, False, None, project)))
+    for name, fn in steps:
+        rc = fn()
+        if rc not in (0, None):
+            print(f"✗ plan: stopped at «{name}» (exit {rc}) — fix it and run `run_state.py plan` again "
+                  "(the steps before it are recorded)")
+            return rc
+        if name == "stage plan":
+            worth = _script(project, "tf", "scripts", "ui_snap.py")
+            if worth.is_file():
+                _sub(project, worth, "worth", str(run_dir), *(["--base", base] if base else []))
+    hint = implementer_hint(project, task_weight(run_dir, load(run_dir) or {}) or weight)
+    if hint:
+        print(hint)
+    return 0
+
+
+IMPLEMENTER = re.compile(r"[A-Za-z][A-Za-z0-9.\[\]_-]{1,63}")
+
+
+def implementer_hint(project: Path, weight: str | None) -> str | None:
+    """`loop.implementer` (e.g. sonnet): the session plans and reviews, a cheaper model writes each slice's test and code.
+    Not for the full weight — a sensitive change stays with the session's model."""
+    value = str(loop_value(project, "implementer") or "").strip()
+    if not value or not IMPLEMENTER.fullmatch(value) or weight == "full":
+        return None
+    return (f"Implementer: {value} (loop.implementer) — per slice, steps 1–2 (the red test, then the code) go to one "
+            f"Agent call (subagent_type general-purpose, model {value}) with the slice's line from plan.md, its AC-n "
+            "from spec.md, the files and the verify command: it writes the test, runs it red, writes the smallest code, "
+            "runs it green and reports the files. You read `git diff`, then the scope review and finish-slice as usual.")
+
+
+def commit_task_files(run_dir: Path, project: Path) -> int:
+    """The task's files in one commit `docs(task): record <KEY>` (§4.4): what `finish` asks for, done here."""
+    meta = load(run_dir) or {}
+    if not (meta.get("task_dir") and meta.get("key")):
+        return 0
+    paths = [meta["task_dir"]]
+    if meta.get("change") and meta.get("task"):
+        paths.append(f"{run_report.CHANGES}/{meta['change']}/runs/{meta['task']}.md")
+    elif (project / run_report.CHANGES / "INDEX.md").is_file():
+        paths.append(f"{run_report.CHANGES}/INDEX.md")
+    paths = [x for x in paths if (project / x).exists()]
+    git = lambda *a: subprocess.run(["git", "-C", str(project), *a], capture_output=True, text=True, timeout=60)
+    add = git("add", "--", *paths)
+    if add.returncode != 0:
+        print(f"✗ git add of the task files: {(add.stdout + add.stderr).strip()[-300:]}")
+        return 2
+    if git("diff", "--cached", "--quiet").returncode == 0:
+        print("✓ the task files are already committed")
+        return 0
+    msg = ["-m", f"docs(task): record {meta['key']}"] + (["-m", f"Change: {meta['task']}"] if meta.get("task") else [])
+    c = git("commit", *msg)
+    if c.returncode != 0:
+        print(f"✗ the commit of the task files: {(c.stdout + c.stderr).strip()[-300:]}")
+        return 2
+    print(f"✓ task files committed: docs(task): record {meta['key']} ({git('rev-parse', '--short', 'HEAD').stdout.strip()})")
+    return 0
+
+
+def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = False) -> int:
+    """§4 in one call (tf stress: ~7 model turns → 1): agreement with the plan, the artifact budget, the criteria trace,
+    the pr stage, the PR description, a STOP when there is no remote, and the run report. A trace error stops it: fix the
+    test, then run `close` again. Push and the PR itself stay with the loop (the human's consent)."""
+    b = ["--base", base] if base else []
+    drift = _sub(project, Path(__file__).with_name("plan_drift.py"), str(run_dir), *b)
+    budget = _script(project, "core-delivery-lifecycle", "scripts", "pr_budget.py")
+    if budget.is_file():
+        _sub(project, budget, *b)
+    meta0 = load(run_dir) or {}
+    if task_weight(run_dir, meta0) in ("normal", "full") and \
+            not (run_report.docs_dir(run_dir, meta0) / "evidence" / MANUAL).is_file():
+        print("⚠ close: the change was not tried as a user would (`run_state.py try`) — the PR description says so")
+    rc = cmd_trace(run_dir, base, project)
+    if rc not in (0, None):
+        print("✗ close: the criteria trace has an error — fix the test (a criterion without a test or a foreign AC-n), "
+              "then run `run_state.py close` again")
+        return rc
+    for name, fn in (("stage pr", lambda: cmd_stage(run_dir, "pr", None, None, None, False, None, project)),
+                     ("plan_drift", lambda: cmd_step(run_dir, "PR", ["plan_drift", "pass" if drift == 0 else "fail"],
+                                                     project)),
+                     ("pr-body", lambda: cmd_pr_body(run_dir, base, project))):
+        rc = fn()
+        if rc not in (0, None):
+            print(f"✗ close: stopped at «{name}» (exit {rc})")
+            return rc
+    remote = subprocess.run(["git", "-C", str(project), "remote"], capture_output=True, text=True).stdout.strip()
+    stopped = False
+    if not remote:
+        cmd_stage(run_dir, "needs", "stop", "the repository has no remote (git remote): the branch cannot be pushed "
+                  "and no PR opened — the human adds a remote, pushes and opens the PR with pr-body.md", None, False,
+                  None, project, code="environment")
+        stopped = True
+    _sub(project, Path(__file__).with_name("run_report.py"), "finish", str(run_dir))
+    print("✓ report.md written (run_report.py finish is done — do not run it again)")
+    meta = load(run_dir) or {}
+    if commit or task_field(run_dir, meta, "mode") == "auto":   # Auto: the commit without asking (git-questions)
+        commit_task_files(run_dir, project)
+    if stopped:
+        print("STOP — PR\nReason: no remote · Resume: from PR (push + gh pr create --body-file "
+              f"{run_dir.as_posix()}/pr-body.md)")
+        return 3
+    print("Next: the push and the PR (git-questions: the human's consent; in Auto `run_state.py push` follows the "
+          "policy), then `run_state.py stage <directory> done --pr <number>`")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -2570,9 +2836,34 @@ def main(argv: list[str]) -> int:
     rv = sub.add_parser("revert")
     rv.add_argument("run_dir")
     rv.add_argument("--by", default=None)
+    tr = sub.add_parser("try", help="try the change the way a user would; the output becomes PR evidence")
+    tr.add_argument("run_dir")
+    tr.add_argument("what")
+    tr.add_argument("--timeout", type=float, default=120.0)
+    tr.add_argument("command", nargs=argparse.REMAINDER)
     pb = sub.add_parser("pr-body")
     pb.add_argument("run_dir")
     pb.add_argument("--base", default=None)
+    pl = sub.add_parser("plan", help="approach + spec check + flag + parked + stage plan (+ the wait) in one call")
+    pl.add_argument("run_dir")
+    pl.add_argument("--weight", default=None)
+    pl.add_argument("--rationale", default="")
+    pl.add_argument("--slices", default=None)
+    pl.add_argument("--test-strategy", default=None)
+    pl.add_argument("--verify-scope", default=None)
+    pl.add_argument("--review", default=None)
+    pl.add_argument("--by", default=None)
+    pl.add_argument("--flag", default=None, help="the feature flag key, or `none` (then --flag-reason)")
+    pl.add_argument("--flag-reason", default="")
+    pl.add_argument("--remove-by", default=None)
+    pl.add_argument("--park", action="append", default=[], help="a parked item (repeat for several)")
+    pl.add_argument("--base", default=None)
+    pl.add_argument("--auto", action="store_true")
+    pl.add_argument("--plan", dest="plan_mode", action="store_true")
+    cl = sub.add_parser("close", help="plan_drift + pr_budget + trace + stage pr + pr-body + finish in one call")
+    cl.add_argument("run_dir")
+    cl.add_argument("--base", default=None)
+    cl.add_argument("--commit", action="store_true", help="commit the task files (the default in the Auto mode)")
     d = sub.add_parser("dashboard")
     d.add_argument("--no-cost", action="store_true")
     d.add_argument("--out", default=None)
@@ -2638,8 +2929,18 @@ def main(argv: list[str]) -> int:
         return cmd_push(Path(args.run_dir), args.by, args.remote, project)
     if args.cmd == "revert":
         return cmd_revert(Path(args.run_dir), args.by, project)
+    if args.cmd == "try":
+        cmd = args.command[1:] if args.command[:1] == ["--"] else args.command
+        return cmd_try(Path(args.run_dir), project, args.what, cmd, args.timeout)
     if args.cmd == "pr-body":
         return cmd_pr_body(Path(args.run_dir), args.base, project)
+    if args.cmd == "plan":
+        return cmd_plan(Path(args.run_dir), project, args.weight, args.rationale,
+                        {"slices": args.slices, "test_strategy": args.test_strategy, "verify_scope": args.verify_scope,
+                         "review": args.review}, args.by, args.flag, args.flag_reason, args.remove_by, args.park,
+                        args.base, args.auto, args.plan_mode)
+    if args.cmd == "close":
+        return cmd_close(Path(args.run_dir), project, args.base, args.commit)
     if args.live and args.stop:
         import dashboard_live
         print("✓ The live dashboard stopped." if dashboard_live.stop(project) else "ℹ No live dashboard is running.")

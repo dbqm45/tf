@@ -48,8 +48,8 @@
   "offline": "2026-11-20"
  },
  "core-problem-routing": {
-  "fingerprint": "e48559a9071034dd",
-  "offline": "2026-11-20"
+  "fingerprint": "580275f15b055e25",
+  "offline": "2026-11-28"
  },
  "core-project-record": {
   "fingerprint": "9b0f034733d5b9b3",
@@ -84,15 +84,15 @@
   "offline": "2026-11-20"
  },
  "tf": {
-  "fingerprint": "6159f9d3fd14e050",
-  "offline": "2026-11-25"
+  "fingerprint": "27714ed0b754074f",
+  "offline": "2026-11-29"
  },
  "tf-design": {
   "fingerprint": "edd9580ed1e26326",
   "offline": "2026-11-21"
  },
  "tf-task": {
-  "fingerprint": "c262c84cd54056f9",
-  "offline": "2026-11-25"
+  "fingerprint": "deb682acd0c764d4",
+  "offline": "2026-11-29"
  }
 }

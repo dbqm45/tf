@@ -176,6 +176,22 @@ def main() -> int:
         r = work(p, "--once", "--budget", "3", "--key", "IMP-1", "--dry-run")
         check(r.returncode == 2 and "auto" in (r.stdout + r.stderr).lower(),
               f"WO-10: --key of a task without Auto mode → refusal with the tf task mode command: {r.stdout}{r.stderr}")
+        # a plan written with --plan waits for approval; the human's Auto mode is that approval (tf stress W2 deadlock)
+        task(p, "", "start", "IMP-5", "--title", "Licznik")
+        task(p, "", "mode", "IMP-5", "auto")                         # the human's decision (mode_by: human)
+        run5 = p / ".tf" / "runs" / "IMP-5"
+        run5.mkdir(parents=True)
+        (run5 / "run.json").write_text(json.dumps({"key": "IMP-5", "stage": "needs", "needs": "plan"}), encoding="utf-8")
+        r = work(p, "--once", "--budget", "3", "--key", "IMP-5", "--dry-run")
+        check(r.returncode == 0 and "IMP-5" in r.stdout,
+              f"WO-10b: a plan waiting for approval in a task the human put in Auto mode can be taken: {r.stdout}{r.stderr}")
+        (run5 / "run.json").write_text(json.dumps({"key": "IMP-5", "stage": "needs", "needs": "stop"}), encoding="utf-8")
+        r = work(p, "--once", "--budget", "3", "--key", "IMP-5", "--dry-run")
+        check(r.returncode == 2 and "waits for a human" in r.stdout,
+              f"WO-10c: a STOP still waits for the human: {r.returncode} {r.stdout}{r.stderr}")
+        (run5 / "run.json").unlink()
+        run5.rmdir()
+        task(p, "", "mode", "IMP-5", "normal")
         r = work(p, "--once", "--budget", "3", "--key", "IMP-2")
         check(r.returncode == 0 and len(agent_calls(p)) == 2 and Path(agent_calls(p)[-1]["cwd"]).resolve() == wt.resolve(),
               f"WO-11: --key of a task with a worktree resumes in the same worktree: {r.returncode} {r.stdout}{r.stderr}")
@@ -249,6 +265,28 @@ def main() -> int:
         r = work(s, "--once", "--budget", "2")
         check(r.returncode == 2 and "permission_mode" in r.stdout and not agent_calls(s),
               f"WO-20: a permission mode outside the allowed ones (bypassPermissions) → refusal: {r.returncode} {r.stdout}")
+        (s / ".tf" / "config" / "config.yaml").write_text("work:\n  model: \"sonnet; rm -rf /\"\n", encoding="utf-8")
+        r = work(s, "--once", "--budget", "2")
+        check(r.returncode == 2 and "work.model" in r.stdout and not agent_calls(s),
+              f"WO-20b: a model name that is not an alias or an id → refusal: {r.returncode} {r.stdout}")
+        (s / ".tf" / "config" / "config.yaml").write_text("work:\n  model: sonnet\n", encoding="utf-8")
+        r = work(s, "--once", "--budget", "2", "--dry-run")
+        check(r.returncode == 0 and "--model sonnet" in r.stdout,
+              f"WO-20c: work.model goes to the session as --model: {r.returncode} {r.stdout}{r.stderr}")
+        (s / ".tf" / "config" / "config.yaml").write_text("work:\n  model: opus\n  model_by_weight: {heavy: sonnet}\n",
+                                                         encoding="utf-8")
+        r = work(s, "--once", "--budget", "2", "--dry-run")
+        check(r.returncode == 2 and "work.model_by_weight" in r.stdout,
+              f"WO-20d: an unknown weight in work.model_by_weight → refusal: {r.returncode} {r.stdout}")
+        tj = s / CHANGES / "IMP-9" / "task.json"
+        saved_task = tj.read_text(encoding="utf-8")
+        tj.write_text(json.dumps({**json.loads(saved_task), "weight": "normal"}), encoding="utf-8")
+        (s / ".tf" / "config" / "config.yaml").write_text("work:\n  model: opus\n  model_by_weight: {normal: sonnet}\n",
+                                                         encoding="utf-8")
+        r = work(s, "--once", "--budget", "2", "--dry-run")
+        check(r.returncode == 0 and "--model sonnet" in r.stdout and "work.model_by_weight" in r.stdout,
+              f"WO-20e: a normal task gets the model of its weight: {r.returncode} {r.stdout}{r.stderr}")
+        tj.write_text(saved_task, encoding="utf-8")
         (s / ".tf" / "config" / "config.yaml").write_text("work:\n  task_budget_usd: 5\n", encoding="utf-8")
         r = work(s, "--once", "--budget", "2")
         wt9 = s / ".tf" / "worktrees" / "IMP-9"

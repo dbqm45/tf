@@ -58,7 +58,16 @@ PACKS_REL = ENGINE_REL / "packs"
 LIST_KEYS = ("traits", "core_skills", "skills")
 
 
+try:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import yaml_cache                     # parsing cached by content (.tf/cache/yaml.json)
+except ImportError:                       # an engine copied without it
+    yaml_cache = None
+
+
 def load_yaml(path: Path) -> dict:
+    if yaml_cache is not None:
+        return yaml_cache.load_file(path) or {}
     with path.open(encoding="utf-8") as f:
         return yaml.safe_load(f) or {}
 
