@@ -128,6 +128,14 @@ def main() -> int:
         check(set(rel) == {"A", "B"} and rel["A"]["pass_at_k"] and not rel["A"]["pass_pow_k"]
               and rel["B"]["k"] == 2 and rel["B"]["pass_pow_k"]
               and "pass^k 1/2" in "\n".join(report.reliability_lines(rs)), f"S-5f reliability: {rel}")
+        ef = model.expected_failure
+        check(ef("factory", "run_state.py close", "Exit code 3\n…\nSTOP — PR\nReason: no remote")
+              and ef("tests", "node --test", "Exit code 1\nTAP version 13\nnot ok 1 - test_ac1")
+              and ef("tests", "test_lock.py", "Exit code 1\n=== 1 failed, 3 passed in 0.2s ===")
+              and not ef("factory", "run_state.py plan", "Exit code 2\nusage: run_state.py … unrecognized arguments")
+              and not ef("tests", "node --test", "Exit code 1\nError: Cannot find module 'x'")
+              and not ef("factory", "run_state.py close", "Exit code 2\n✗ close: stopped at «stage pr»"),
+              "S-5g: a recorded STOP and a test run with failing tests are expected, not wasted; usage errors stay errors")
 
         # S-5c: a resumed run (approve_plan) has two sessions in one stream: cost and turns add up
         st = work / "two-sessions.jsonl"

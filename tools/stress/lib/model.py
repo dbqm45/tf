@@ -21,6 +21,22 @@ PY = sys.executable
 
 # --- the run ----------------------------------------------------------------------------------------------------
 
+
+TEST_RUN = re.compile(r"\b(node\s+--test|test_lock\.py|npm\s+(run\s+)?test|pytest|go\s+test|cargo\s+test|vitest|jest)\b")
+TEST_FAILED = re.compile(r"(?m)^not ok \d|\b\d+ failed\b|\bFAILED\b|^# fail [1-9]|AssertionError")
+
+
+def expected_failure(cat: str, label: str, out: str) -> bool:
+    """A non-zero exit that is the loop working, not a wasted call (round 5: 11 `close` STOPs and 18 red test runs were
+    counted as waste): a recorded STOP (exit 3 with a STOP block — no remote, a question) and a test run that reports
+    failing tests (the red step of TDD, or a regression the loop then fixes). A crash, a usage error or a refusal stays
+    an error."""
+    head = out[:40]
+    if head.startswith("Exit code 3") and "STOP" in out:
+        return True
+    return head.startswith("Exit code 1") and bool(TEST_RUN.search(label)) and bool(TEST_FAILED.search(out))
+
+
 def install_probe(proj: Path) -> None:
     """Every hook registration becomes `python3 .stress/hookprobe.py <hook> [args]` (timing without behaviour change)."""
     d = proj / ".stress"
@@ -198,8 +214,10 @@ def profile(stream: Path, hooks_log: Path | None = None) -> dict:
                     txt = c.get("content")
                     txt = txt if isinstance(txt, str) else json.dumps(txt, ensure_ascii=False)
                     denied = "denied" in txt[:300].lower() and "permission" in txt[:300].lower()
+                    err = bool(c.get("is_error"))
                     sp = {"start": round(start, 3), "end": round(t, 3), "msg": u["msg"], "cat": cat, "label": label,
-                          "error": bool(c.get("is_error")), "denied": denied, "phase": phase,
+                          "error": err and not expected_failure(cat, label, txt), "expected": err and
+                          expected_failure(cat, label, txt), "denied": denied, "phase": phase,
                           "detail": (str(u["input"].get("command") or u["input"].get("file_path") or
                                          u["input"].get("subagent_type") or u["input"].get("pattern") or ""))[:160],
                           "out": txt[:200]}
@@ -262,6 +280,7 @@ def profile(stream: Path, hooks_log: Path | None = None) -> dict:
                      for k, v in sorted(by_label.items(), key=lambda kv: -kv[1]["s"])},
         "by_phase": {k: round(v, 1) for k, v in by_phase.items()},
         "tool_calls": len(spans), "tool_errors": len(wasted),
+        "expected_failures": sum(1 for s in spans if s.get("expected")),
         "denied": max(sum(1 for s in spans if s["denied"]), len(denials)),
         "wasted_s": round(sum(s["excl"] for s in wasted) + 0.0, 1),
         "wasted": [{"t": s["start"], "label": s["label"], "detail": s["detail"], "out": s["out"]} for s in wasted][:30],
