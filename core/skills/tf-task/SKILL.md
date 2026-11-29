@@ -55,7 +55,7 @@ prints `Input`, `Key`, `Tracker`, `Next`; do what `Next` says (every kind of inp
 ## 0. Start
 **One call:** `run_report.py start "<tytuł>" --story-file <plik> --begin` with `--auto` or `--plan` [`--budget N`]
 (`--story "<treść>"`; an issue: `--key PROJ-123 --source "<skąd>"`); the file holds the input **verbatim** (weight
-reads it): `.claude/scratch/story-<slug>.md` (git-ignored; not outside the repository, not its root). It creates the task (`.tf/runs/<KEY>/` outside git, `docs/project/changes/<KEY>/` in git), checks the clean tree, `security_scan.py cooldown`,
+reads it): `.tf-story.md` in the repository (untracked there, it does not dirty the tree; not outside, not `.claude/`). It creates the task (`.tf/runs/<KEY>/` outside git, `docs/project/changes/<KEY>/` in git), checks the clean tree, `security_scan.py cooldown`,
 creates `story/<slug>` from the default branch, records the intake stage, lists the files, lints the story.
 Exit 3 = a recorded STOP (a dirty tree: the human's edits stay; the cooldown: `tf cooldown --fix`): show it, end.
    `Weight: …` in one sentence (`references/weight.md`).
