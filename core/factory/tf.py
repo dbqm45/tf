@@ -66,6 +66,9 @@ tf — the team factory command: install, update, packs, health check (standard 
   tf work --once --budget <USD> [--key <KEY>] [--dry-run]
                               # unattended: one task in Auto mode (light or normal weight) through the /tf-task loop in its
                               # own worktree (.tf/worktrees/<KEY>) with a spending limit; never merges (.tf/factory/work.py)
+  tf work --drain --budget <USD> [--parallel N] [--max-total-usd <USD>] [--dry-run]
+                              # the queue until it is empty, N runs at a time; stops at the drain's limit, the account's
+                              # usage limit or 3 failed runs in a row; one summary at the end
   tf init                     # create .tf/ — the one place for factory results (reports, register, cache, logs…)
   tf analyze [--only a,b] [--since <commit>] [--top N] [--fail-on high] [--list]
                               # modular project review → .tf/reports/<module>.md with a checklist (.tf/factory/analyze.py)

@@ -4,6 +4,12 @@
 the result is a `story/<key>` branch with a PR or a STOP block in the task's worktree.
 
   tf work --once --budget <USD> [--key <KEY>] [--base <branch>] [--dry-run]
+  tf work --drain --budget <USD> [--parallel N] [--max-total-usd <USD>] [--base <branch>] [--dry-run]
+
+`--drain` takes the queue until it is empty: up to N tasks at a time (`--parallel`, default 1, at most 8), each run exactly
+as `--once --key <KEY>` (its own worktree, lock, limits and journal entries). It stops starting runs when the spend of this
+drain plus the next run's limit would pass `--max-total-usd`, when a run reports the account's usage limit, or after 3
+failed runs in a row; runs already going finish. At the end: one summary (done, STOPs, failures, cost, time).
 
 A task that can be taken: Auto mode, light or normal weight, stage before PR, not waiting for a human, no worktree yet
 (resuming in an existing worktree only via `--key`) and not taken by another run (`.tf/locks/<KEY>.json`).
@@ -640,16 +646,146 @@ def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | No
     return 3
 
 
+USAGE_LIMIT = re.compile(r"(?i)hit your [\w -]*limit|usage limit|rate limit (?:reached|exceeded)")
+MAX_PARALLEL = 8
+FAILS_IN_A_ROW = 3
+
+
+def run_cost(root: Path, key: str, since: str) -> float:
+    """The cost of the runs of `key` that ended after `since` (end entries of the journal)."""
+    total = 0.0
+    try:
+        lines = (root / LOG).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return 0.0
+    for line in lines:
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if e.get("key") == key and e.get("event") == "end" and str(e.get("ended") or "") >= since:
+            total += float(money(e.get("cost_usd")) or 0.0)
+    return total
+
+
+def run_drain(root: Path, budget_arg: str | None, base: str | None, parallel: int, max_total: float | None,
+              dry: bool) -> int:
+    """`--drain`: the queue until it is empty, up to `parallel` runs at a time, each one a `--once --key` run."""
+    import threading
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+    cfg = config(root)
+    budget = budget_text(budget_arg if budget_arg is not None else cfg.get("budget_usd"))
+    if budget is None:
+        print(f"✗ give a spending limit above 0 and up to {MAX_RUN_USD} USD per run: tf work --drain --budget <USD>")
+        return 2
+    if not 1 <= parallel <= MAX_PARALLEL:
+        print(f"✗ --parallel: from 1 to {MAX_PARALLEL}")
+        return 2
+    if max_total is not None and not max_total > 0:
+        print("✗ --max-total-usd: a number above 0")
+        return 2
+    if base is not None and (not base or base.startswith("-") or CONTROL.search(base)):
+        print("✗ --base: give a branch name or a commit")
+        return 2
+    queue = candidates(root)
+    if dry:
+        print(f"• drain: {len(queue)} task(s) to take, {parallel} at a time, limit {budget} USD per run"
+              + (f", at most {max_total:g} USD in total" if max_total else ""))
+        for t in queue:
+            print(f"  - {t['key']} — {clean(t.get('title'))}")
+        return 0 if queue else 3
+    started, t0 = now(), time.monotonic()
+    logdir = root / ".tf" / "logs" / f"drain-{started.replace(':', '').replace('-', '')[:15]}"
+    logdir.mkdir(parents=True, exist_ok=True)
+    lock = threading.Lock()
+    state = {"spent": 0.0, "reserved": 0.0, "fails": 0, "stop": ""}
+    done: list[dict] = []
+    tried: set[str] = set()
+
+    def one(key: str) -> dict:
+        cmd = [sys.executable, str(Path(__file__).resolve()), "--once", "--key", key, "--budget", budget,
+               *(["--base", base] if base else [])]
+        t = time.monotonic()
+        proc = subprocess.run(cmd, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                              encoding="utf-8", errors="replace")
+        out = proc.stdout or ""
+        (logdir / f"{key}.log").write_bytes(out.encode("utf-8"))
+        last = next((ln for ln in reversed(out.splitlines()) if ln.startswith(("✓", "✗", "•"))), "")
+        return {"key": key, "exit": proc.returncode, "s": round(time.monotonic() - t), "line": last,
+                "cost": run_cost(root, key, started), "limit": bool(USAGE_LIMIT.search(out))}
+
+    def next_key() -> str | None:
+        with lock:
+            if state["stop"]:
+                return None
+            if max_total and state["spent"] + state["reserved"] + float(budget) > max_total:
+                state["stop"] = (f"the drain's limit {max_total:g} USD: spent {state['spent']:.2f} USD, the next run "
+                                 f"could take {budget} USD")
+                return None
+            for t in candidates(root):
+                if t["key"] not in tried:
+                    tried.add(t["key"])
+                    state["reserved"] += float(budget)
+                    return t["key"]
+        return None
+
+    print(f"• drain: {parallel} run(s) at a time, limit {budget} USD per run"
+          + (f", {max_total:g} USD in total" if max_total else "") + f"; logs in {logdir.relative_to(root).as_posix()}/")
+    with ThreadPoolExecutor(parallel) as ex:
+        running = set()
+        while True:
+            while len(running) < parallel:
+                k = next_key()
+                if k is None:
+                    break
+                print(f"→ {k}")
+                running.add(ex.submit(one, k))
+            if not running:
+                break
+            finished, running = wait(running, return_when=FIRST_COMPLETED)
+            for f in finished:
+                r = f.result()
+                done.append(r)
+                print(f"  {r['line'] or ('exit code ' + str(r['exit']))} ({r['s']} s)")
+                with lock:
+                    state["reserved"] -= float(budget)
+                    state["spent"] += r["cost"]
+                    state["fails"] = 0 if r["exit"] in (0, 3) else state["fails"] + 1
+                    if r["limit"] and not state["stop"]:
+                        state["stop"] = f"{r['key']}: the account's usage limit — the next runs would fail at once"
+                    elif state["fails"] >= FAILS_IN_A_ROW and not state["stop"]:
+                        state["stop"] = f"{FAILS_IN_A_ROW} failed runs in a row — the cause is probably not in one task"
+    ran = [r for r in done if r["exit"] != 3]
+    ok = [r for r in ran if r["exit"] == 0]
+    total = sum(r["cost"] for r in done)
+    secs = round(time.monotonic() - t0)
+    write_log(root, {"event": "drain", "started": started, "ended": now(), "parallel": parallel, "runs": len(ran),
+                     "ok": len(ok), "cost_usd": round(total, 4), "stopped": state["stop"] or None})
+    print(f"\n{'✓' if ran and len(ok) == len(ran) else '•'} drain: {len(ran)} run(s), {len(ok)} finished, "
+          f"{len(ran) - len(ok)} with an error; cost {total:.2f} USD; {secs // 60} min {secs % 60} s"
+          + (f"\n  stopped: {state['stop']}" if state["stop"] else "\n  the queue is empty")
+          + "\n  each task's result: tf status in its worktree (.tf/worktrees/<KEY>); a human does the merge")
+    if not ran:
+        return 3
+    return 0 if len(ok) == len(ran) else 1
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="tf work", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--once", action="store_true", help="one task, then stop (the only mode for now)")
+    ap.add_argument("--once", action="store_true", help="one task, then stop")
+    ap.add_argument("--drain", action="store_true", help="take the queue until it is empty")
+    ap.add_argument("--parallel", type=int, default=1, help="with --drain: runs at a time (1–8)")
+    ap.add_argument("--max-total-usd", type=float, default=None, help="with --drain: the limit of the whole drain")
     ap.add_argument("--key", default=None)
     ap.add_argument("--budget", default=None)
     ap.add_argument("--base", default=None)
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv[1:])
+    if args.drain and not args.once and not args.key:
+        return run_drain(Path.cwd(), args.budget, args.base, args.parallel, args.max_total_usd, args.dry_run)
     if not args.once:
-        print("✗ usage: tf work --once --budget <USD> [--key <KEY>] [--base <branch>] [--dry-run]")
+        print("✗ usage: tf work --once --budget <USD> [--key <KEY>] [--base <branch>] [--dry-run]\n"
+              "       tf work --drain --budget <USD> [--parallel N] [--max-total-usd <USD>] [--base <branch>] [--dry-run]")
         return 2
     return run_once(Path.cwd(), args.key, args.budget, args.base, args.dry_run)
 
