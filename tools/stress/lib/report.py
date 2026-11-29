@@ -85,6 +85,35 @@ def hotspots(results: list[dict], capacity: list[dict] | None = None) -> list[di
     return out
 
 
+def reliability(results: list[dict]) -> list[dict]:
+    """Repeated model scenarios: pass@k (it passed at least once in k runs) and pass^k (it passed every time) — for
+    unattended work only pass^k counts (Ng, Pocock; ECC's verification guide). ERROR runs (usage limit, no model) are
+    left out; a scenario with fewer than 2 counted runs is not listed."""
+    by: dict[str, list[str]] = {}
+    for r in results:
+        if r.get("engine") == "model" and r.get("verdict") in ("PASS", "FAIL"):
+            by.setdefault(r["id"], []).append(r["verdict"])
+    out = []
+    for sid, vs in sorted(by.items()):
+        if len(vs) >= 2:
+            n_pass = vs.count("PASS")
+            out.append({"id": sid, "k": len(vs), "passed": n_pass, "pass_at_k": n_pass > 0, "pass_pow_k": n_pass == len(vs)})
+    return out
+
+
+def reliability_lines(results: list[dict]) -> list[str]:
+    rows = reliability(results)
+    if not rows:
+        return []
+    every = sum(r["pass_pow_k"] for r in rows)
+    once = sum(r["pass_at_k"] for r in rows)
+    out = [f"Reliability (repeats): pass^k {every}/{len(rows)} scenarios passed every time, pass@k {once}/{len(rows)} "
+           "at least once"]
+    out += [f"  {r['id']}: {r['passed']}/{r['k']}" + ("" if r["pass_pow_k"] else "  ← not every time")
+            for r in rows if not r["pass_pow_k"]]
+    return out
+
+
 def console(results: list[dict]) -> str:
     lines = []
     w = max([len(r["id"]) for r in results] + [6])
@@ -100,6 +129,9 @@ def console(results: list[dict]) -> str:
         lines.append(f"{icon} {r['id']:{w}} {r['verdict']:5} {extra}  {r.get('name', '')}")
         for why in r.get("why", [])[:4]:
             lines.append(f"    {why}")
+    rel = reliability_lines(results)
+    if rel:
+        lines += ["", *rel]
     return "\n".join(lines)
 
 
@@ -126,6 +158,13 @@ def markdown(data: dict) -> str:
             got = f"{sum(c['ok'] for c in r.get('cases', []))}/{len(r.get('cases', []))} cases"
         out.append(f"| {r['verdict']} | {r['id']} | {r['category']} | {r.get('name', '')} | {got} | "
                    f"{'<br>'.join(x.replace('|', '/') for x in r.get('why', [])[:4])} |")
+    rows = reliability(res)
+    if rows:
+        out += ["", "## Reliability (repeats)", "",
+                "pass@k — passed at least once in k runs; pass^k — passed every time (what unattended work needs).", "",
+                "| Scenario | Runs | Passed | pass@k | pass^k |", "|---|---|---|---|---|"]
+        out += [f"| {r['id']} | {r['k']} | {r['passed']} | {'yes' if r['pass_at_k'] else 'no'} | "
+                f"{'yes' if r['pass_pow_k'] else '**no**'} |" for r in rows]
     out += ["", "## Hotspots (where the time goes, what to improve)", "", "| Area | Seconds | Share | Evidence |",
             "|---|---|---|---|"]
     for h in data.get("hotspots", []):

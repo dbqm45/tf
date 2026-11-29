@@ -116,6 +116,9 @@ def main() -> int:
         body = (d / "pr-body.md").read_text() if (d / "pr-body.md").is_file() else ""
         check("## Tried as a user" in body and "AC-1: total(100)" in body and "total 90" in body,
               f"C-11: the PR description shows the try under 'Tried as a user': {body[-600:]}")
+        walk = body.split("## How it works", 1)[-1].split("\n## ", 1)[0] if "## How it works" in body else ""
+        check("`a.py:2" in walk and "return x * 9 // 10" in walk and "test_a.py" not in walk,
+              f"C-12: the PR description shows the change's code at file:line, cut from the diff, without tests: {walk[:500]}")
 
     for f in fails:
         print(f"✗ {f}")

@@ -159,7 +159,7 @@ Recommendation: upgrade on a branch after the route test suite passes; not a fac
 ```
 
 ## Sources
-- llms.txt proposal, llmstxt.org - [unverified] (not reachable from this environment on 2026-11-20); `code.claude.com/docs/llms.txt` accessed 2026-11-20.
+- J. Howard, "/llms.txt" (answer.ai/posts/2024-09-03-llmstxt.html, read 2026-11-29); `code.claude.com/docs/llms.txt` accessed 2026-11-20.
 - Anthropic Engineering, "How we built our multi-agent research system", anthropic.com/engineering/multi-agent-research-system - accessed 2026-11-20 (parallel researchers, evidence returned to a lead).
 - Claude Code docs, "Create custom subagents", code.claude.com/docs/en/sub-agents.md - accessed 2026-11-24 (background subagents keep Read, Grep, Glob, WebFetch, WebSearch).
 - SkillPanel/maister research workflow (gatherers per source category, one merged report) - [unverified] (not reachable from here on 2026-11-24).

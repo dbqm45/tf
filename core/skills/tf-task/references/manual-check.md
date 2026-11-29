@@ -6,7 +6,8 @@ caller would — and keep the result as evidence.
 
 1. Pick the acceptance criteria a user can see and take their example values.
 2. Reach the real entry:
-   - an HTTP API → start the application (the project's start script, in the background) and call it with `curl`;
+   - an HTTP API → start the application in the background (the Bash tool's `run_in_background`; `guard_bash` refuses a
+     development server in the foreground — it never ends) and call it with `curl`;
    - a command-line tool → run it with the example input;
    - a library → a few lines that call the public entry (`node`, `python3`);
    - a screen → the visual check (`references/visual-check.md`) covers it.

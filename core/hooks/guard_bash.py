@@ -373,6 +373,18 @@ def check_writes(data: dict, cmd: str) -> None:
                                                              "same gate as Edit.")
 
 
+# A development server started in the foreground never ends: the Bash call waits until its timeout and the turn is lost
+# (unattended: the whole run). It runs in the background (the Bash tool's run_in_background, or a trailing `&`).
+DEV_SERVER = re.compile(r"(^|[;&|]\s*)(\w+=\S*\s+)*(npm\s+run\s+(dev|serve|start:dev)|(yarn|pnpm|bun)\s+(run\s+)?(dev|serve)|"
+                        r"npx\s+(next|nuxt|astro)\s+dev|npx\s+vite(\s+dev)?|next\s+dev|vite(\s+dev)?|nodemon|ng\s+serve|"
+                        r"python3?\s+-m\s+http\.server|flask\s+run|uvicorn|gunicorn|python3?\s+manage\.py\s+runserver|"
+                        r"rails\s+s(erver)?|php\s+artisan\s+serve|hugo\s+server|jekyll\s+serve)(\s|$)")
+
+
+def foreground_server(ti: dict, cmd: str) -> bool:
+    return bool(DEV_SERVER.search(cmd)) and not ti.get("run_in_background") and not re.search(r"&\s*$", cmd.strip())
+
+
 def decide(decision: str, reason: str) -> None:
     if decision in ("deny", "ask"):
         record_block("guard_bash", decision)
@@ -415,6 +427,9 @@ def main() -> None:
                        "from their own terminal (`git push` in the project), as `tf code --container` reminds them at the end.")
     if ISOLATION_CMD.search(cmd):
         decide("deny", f"Blocked: {ISOLATION_MSG}.")
+    if foreground_server(ti, cmd):
+        decide("deny", "Blocked: a development server in the foreground never ends — the call would wait until its timeout. "
+                       "Start it in the background (the Bash tool's run_in_background), check what you need, then stop it.")
     if git_exec_option(cmd):
         decide("deny", "Blocked: a git option that runs any program (--upload-pack, --receive-pack, "
                        "--exec). If it is necessary, ask a human to run it by hand.")
