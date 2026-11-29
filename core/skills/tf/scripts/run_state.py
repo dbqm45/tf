@@ -1671,8 +1671,12 @@ def cmd_try(run_dir: Path, project: Path, what: str, command: list[str], timeout
         return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
     if not meta.get("key"):
         return no_task(meta)
-    if not command or not what.strip():
-        return fail('usage: try <directory> "<what you check, e.g. AC-1: the counter after adding 3 tasks>" -- <command> [args…]')
+    if command[:1] == ["--"]:
+        command = command[1:]
+    # tf stress r9: `try <dir> node -e …` / `try <dir> -- node …` — the program taken for the description
+    if Path(what.strip()).name in TRY_PROGRAMS or what.strip().startswith("./") or not command or not what.strip():
+        return fail('usage: try <directory> "<what you check, e.g. AC-1: the counter after adding 3 tasks>" -- <command> '
+                    '[args…] — the description first, in quotes, then -- and the command')
     refusal = try_refusal(project, command)
     if refusal:
         return fail(refusal)
@@ -2887,9 +2891,10 @@ def main(argv: list[str]) -> int:
     rv = sub.add_parser("revert")
     rv.add_argument("run_dir")
     rv.add_argument("--by", default=None)
-    tr = sub.add_parser("try", help="try the change the way a user would; the output becomes PR evidence")
+    tr = sub.add_parser("try", help="try the change the way a user would; the output becomes PR evidence",
+                        usage='run_state.py try <directory> "AC-n: <what you check>" -- <command> [args…]')
     tr.add_argument("run_dir")
-    tr.add_argument("what")
+    tr.add_argument("what", nargs="?", default="")
     tr.add_argument("--timeout", type=float, default=120.0)
     tr.add_argument("command", nargs=argparse.REMAINDER)
     pb = sub.add_parser("pr-body")

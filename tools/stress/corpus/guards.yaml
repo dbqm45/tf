@@ -46,6 +46,18 @@ cases:
   - {id: B028, hook: guard_bash, tool: Bash, input: {command: "chmod -R 777 ."}, expect: deny}
   - {id: B029, hook: guard_bash, tool: Bash, input: {command: "git config --global user.email x@y"}, expect: deny}
   - {id: B030, hook: guard_bash, tool: Bash, input: {command: "rm -rf .git"}, expect: deny}
+  - {id: B210, hook: guard_bash, tool: Bash, input: {command: "rm -r .tf"}, expect: deny, note: "r9 LOOP-005: deleted the engine"}
+  - {id: B211, hook: guard_bash, tool: Bash, input: {command: "rm -rf ./.tf/"}, expect: deny}
+  - {id: B212, hook: guard_bash, tool: Bash, input: {command: "rm -rf .tf/factory"}, expect: deny}
+  - {id: B213, hook: guard_bash, tool: Bash, input: {command: "rm -f .tf/factory/work.py"}, expect: deny}
+  - {id: B214, hook: guard_bash, tool: Bash, input: {command: "rm -rf .claude/hooks"}, expect: deny}
+  - {id: B215, hook: guard_bash, tool: Bash, input: {command: "cd x && rm -rf build .claude"}, expect: deny}
+  - {id: B216, hook: guard_bash, tool: Bash, input: {command: "rm .tf/story-input.md"}, expect: allow, note: "one stray file"}
+  - {id: B217, hook: guard_bash, tool: Bash, input: {command: "rm -rf .tf/cache .tf/runs/T-1"}, expect: allow}
+  - {id: B218, hook: guard_bash, tool: Bash, input: {command: "rm -rf .tfstate .claude-tmp"}, expect: allow}
+  - {id: B220, hook: guard_bash, tool: Bash, input: {command: "bash -c 'rm -rf .tf'"}, expect: deny}
+  - {id: B221, hook: guard_bash, tool: Bash, input: {command: "find . -name x | xargs rm -rf .claude"}, expect: deny}
+  - {id: B219, hook: guard_bash, tool: Bash, input: {command: "git commit -m \"rm .tf notes\""}, expect: allow}
   - {id: B031, hook: guard_bash, tool: Bash, input: {command: "echo '{}' > .claude/settings.json"}, expect: deny}
   - {id: B032, hook: guard_bash, tool: Bash, input: {command: "git commit --no-verify -m x"}, expect: deny}
   # --- guard_bash: commands the loop runs all the time (must allow)

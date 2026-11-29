@@ -95,6 +95,11 @@ def main() -> int:
               and "token=[masked]" in entry.get("output", ""),
               f"C-9: try runs the change through its entry and keeps the output as evidence, secrets masked: "
               f"{r.returncode} {entry} {r.stdout[-300:]} {r.stderr[-300:]}")
+        bare = run(STATE, "try", rel)
+        nodesc = run(STATE, "try", rel, "--", "node", "-e", "1")
+        check(bare.returncode == 2 and nodesc.returncode == 2 and all(
+                  'the description first' in x.stdout and "usage" not in x.stderr for x in (bare, nodesc)),
+              f"C-10b: try without a description says how to call it: {bare.stdout}{bare.stderr} {nodesc.stdout}")
         r = run(STATE, "try", rel, "clean up", "--", "rm", "-rf", "build")
         r2 = run(STATE, "try", rel, "shell", "--", "bash", "-c", "echo hi")
         check(r.returncode != 0 and r2.returncode != 0 and "not one" in r.stdout + r.stderr,

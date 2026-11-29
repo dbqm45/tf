@@ -84,6 +84,36 @@ def main() -> int:
         check(logs and "5-hour limit" in logs[0].read_text(encoding="utf-8"),
               f"D-10: each run's full output is kept in the drain's log directory: {logs}")
 
+        # a split into dependent tasks: the drain takes only the ready frontier
+        q5 = wo.project(base, "q5")
+        wo.task(q5, "", "start", "S-1", "--title", "Part 1", "--mode", "auto")
+        wo.task(q5, "", "start", "S-2", "--title", "Part 2", "--mode", "auto", "--after", "S-1")
+        r = wo.task(q5, "", "start", "S-3", "--title", "Part 3", "--mode", "auto", "--after", "S-2")
+        bad = wo.task(q5, "", "start", "S-4", "--title", "Part 4", "--after", "S-9")
+        cyc = wo.task(q5, "", "after", "S-1", "S-3")
+        check(r.returncode == 0 and bad.returncode == 2 and "no such task" in bad.stdout + bad.stderr
+              and cyc.returncode == 2 and "cycle" in cyc.stdout + cyc.stderr,
+              f"D-11: --after needs an existing task and refuses a cycle: {bad.stdout}{bad.stderr} {cyc.stdout}{cyc.stderr}")
+        r = wo.work(q5, "--drain", "--budget", "1", "--dry-run")
+        once = wo.work(q5, "--once", "--budget", "1", "--key", "S-2", "--dry-run")
+        check("- S-1 —" in r.stdout and "- S-2" not in r.stdout and "- S-3" not in r.stdout
+              and once.returncode == 2 and "S-2: waits for S-1" in once.stdout + once.stderr,
+              f"D-12: only the task without open dependencies is in the queue; --key says what it waits for: "
+              f"{r.stdout}{once.stdout}{once.stderr}")
+        r = wo.work(q5, "--drain", "--budget", "1")
+        keys = [c["argv"][1].split()[1] for c in wo.agent_calls(q5) if c["argv"][:1] == ["-p"]]
+        check(keys == ["S-1"], f"D-13: the drain runs S-1 only; S-2 waits for its merge: {keys} {r.stdout[-300:]}")
+        f = q5 / "docs" / "project" / "changes" / "S-1" / "task.json"
+        t1 = json.loads(f.read_text(encoding="utf-8"))
+        t1.update(stage="closed", closed=True)
+        f.write_bytes(json.dumps(t1).encode("utf-8"))
+        r = wo.work(q5, "--drain", "--budget", "1", "--dry-run")
+        check("- S-2 —" in r.stdout and "- S-3" not in r.stdout,
+              f"D-14: S-1 merged and closed → S-2 is ready, S-3 still waits: {r.stdout}")
+        clr = wo.task(q5, "", "after", "S-3", "-")
+        t3 = json.loads((q5 / "docs" / "project" / "changes" / "S-3" / "task.json").read_text(encoding="utf-8"))
+        check(clr.returncode == 0 and "after" not in t3, f"D-15: `after <KEY> -` clears the dependencies: {t3}")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} drain tests")

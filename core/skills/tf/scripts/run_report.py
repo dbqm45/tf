@@ -1008,17 +1008,20 @@ def cmd_begin(project: Path, pre_dirty: list[str] | None, auto: bool, plan_mode:
     def git(*a):
         return subprocess.run(["git", "-C", str(project), *a], capture_output=True, text=True, timeout=60)
     base = default_branch(project)
-    if base and git("branch", "--show-current").stdout.strip() != base:
-        sw = git("switch", base)
-        if sw.returncode != 0:
-            return stop("environment", f"cannot switch to {base}: {sw.stderr.strip()[-200:]}")
     branch = f"story/{slug}"
-    sw = git("switch", "-c", branch)
-    if sw.returncode != 0:
-        sw = git("switch", branch)
-    if sw.returncode != 0:
-        return stop("environment", f"cannot create the branch {branch}: {sw.stderr.strip()[-200:]}")
-    print(f"✓ branch {branch} from {base or 'HEAD'}")
+    current = git("branch", "--show-current").stdout.strip()
+    if current in (branch, f"story/{run_dir.name.lower()}"):
+        # the task's own branch, e.g. the worktree of `tf work` (story/<key>, made from the base): stay on it
+        print(f"✓ branch {current} (the task's branch, already checked out)")
+    else:
+        # `switch -c <branch> <base>`, not `switch <base>` first: in a worktree the base is often checked out in the
+        # human's copy, and git refuses to check it out twice (a real `tf work --drain` stopped every run at §0)
+        sw = git("switch", "-c", branch, *([base] if base else []))
+        if sw.returncode != 0:
+            sw = git("switch", branch)
+        if sw.returncode != 0:
+            return stop("environment", f"cannot create the branch {branch}: {sw.stderr.strip()[-200:]}")
+        print(f"✓ branch {branch} from {base or 'HEAD'}")
     rc = run_state.cmd_stage(run_dir, "intake", None, None, None, auto, None, project, plan_mode=plan_mode)
     repo_overview(project, run_dir)
     print(f"Run directory: {rel}")

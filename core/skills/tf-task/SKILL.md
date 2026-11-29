@@ -55,7 +55,7 @@ prints `Input`, `Key`, `Tracker`, `Next`; do what `Next` says (every kind of inp
 ## 0. Start
 **One call:** `run_report.py start "<tytuł>" --story-file <plik> --begin` with `--auto` or `--plan` [`--budget N`]
 (`--story "<treść>"`; an issue: `--key PROJ-123 --source "<skąd>"`); the file holds the input **verbatim** (weight
-reads it). It creates the task (`.tf/runs/<KEY>/` outside git, `docs/project/changes/<KEY>/` in git), checks the clean tree, `security_scan.py cooldown`,
+reads it): `.tf-story.md` in the repository (untracked there, it does not dirty the tree; not outside, not `.claude/`). It creates the task (`.tf/runs/<KEY>/` outside git, `docs/project/changes/<KEY>/` in git), checks the clean tree, `security_scan.py cooldown`,
 creates `story/<slug>` from the default branch, records the intake stage, lists the files, lints the story.
 Exit 3 = a recorded STOP (a dirty tree: the human's edits stay; the cooldown: `tf cooldown --fix`): show it, end.
    `Weight: …` in one sentence (`references/weight.md`).
@@ -75,7 +75,7 @@ The intake stage is recorded by `--begin`; follow its `Mode:` line. Can it be do
 - No acceptance criteria → up to 3 questions; with `--auto` → STOP with them. Each question and the answer
   verbatim: `run_state.py qa <katalog> "<pytanie>" "<odpowiedź>" --by human:<id>`.
 - **The shape of the story** (`requirements_lint.py --story` in `--begin`, (pack-it)): AC-001…004 → an **[assumption]** or a question in the plan. STORY-001 (several actions or actors) → you ask about a
-  split; with `--auto` → STOP with a proposed split (one story per main action).
+  split; with `--auto` → STOP with a proposed split (one story per main action; the chosen split → tasks with `--after`).
 - **Against earlier decisions:** grep the story's key terms in other tasks' `spec.md` and `decisions.md`; a contradiction
   or an overlap → a question (update the old spec / go on / stop).
 - A small ambiguity → the conservative option, **[assumption]**.
@@ -129,7 +129,7 @@ after a failed gate the next one (at most two).
 ## 4. Finishing
 1. The conditional phases from the plan (only those).
 2. Full weight: the panel first, `run_state.py panel <katalog>` (`security-reviewer`, `spec-reviewer`).
-3. **Try it as a user** (≥ normal): `run_state.py try`, `references/manual-check.md`.
+3. **Try it as a user** (≥ normal): `run_state.py try <katalog> "AC-n: <what>" -- <cmd>`, `references/manual-check.md`.
 4. **One call:** `run_state.py close <katalog> --base <gałąź domyślna>` — agreement with the plan (`plan_drift`: a change
    outside the plan → revert it or describe a deviation), the artifact budget (`Verdict: OVER` → shorten or describe the
    exception), the criteria trace (an error stops it: fix the test, rerun), the pr stage, the PR description

@@ -10,6 +10,8 @@ tf — the team factory command: install, update, packs, health check (standard 
   tf remove <pack> [<pack>…]  # remove packs (their files go to .tf/backup/)
   tf list                     # installed packs and modes, what the source offers
   tf doctor [--fix]           # check the install: core/pack versions, required packs, agents, renames
+  tf doctor --security [--json]  # audit the agent's configuration: broad allow rules, foreign hooks, MCP secrets/unpinned
+                              # packages, skills not from the factory, isolation basic (exit 1 on a high finding)
                               # missing factory files (engine, hooks, skill scripts; --fix restores them),
                               # and whether the quality gate is on (.claude/quality-gate.json)
   tf onboard [--yes] [--verify] [--dry-run] [--json]
@@ -39,6 +41,8 @@ tf — the team factory command: install, update, packs, health check (standard 
                               # records "scanner off by decision (who, when)" instead of a FAIL; tf doctor shows it
   tf task start <KEY> --title "<title>" | stage <KEY> <stage> | status <KEY>
   tf task start <CHG>-<TSK> --title "<title>" --change <CHG> --cut <TSK>   # task of a pdi change cut
+  tf task start <KEY> --title "<title>" --after <KEY>[,…] | after <KEY> <KEY>[,…]|-   # a part of a split: tf work
+                              # takes it once the earlier parts are merged and closed
   tf task freeze <KEY> <file> --by human:<id> | reopen <KEY> <file> --by human:<id> --reason "<why>"
   tf status [--json] [--open] [--all] # open tasks (--all: closed ones too): stage, slices with current evidence, files to refresh, what waits for you;
                               # --open opens the live view in the browser: the local live server (updates on every
@@ -53,6 +57,7 @@ tf — the team factory command: install, update, packs, health check (standard 
   tf task close <KEY> [--lesson "<lesson>" --evidence "<pointer>" --by human:<id>]   # close a merged task; refuses with an open rollback decision or a finding without a control; a lesson without evidence is parked
   tf proposals add "<title>" --observation "…" --evidence "<pointer>" --change "…" --place skill:<name>   # a factory change with evidence: into the factory checkout, else .tf/proposals/pending.md
   tf proposals list | send --to <factory checkout> | send --gh [--yes]   # unsent proposals; copy them to a checkout or file a GitHub issue
+  tf proposals suggest [--add]   # proposals from tool calls that fail across tasks (failures.json); --add records them
   tf task mode <KEY> [plan|normal|auto]   # who approves: plan stops after the plan, normal waits for the human's approval of the plan, auto does not
                               # one place per task: docs/project/changes/<KEY>/task.json and the task index
                               # (.tf/factory/task_state.py)
@@ -794,6 +799,11 @@ def main(argv: list[str]) -> int:
         return 2
     if cmd == "list":
         return cmd_list()
+    if cmd == "doctor" and "--security" in rest:
+        if not need_project():
+            return 2
+        return subprocess.call([sys.executable, str(Path(".tf") / "factory" / "config_audit.py"),
+                                *[a for a in rest if a == "--json"]])
     if cmd == "doctor":
         return cmd_doctor("--fix" in rest, repo or REPO or None)
     if cmd in ("init", "analyze"):

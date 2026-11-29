@@ -569,6 +569,30 @@ def main() -> int:
               f"B-3: start adopts a task created by tf task start and keeps its ticket: {r.returncode} {r.stdout} {r.stderr}")
         r = run(["start", "Licznik", "--key", "W-3"], p, cfg)
         check(r.returncode == 2 and "already exists" in r.stdout, f"B-4: a second start of the same key is still refused: {r.stdout}")
+        # tf work: the task runs in a worktree on story/<key>, while main is checked out in the human's copy (a real drain:
+        # `git switch main` failed there with "already used by worktree" and every unattended run stopped at §0)
+        p = repo("wt")
+        subprocess.run([sys.executable, str(tf_task), "start", "W-5", "--title", "Licznik", "--mode", "auto"], cwd=p,
+                       capture_output=True)
+        (p / "docs/project/changes/W-5/ticket.md").write_text("# Licznik\n\nJako użytkownik chcę licznik otwartych zadań.\n")
+        g = ["git", "-C", str(p), "-c", "user.name=T", "-c", "user.email=t@example.invalid"]
+        subprocess.run(g + ["add", "-A"], capture_output=True)
+        subprocess.run(g + ["commit", "-qm", "task"], capture_output=True)
+        wt = Path(t) / "wt-W-5"
+        subprocess.run(g + ["worktree", "add", "-q", "-b", "story/w-5", str(wt), "main"], capture_output=True)
+        r = run(["start", "Licznik", "--key", "W-5", "--begin", "--auto"], wt, cfg)
+        here = subprocess.run(["git", "-C", str(wt), "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
+        check(r.returncode == 0 and here == "story/w-5" and "STOP" not in r.stdout,
+              f"B-5: in a tf work worktree --begin stays on the task's branch: {r.returncode} {here} {r.stdout[-400:]}")
+        p = repo("wt2")
+        wt2 = Path(t) / "wt2-feature"
+        g = ["git", "-C", str(p)]
+        subprocess.run(g + ["worktree", "add", "-q", "-b", "feature/x", str(wt2), "main"], capture_output=True)
+        r = run(["start", "Licznik zadań", "--story", "Jako użytkownik chcę licznik.", "--begin", "--auto"], wt2, cfg)
+        here = subprocess.run(["git", "-C", str(wt2), "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
+        check(r.returncode == 0 and here == "story/licznik-zadan",
+              f"B-6: in a worktree whose main is checked out elsewhere the story branch still starts from main: "
+              f"{r.returncode} {here} {r.stdout[-400:]}")
 
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} run report tests")
     return 1 if fails else 0

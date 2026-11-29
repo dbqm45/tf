@@ -150,6 +150,11 @@ def refusal(root: Path, task: dict, folder: str) -> str | None:
                 f"tf task mode {key} auto")
     if waits_for_human(root, key):
         return f"{key}: waits for a human (tf status). It returns to the queue after the answer"
+    for dep in task.get("after") or []:      # a part of a split: its base must already hold the earlier parts
+        d = load_task(root, str(dep)) if KEY.fullmatch(str(dep)) else None
+        if not d or not (d.get("closed") or d.get("stage") in ("deploy", "closed")):
+            return (f"{key}: waits for {clean(dep, 64)} (after). It joins the queue once {clean(dep, 64)} is merged "
+                    "and closed")
     return None
 
 
@@ -718,16 +723,17 @@ def run_drain(root: Path, budget_arg: str | None, base: str | None, parallel: in
         with lock:
             if state["stop"]:
                 return None
-            if max_total and state["spent"] + state["reserved"] + float(budget) > max_total:
-                state["stop"] = (f"the drain's limit {max_total:g} USD: spent {state['spent']:.2f} USD, the next run "
-                                 f"could take {budget} USD")
+            key = next((t["key"] for t in candidates(root) if t["key"] not in tried), None)
+            if key is None:                  # an empty queue is not a stop by the limit
                 return None
-            for t in candidates(root):
-                if t["key"] not in tried:
-                    tried.add(t["key"])
-                    state["reserved"] += float(budget)
-                    return t["key"]
-        return None
+            if max_total and state["spent"] + state["reserved"] + float(budget) > max_total:
+                if not state["reserved"]:    # with runs still going, the limit is checked again when one ends
+                    state["stop"] = (f"the drain's limit {max_total:g} USD: spent {state['spent']:.2f} USD, the next run "
+                                     f"could take {budget} USD")
+                return None
+            tried.add(key)
+            state["reserved"] += float(budget)
+            return key
 
     print(f"• drain: {parallel} run(s) at a time, limit {budget} USD per run"
           + (f", {max_total:g} USD in total" if max_total else "") + f"; logs in {logdir.relative_to(root).as_posix()}/")
