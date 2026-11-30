@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [24.26.0] — 2026-11-30
+### Added
+- **tools:** tf stress run --set for A/B runs of a configuration value (#472)
+
 ## [24.25.0] — 2026-11-30
 ### Added
 - **core:** the start lists similar earlier tasks with their lessons (#471)
