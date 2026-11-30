@@ -2826,30 +2826,24 @@ def plan_file_refusal(run_dir: Path, project: Path) -> int:
 
 def refresh_stale_slices(run_dir: Path, project: Path) -> None:
     """A slice whose files changed after its evidence (a later slice added tests to the same file — tf stress r9: 4 runs
-    refused at the pr stage, then the model re-ran verify by hand): its own recorded command runs again on the final tree,
-    with the same files. A green run is fresh evidence; a red one stays red, and the pr stage then says so."""
+    refused at the pr stage, then the model re-ran verify by hand): `tf task verify` runs again on the final tree with the
+    project's own gate command (`.claude/quality-gate.json`, as verify does without --command). The evidence file is in git
+    and may come from someone else's branch, so nothing it says is run — only its file list chooses the slice's files,
+    and verify keeps them inside the project. Green: fresh evidence; red: it stays red and the pr stage says so."""
     meta = load(run_dir) or {}
-    api, key, since = task_api(project), meta.get("key"), str(meta.get("started_at") or "")
-    task = api.load(project, key) if api and key and since else None
+    api, key = task_api(project), meta.get("key")
+    task = api.load(project, key) if api and key else None
     for sid, sl in sorted(((task or {}).get("slices") or {}).items()):
         state, why = api.slice_state(project, key, sl)
         ev = api.evidence_of(project, key, sl) if state == "unverified" and why.startswith("files changed") else None
-        files = [f for f in (ev or {}).get("files") or {} if (project / f).is_file()]
-        # the evidence file is in git (it may come from someone else's branch): only this run's own evidence, and only a
-        # command `try` would run (a test runner or the project's script, passing guard_bash); otherwise the old way —
-        # the pr stage names the slice and the loop runs verify itself
-        if not (ev and ev.get("command") and files and str(ev.get("at") or "") >= since):
+        names = (ev or {}).get("files")
+        files = [f for f in names if isinstance(f, str) and (project / f).is_file()] if isinstance(names, dict) else []
+        if not files:
             continue
-        try:
-            argv = shlex.split(ev["command"])
-        except ValueError:
-            continue
-        if not argv or try_refusal(project, argv):
-            continue
-        r = run_report.task_state(project, "verify", key, sid, "--files", ",".join(files), "--command", ev["command"])
+        r = run_report.task_state(project, "verify", key, sid, "--files", ",".join(files))
         ok = r is not None and r.returncode == 0
         print(f"{'✓' if ok else '✗'} {sid}: evidence refreshed — its files changed after the evidence "
-              f"({why.split(': ', 1)[-1]}); `{ev['command']}` ran again" + ("" if ok else f" and failed: "
+              f"({why.split(': ', 1)[-1]}); the gate's command ran again" + ("" if ok else f" and failed: "
               f"{((r.stdout if r else '') or '').strip()[-300:]}"))
 
 

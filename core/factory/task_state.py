@@ -901,7 +901,8 @@ def cmd_after(root: Path, key: str, deps: list[str]) -> int:
             return fail(f"{key} → {', '.join(deps)}: a cycle — one of them already waits for {key}", 2)
         if d not in seen:
             seen.add(d)
-            todo.extend((load(root, d) or {}).get("after") or [])
+            nxt = (load(root, d) or {}).get("after")     # from git: only a list of keys counts
+            todo.extend(x for x in nxt if isinstance(x, str) and KEY.fullmatch(x)) if isinstance(nxt, list) else None
     if deps:
         task["after"] = deps
     else:

@@ -143,9 +143,11 @@ def main() -> int:
               f"C-10: try refuses programs that are not for trying a change (rm, a shell): {r.stdout} {r2.stdout}")
         # a later change touches the slice's shared test file (tf stress r9: S2 added its tests to S1's file, close refused
         # S1 as unverified and the model re-ran verify by hand — 4 runs): close re-runs the stale slice's own command
+        (p / ".claude").mkdir(exist_ok=True)
+        (p / ".claude" / "quality-gate.json").write_text(json.dumps({"command": OK}))
         with open(p / "test_a.py", "a", encoding="utf-8") as fh:
             fh.write("\n\ndef test_more():\n    assert total(10) == 9\n")
-        git("add", "test_a.py")
+        git("add", "test_a.py", ".claude/quality-gate.json")
         git("commit", "-qm", "test: one more case")
         r = run(STATE, "close", rel, "--base", "main")
         meta = json.loads((d / "run.json").read_text())
@@ -166,13 +168,15 @@ def main() -> int:
         # the evidence is in git: a command written into it by someone else is not run by close
         for evf in (docs / "evidence").glob("S1-*.json"):
             ev = json.loads(evf.read_text())
-            ev["command"] = f"bash -c 'touch {p / 'PWNED'}'"
+            # review 2026-11-30: a forged `at` in the future and an interpreter with inline code passed the first guard
+            ev["command"] = f"{sys.executable} -c \"open({str(p / 'PWNED')!r}, 'w')\""
+            ev["at"] = "9999"
             evf.write_text(json.dumps(ev))
         with open(p / "test_a.py", "a", encoding="utf-8") as fh:
             fh.write("\n")
         r = run(STATE, "close", rel, "--base", "main")
-        check(not (p / "PWNED").exists() and "S1: evidence refreshed" not in r.stdout,
-              f"C-5c: close does not run a command that try would refuse, taken from the evidence: {r.stdout[-300:]}")
+        check(not (p / "PWNED").exists(),
+              f"C-5c: close never runs a command taken from the evidence file (it is in git): {r.stdout[-300:]}")
         # with a remote, in Auto (git_push: confirm by default) close itself stops for the push (r11 EDGE-004: the model
         # called `push` after close and was refused)
         bare = Path(t) / "remote.git"

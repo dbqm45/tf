@@ -150,8 +150,12 @@ def refusal(root: Path, task: dict, folder: str) -> str | None:
                 f"tf task mode {key} auto")
     if waits_for_human(root, key):
         return f"{key}: waits for a human (tf status). It returns to the queue after the answer"
-    for dep in task.get("after") or []:      # a part of a split: its base must already hold the earlier parts
-        d = load_task(root, str(dep)) if KEY.fullmatch(str(dep)) else None
+    after = task.get("after")
+    if after is not None and not (isinstance(after, list) and all(isinstance(x, str) and KEY.fullmatch(x) for x in after)):
+        return (f"{key}: `after` in task.json is not a list of task keys ({clean(json.dumps(after), 60)}) — fix it: "
+                f"tf task after {key} <KEY>[,<KEY>…] (or -). Task skipped")
+    for dep in after or []:                  # a part of a split: its base must already hold the earlier parts
+        d = load_task(root, dep)
         if not d or not (d.get("closed") or d.get("stage") in ("deploy", "closed")):
             return (f"{key}: waits for {clean(dep, 64)} (after). It joins the queue once {clean(dep, 64)} is merged "
                     "and closed")
