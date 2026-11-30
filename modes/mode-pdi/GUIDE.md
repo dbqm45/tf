@@ -28,6 +28,12 @@ Install: `tf add mode-pdi`, remove: `tf remove mode-pdi`.
   The change templates are in English (`## Gate questions`, the plan columns `Slice | Kind | Release | Flag | …`,
   `## Options considered`, `## Change targets`); the readers still accept the Polish forms of older changes.
 
+- **The organization's kill switch (AN6):** a person can pause every agent of the organization in pdi (console,
+  Inbox → Agents, or `pdi-records agents pause`). `phase_run.py run` then refuses to start a phase, and the hook
+  `agents_pause.py` (PreToolUse) blocks the next tool of a running session with who paused it and why, so the agent
+  saves its state and stops; a change pdi has paused (OM1 §5) stops its own phase run the same way. The hook asks pdi
+  (`GET /agents/status`, signed with `PDI_TF_SIGNING_SECRET`) at most once a minute, only when `PDI_EVENTS_URL` and the
+  secret are set; `TF_AGENTS_PAUSE=0` turns it off. An unreachable pdi never blocks work.
 - **Runs on the DI Team board (contract 0.15.0):** the hook `run_report.py` reports every Claude Code session to pdi as
   one agent run: `run.started` at start (who: `git config user.name`; how: `manual`, or `pdi` for a phase run, which
   also carries the change and phase), `run.progress` after each turn (the goal of the active `.tf/wip/` checkpoint as

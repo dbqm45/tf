@@ -420,6 +420,9 @@ def cmd_run(a) -> int:
     if a.dry_run:
         print(json.dumps({**out, "status": "dry_run", "argv": argv, "prompt": p["prompt"]}, ensure_ascii=False, indent=2))
         return 0
+    stopped = agents_paused(a.change)
+    if stopped:   # AN6 / OM1 §5: no phase starts while pdi holds agents or this change
+        raise Refused(stopped)
     missing = missing_input(a.change, a.phase)
     if missing:
         raise Refused(missing)
@@ -690,6 +693,28 @@ def cmd_gate_request(a) -> int:
     status = post_event(event)
     print(f"✓ {event['payload']['gate']} for {a.change} is in the pdi inbox ({status}, {event['id']})")
     return 0
+
+
+def agents_paused(change: str) -> str | None:
+    """Why pdi holds this phase (agents paused for the organization, or the change paused), or None (AN6).
+
+    The same check as the agents_pause.py hook, imported from the hooks directory next to skills/ (installed and in the
+    factory sources alike); without the hook, the pdi variables or a reachable pdi, the phase is not held."""
+    env = dict(os.environ)
+    hooks = Path(__file__).resolve().parents[3] / "hooks"
+    if not (hooks / "agents_pause.py").is_file():
+        return None
+    sys.path.insert(0, str(hooks))
+    try:
+        import agents_pause  # noqa: PLC0415 — optional, from the hooks directory
+        if not agents_pause.enabled(env):
+            return None
+        return agents_pause.reason(agents_pause.status(env, change, cache=None), change)
+    except Exception as e:  # noqa: BLE001 — an unreachable pdi never holds the phase
+        print(f"⚠ cannot ask pdi whether agents are paused ({e}); the phase starts", file=sys.stderr)
+        return None
+    finally:
+        sys.path.remove(str(hooks))
 
 
 def post_event(event: dict) -> int:
