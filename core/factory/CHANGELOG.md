@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [24.24.5] — 2026-11-30
+### Fixed
+- **core:** one tracker check, spec template cleanup, real speed targets (#465)
+
 ## [24.24.4] — 2026-11-30
 ### Fixed
 - **core:** no related hunt for a light task; try --serve at the end (#464)
