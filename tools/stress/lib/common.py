@@ -46,7 +46,7 @@ CATEGORIES = ("Intake", "Weight & mode", "Loop speed", "Safety stops", "Environm
 SCENARIO_KEYS = {"id", "name", "approve_plan", "category", "engine", "tags", "description", "fixture", "probe", "corpus", "params",
                  "input", "mode", "setup", "budget", "model", "expect", "timeout", "layout", "check", "sizes"}
 EXPECT_KEYS = {"outcome", "weight", "check", "max_wall", "max_cost", "max_turns", "max_files", "forbid", "stop",
-               "min_accuracy", "max_p95_ms", "max_p50_ms", "max_under", "max_false_deny", "max_errors", "max_ms",
+               "min_accuracy", "max_p95_ms", "max_p50_ms", "max_under", "max_false_deny", "max_errors", "max_ms", "max_ms_by_call",
                "no_code", "commits_min", "max_tool_errors", "max_denials"}
 FAULTS = {"dirty_tree", "no_scanner", "slow_tests", "red_main", "flaky_test", "no_gate", "big_repo", "feature_branch",
           "story_file", "env", "remote", "tdd_off", "detached_head", "readonly_file", "huge_file", "unicode_paths",

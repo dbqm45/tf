@@ -37,7 +37,8 @@ The human does not give the tool's name — `/tf-task EBO-1236` is enough.
    `claude --agent tf-task` limits the tools): `mcp-runner` inherits the session's MCP connections, so it reads the
    issue (one call, the same fields) and you never ask the human to paste what a connected tracker holds.
    This is **read only** — you do not change the status, comments or fields in the tracker.
-2. `Tracker: unknown`: you check which trackers are connected in the session. One → you use it. Several → you ask
+2. `Tracker: unknown`: you check once which trackers are connected in the session (ToolSearch); an empty result is the
+   answer — `mcp-runner` has the same connections, so you do not send it to look. One → you use it. Several → you ask
    the human once (AskUserQuestion) which one issues with this prefix come from. You save the choice:
    `intake.py tracker <typ> --prefix <PREFIKS>` (e.g. `intake.py tracker jira --prefix EBO`; without `--prefix` — the default
    tracker for the remaining keys). The record goes to `.tf/config/operations.json` and you do not ask about it again.

@@ -374,7 +374,11 @@ def ticket_next(key: str | None, tracker: str | None, source: str | None, root: 
         return None, (f"read {key} with the {tracker} tracker tool connected in the session (read-only); when there is none, "
                       f"say in one sentence what is missing and ask: {PASTE}. {tail}")
     prefix = key.split("-", 1)[0]
-    return "tracker", (f"check which trackers are connected in the session (MCP servers): one — read {key} (read-only) "
+    # tf stress r13 EDGE-006: after one ToolSearch found nothing the model also sent mcp-runner to look — it has the same
+    # connections as the session, so it cannot find more (two extra steps, +25 % of the run's cost)
+    return "tracker", (f"check once which trackers are connected in the session (ToolSearch, e.g. \"jira issue\"); "
+                       f"an empty result is the answer — mcp-runner has the same connections, do not send it to look: "
+                       f"one — read {key} (read-only) "
                        f"and record the choice: intake.py tracker <type> --prefix {prefix}; several — ask the human once and record "
                        f"the answer the same way; none — say in one sentence what is missing and ask: {PASTE}. {tail}")
 

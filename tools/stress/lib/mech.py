@@ -416,15 +416,19 @@ def probe_lifecycle(proj: Path, sc: dict, work: Path) -> dict:
     per = {k: stats(v) for k, v in timings.items()}
     cases = [_case(k, True, "", v["p50"], **v) for k, v in sorted(per.items(), key=lambda kv: -kv[1]["p50"])]
     lim = (sc.get("expect") or {}).get("max_ms")
+    by_call = (sc.get("expect") or {}).get("max_ms_by_call") or {}
     for c in cases:
-        if lim and c["ms"] > lim:
-            c["ok"], c["reason"] = False, f"p50 {c['ms']:.0f} ms > {lim} ms for one script call"
+        cap = by_call.get(c["id"], lim)
+        if cap and c["ms"] > cap:
+            c["ok"], c["reason"] = False, f"p50 {c['ms']:.0f} ms > {cap} ms for one script call"
     for p in problems:
         cases.append(_case("script error", False, p))
     calls = sum(len(v) for v in timings.values())
-    cases.append(_case("live dashboard servers left running", leaked == 0,
-                       f"{leaked} server process(es) alive after {n} finished runs (each idles 30 min, ~25 MB)",
-                       None, leaked=leaked))
+    # one server per project is the design: it serves every task of the project and stays 30 min after the last one
+    # for a page the human still has open; a leak is one per run (r13: 1 after 3 runs was counted as a failure)
+    cases.append(_case("live dashboard servers left running", leaked <= 1,
+                       f"{leaked} server process(es) alive after {n} finished runs — more than the one per project "
+                       "(each idles 30 min, ~25 MB)", None, leaked=leaked))
     return {"cases": cases, "metrics": {"tasks": n, "script_calls_per_task": round(calls / max(n, 1), 1),
                                         "script_s_per_task": round(total / max(n, 1), 2), "servers_left": leaked},
             "timing": per}
