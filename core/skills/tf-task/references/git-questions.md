@@ -52,9 +52,9 @@ It is a human decision: you run it only after the human chose "Revert everything
 
 ## 4. Auto mode
 No questions. Commit messages and the PR title as you propose them. The push follows the autonomy policy
-(`autonomy.operations.git_push` in `.tf/factory/config.yaml`, tightened in `.tf/config/config.yaml`): call
-`run_state.py push <katalog>` without `--by`; with `confirm` (the default) or `deny` it refuses, because nobody
-answered, and prints the STOP `permissions` command: record it, the human pushes. You never run `revert` in Auto.
+(`autonomy.operations.git_push` in `.tf/factory/config.yaml`, tightened in `.tf/config/config.yaml`): with `confirm`
+(the default) or `deny` nobody can answer, so `close` itself records the STOP `permissions` and says so — you do not
+call `run_state.py push`; the human pushes. You never run `revert` in Auto.
 
 ## Example
 ```

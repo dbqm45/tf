@@ -225,6 +225,16 @@ def main() -> int:
     check(qg.expand_related("go test {dirs}", ["pkg/tariff/tariff.go", "README.md", "main.go"]) == ["go", "test", ".", "./pkg/tariff"],
           "R-0d: {dirs} -> the directories of the changed source files only ('.' for the root)")
     check(qg.expand_related("run {dirs}", ["README.md"]) is None, "R-0e: a placeholder with nothing -> None (the full command)")
+    # R-0f: {tests} — only the changed files that are tests (tf stress r11: `node --test {files}` ran public/index.html as a
+    # test file and failed the slice); none changed → None (the full command)
+    check(qg.expand_related("node --test {tests}", ["public/app.js", "public/index.html", "test/app.test.js",
+                                                     "src/a_test.go", "pkg/test_b.py", "web/c.spec.ts"])
+          == ["node", "--test", "test/app.test.js", "src/a_test.go", "pkg/test_b.py", "web/c.spec.ts"]
+          and qg.expand_related("node --test {tests}", ["src/a.js"]) is None
+          and qg.expand_related("node --test {files}", ["src/a.js", "test/a.test.js"]) == ["node", "--test", "test/a.test.js"]
+          and qg.expand_related("npx jest --findRelatedTests {files}", ["src/a.js"]) == ["npx", "jest", "--findRelatedTests", "src/a.js"],
+          "R-0f: {tests} -> the changed test files only; no test file -> None; a runner that executes its files reads "
+          "{files} as {tests}, a related-tests runner keeps the source files")
 
     rcfg = {**cfg, "related": f"{sys.executable} related.py {{files}} --files={{files,}}"}
     with tempfile.TemporaryDirectory() as t:

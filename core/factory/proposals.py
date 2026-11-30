@@ -317,6 +317,7 @@ def cmd_suggest(root: Path, weeks: int, min_runs: int, add: bool) -> int:
     out.write_bytes((json.dumps({"weeks": weeks, **data}, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
     evidence = out.relative_to(root).as_posix()
     print(f"{len(rows)} recurring failure(s) — evidence {evidence}:")
+    failed = 0
     for r in rows:
         label = r["label"]
         script = re.match(r"([\w.-]+\.py)\b", label)
@@ -327,11 +328,11 @@ def cmd_suggest(root: Path, weeks: int, min_runs: int, add: bool) -> int:
         change = (f"find why `{label}` fails across tasks and fix the cause (the script's arguments or messages, the "
                   "skill's instruction, or a missing permission)")
         print(f"- {title} ({place}) — {observation}")
-        if add:
-            cmd_add(root, title, observation, evidence, change, place, None)
+        if add and cmd_add(root, title, observation, evidence, change, place, None) != 0:
+            failed += 1
     if not add:
         print("These are suggestions: add them with tf proposals suggest --add (still sent only by tf proposals send)")
-    return 0
+    return 1 if failed else 0
 
 
 def main(argv: list[str]) -> int:

@@ -133,7 +133,7 @@ after a failed gate the next one (at most two).
 4. **One call:** `run_state.py close <katalog> --base <gałąź domyślna>` — agreement with the plan (`plan_drift`: a change
    outside the plan → revert it or describe a deviation), the artifact budget (`Verdict: OVER` → shorten or describe the
    exception), the criteria trace (an error stops it: fix the test, rerun), the pr stage, the PR description
-   (`run_state.py pr-body` → `.tf/runs/<KEY>/pr-body.md`, with "Jak cofnąć"), a STOP without a remote (exit 3), `report.md`,
+   (`run_state.py pr-body` → `.tf/runs/<KEY>/pr-body.md`, with "Jak cofnąć"), a STOP (no remote; Auto: the push) exit 3, `report.md`,
    in Auto (or `--commit`) the commit of the task's files.
    Then push (asked first) and one PR: `gh pr create --body-file <plik>`; you add only deviations and the `pr_budget`
    exception. You do not merge. After the PR: `run_state.py stage <katalog> done --pr <numer>`.

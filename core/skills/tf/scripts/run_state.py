@@ -461,7 +461,10 @@ def cmd_approach(run_dir: Path, project: Path, weight: str | None, rationale: st
     return r.returncode
 
 
-GATE_PLACEHOLDER = re.compile(r"\{(files|dirs),?\}")
+GATE_PLACEHOLDER = re.compile(r"\{(files|tests|dirs),?\}")
+# runners that execute every file they are given as a test file: with {files} a changed source or page file runs as a
+# test and fails the slice (tf stress r11 EDGE-004: `node --test {files}` with public/index.html)
+EXECUTES_FILES = re.compile(r"^(node\s+(--\S+\s+)*--test|deno\s+test|bun\s+test|python3?\s+-m\s+pytest|pytest)\b")
 SHELL_SYNTAX = re.compile(r"[;|&<>`]|\$\(")   # the gate runs `related` without a shell: these would be literal arguments
 
 
@@ -488,8 +491,13 @@ def cmd_gate_related(run_dir: Path, project: Path, command: str | None, rational
     if command:
         command = command.strip()
         if not GATE_PLACEHOLDER.search(command):
-            return fail(f"the command has no placeholder: \"{command}\" — it must contain {{files}}, {{files,}} or {{dirs}} "
+            return fail(f"the command has no placeholder: \"{command}\" — it must contain {{files}}, {{files,}}, {{tests}} or {{dirs}} "
                         "(the gate puts the changed files there)")
+        if EXECUTES_FILES.search(command) and re.search(r"\{files,?\}", command):
+            fixed = re.sub(r"\{files(,?)\}", r"{tests\1}", command)
+            print(f"ℹ \"{command}\" runs every file it gets as a test, and {{files}} also gives the changed source files "
+                  f"— recorded as \"{fixed}\" ({{tests}}: the changed test files)")
+            command = fixed
         if SHELL_SYNTAX.search(command):
             return fail(f"the command uses shell syntax ({SHELL_SYNTAX.search(command).group(0)}): \"{command}\" — the gate runs "
                         "it without a shell, so it would not work; give one program with its arguments (a wrapper script "
@@ -1639,7 +1647,7 @@ TRY_PROGRAMS = {"curl", "wget", "http", "node", "python3", "python", "deno", "bu
                 "cargo", "java", "dotnet", "ruby", "php"}
 
 
-def try_refusal(project: Path, command: list[str]) -> str | None:
+def try_refusal(project: Path, command: list[str], background: bool = False) -> str | None:
     """`try` runs the program itself, so it keeps the guards of a Bash call: only programs for trying a change (an HTTP
     client, a runtime, the package manager's scripts, the project's own script — the tests already run project code), and
     the project's `guard_bash` hook decides on the whole command as it would on Bash."""
@@ -1650,7 +1658,9 @@ def try_refusal(project: Path, command: list[str]) -> str | None:
                 f"project>); \"{prog}\" is not one — run it with Bash, where the permission rules apply")
     hook = project / ".claude" / "hooks" / "guard_bash.py"
     if hook.is_file():
-        payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": shlex.join(command)}, "cwd": str(project)})
+        payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": shlex.join(command),
+                                                                   **({"run_in_background": True} if background else {})},
+                              "cwd": str(project)})
         r = subprocess.run([sys.executable, str(hook)], input=payload, cwd=project, capture_output=True, text=True,
                            timeout=30, env={**os.environ, "CLAUDE_PROJECT_DIR": str(project)})
         try:
@@ -1662,7 +1672,72 @@ def try_refusal(project: Path, command: list[str]) -> str | None:
     return None
 
 
-def cmd_try(run_dir: Path, project: Path, what: str, command: list[str], timeout: float) -> int:
+ENV_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+LOCAL_URL = re.compile(r"https?://(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(?::\d+)?[^\s'\"]*")
+
+
+def start_server(project: Path, serve: str, wait_url: str | None, timeout: float = 30.0):
+    """`try --serve "<VAR=value…> <program> <args>"`: the application started in the background for one try (tf stress
+    r11: 4 runs started `PORT=… node src/server.js` by hand in the foreground and were refused). The same program list
+    and guard as the try itself; leading VAR=value words become its environment. Waits until the URL answers (any HTTP
+    status). Returns (process, None) or (None, the refusal)."""
+    import urllib.error
+    import urllib.request
+    try:
+        words = shlex.split(serve)
+    except ValueError as e:
+        return None, f"--serve: {e}"
+    env = {}
+    while words and ENV_ASSIGN.match(words[0]):
+        k, _, v = words.pop(0).partition("=")
+        env[k] = v
+    if not words:
+        return None, "--serve needs a program: --serve \"PORT=3000 node src/server.js\""
+    refusal = try_refusal(project, words, background=True)
+    if refusal:
+        return None, f"--serve: {refusal}"
+    proc = subprocess.Popen(words, cwd=project, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                            encoding="utf-8", errors="replace", start_new_session=os.name != "nt",
+                            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", **env})
+    if not wait_url:
+        return proc, None
+    import time
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if proc.poll() is not None:
+            err = (proc.stderr.read() if proc.stderr else "")[-600:]
+            return None, f"--serve: the application ended with code {proc.returncode} before it answered: {scrub(err)}"
+        try:
+            urllib.request.urlopen(wait_url, timeout=2)
+            return proc, None
+        except urllib.error.HTTPError:
+            return proc, None                       # it answers — an error status is the try's business
+        except (urllib.error.URLError, OSError):
+            time.sleep(0.25)
+    stop_server(proc)
+    return None, f"--serve: {wait_url} did not answer within {timeout:g} s"
+
+
+def stop_server(proc) -> None:
+    """The application and what it started (its process group) stopped; never left running after the try."""
+    import signal
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name != "nt":
+            os.killpg(proc.pid, signal.SIGTERM)
+        else:
+            proc.terminate()
+        proc.wait(timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        try:
+            os.killpg(proc.pid, signal.SIGKILL) if os.name != "nt" else proc.kill()
+        except OSError:
+            pass
+
+
+def cmd_try(run_dir: Path, project: Path, what: str, command: list[str], timeout: float,
+            serve: str | None = None, wait_url: str | None = None) -> int:
     """The change tried the way a user would (Willison's "agentic manual testing"): one command against the running
     application or its public entry (curl, the CLI, a one-line script), its exit code and the tail of its output kept as
     evidence for the PR. A passing test suite does not prove the feature works as intended."""
@@ -1674,12 +1749,21 @@ def cmd_try(run_dir: Path, project: Path, what: str, command: list[str], timeout
     if command[:1] == ["--"]:
         command = command[1:]
     # tf stress r9: `try <dir> node -e …` / `try <dir> -- node …` — the program taken for the description
-    if Path(what.strip()).name in TRY_PROGRAMS or what.strip().startswith("./") or not command or not what.strip():
+    # the program in the place of the description: one word that is a program or a path (review 2026-11-30: a
+    # description like "AC-2: GET /api/node" was refused because its last path part was `node`)
+    w = what.strip()
+    if not command or not w or (" " not in w and (Path(w).name in TRY_PROGRAMS or w.startswith(("./", "/")))):
         return fail('usage: try <directory> "<what you check, e.g. AC-1: the counter after adding 3 tasks>" -- <command> '
                     '[args…] — the description first, in quotes, then -- and the command')
     refusal = try_refusal(project, command)
     if refusal:
         return fail(refusal)
+    server = None
+    if serve:
+        url = wait_url or next(iter(LOCAL_URL.findall(" ".join(command))), None)
+        server, refusal = start_server(project, serve, url)
+        if refusal:
+            return fail(refusal)
     try:
         r = subprocess.run(command, cwd=project, capture_output=True, text=True, encoding="utf-8", errors="replace",
                            timeout=timeout, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})   # no artifacts left
@@ -1688,6 +1772,9 @@ def cmd_try(run_dir: Path, project: Path, what: str, command: list[str], timeout
         code, output = 127, f"command not found: {command[0]}"
     except subprocess.TimeoutExpired as e:
         code, output = 124, f"timed out after {timeout:g} s: " + (str(e.stdout or "") + str(e.stderr or ""))
+    finally:
+        if server is not None:
+            stop_server(server)
     tail = scrub("\n".join(output.strip().splitlines()[-15:]))[-1200:]
     target = run_report.docs_dir(run_dir, meta) / "evidence" / MANUAL
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -1696,7 +1783,8 @@ def cmd_try(run_dir: Path, project: Path, what: str, command: list[str], timeout
         entries = entries if isinstance(entries, list) else []
     except (OSError, ValueError):
         entries = []
-    entries.append({"what": what.strip()[:200], "command": scrub(" ".join(command))[:400], "exit_code": code,
+    shown = " ".join(command) + (f"   (served by: {serve})" if serve else "")
+    entries.append({"what": what.strip()[:200], "command": scrub(shown)[:400], "exit_code": code,
                     "output": tail, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
     target.write_bytes((json.dumps(entries, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
     print(tail)
@@ -1735,20 +1823,29 @@ def walkthrough_section(project: Path, base: str | None, files: int = 4, hunks: 
     who approves the PR sees how it works without opening every file (Willison: cognitive debt; Howard: understanding debt)."""
     if not base:
         return []
-    r = subprocess.run(["git", "-C", str(project), "diff", "--unified=0", "--no-color", f"{base}...HEAD"],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    # core.quotePath=false: a non-ASCII name as it is, not "b/za\305\274…" (review 2026-11-30: such files vanished)
+    r = subprocess.run(["git", "-C", str(project), "-c", "core.quotePath=false", "diff", "--unified=0", "--no-color",
+                        "--no-ext-diff", f"{base}...HEAD"], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace")
     if r.returncode != 0 or not r.stdout.strip():
         return []
-    sections, cur, path = [], None, None
+    sections, cur, header = [], None, False
     for ln in r.stdout.splitlines():
-        if ln.startswith("+++ "):
-            path = ln[6:] if ln.startswith("+++ b/") else None
-            cur = None
+        if ln.startswith("diff --git "):          # a file's header runs from here to its first @@
+            header, cur = True, None
+            continue
+        if header and ln.startswith("+++ "):      # only in the header: an added line `++ x` is `+++ x` in the diff
+            name = ln[4:].rstrip("\t")            # git ends a name with a space by a TAB
+            if name.startswith('"') and name.endswith('"'):
+                name = name[1:-1]
+            path = name[2:] if name.startswith("b/") else None
             if path and not WALK_SKIP.search(path) and not TEST_FILE.search(path) and len(sections) < files:
                 sections.append({"path": path, "hunks": []})
                 cur = sections[-1]
             continue
-        if cur is None:
+        if ln.startswith("@@"):
+            header = False
+        if header or cur is None:
             continue
         m = HUNK.match(ln)
         if m:
@@ -2653,6 +2750,7 @@ def cmd_plan(run_dir: Path, project: Path, weight: str | None, rationale: str, f
         steps.append(("flag mode", lambda: cmd_flag(run_dir, "mode", None, None, "", project)))
     for item in parks or []:
         steps.append(("park", lambda item=item: cmd_park(run_dir, item, project)))
+    steps.append(("plan.md", lambda: plan_file_refusal(run_dir, project)))
     steps.append(("stage plan", lambda: cmd_stage(run_dir, "plan", None, None, None, auto, None, project,
                                                    plan_mode=plan_mode, visual=visual)))
     if not auto:
@@ -2716,32 +2814,48 @@ def commit_task_files(run_dir: Path, project: Path) -> int:
     return 0
 
 
+def plan_file_refusal(run_dir: Path, project: Path) -> int:
+    """The plan stage needs slices in the task's plan.md (docs/project/changes/<KEY>/plan.md, in git). tf stress r11
+    EDGE-009: the model wrote the plan into the run directory, `plan` passed, and finish-slice failed at the end with
+    "plan.md has no slice S1" — one wasted slice round. Caught here, with the right path."""
+    meta = load(run_dir) or {}
+    if not meta.get("key"):
+        return 0
+    want = run_report.docs_dir(run_dir, meta) / "plan.md"
+    try:
+        text = want.read_text(encoding="utf-8")
+    except OSError:
+        text = ""
+    if plan_with_deps(text):
+        return 0
+    rel = want.relative_to(project).as_posix() if want.is_relative_to(project) else str(want)
+    stray = next((f for f in (run_dir / "plan.md", project / "plan.md") if f.is_file() and plan_with_deps(
+        f.read_text(encoding="utf-8", errors="replace"))), None)
+    return fail(f"{rel} has no slice line (`- [ ] S1 — <value> · criteria: … · files: …`)"
+                + (f" — the plan is in {stray.relative_to(project).as_posix() if stray.is_relative_to(project) else stray}"
+                   f"; move it to {rel} (the task's plan lives in git, next to spec.md)" if stray else ""))
+
+
 def refresh_stale_slices(run_dir: Path, project: Path) -> None:
     """A slice whose files changed after its evidence (a later slice added tests to the same file — tf stress r9: 4 runs
-    refused at the pr stage, then the model re-ran verify by hand): its own recorded command runs again on the final tree,
-    with the same files. A green run is fresh evidence; a red one stays red, and the pr stage then says so."""
+    refused at the pr stage, then the model re-ran verify by hand): `tf task verify` runs again on the final tree with the
+    project's own gate command (`.claude/quality-gate.json`, as verify does without --command). The evidence file is in git
+    and may come from someone else's branch, so nothing it says is run — only its file list chooses the slice's files,
+    and verify keeps them inside the project. Green: fresh evidence; red: it stays red and the pr stage says so."""
     meta = load(run_dir) or {}
-    api, key, since = task_api(project), meta.get("key"), str(meta.get("started_at") or "")
-    task = api.load(project, key) if api and key and since else None
+    api, key = task_api(project), meta.get("key")
+    task = api.load(project, key) if api and key else None
     for sid, sl in sorted(((task or {}).get("slices") or {}).items()):
         state, why = api.slice_state(project, key, sl)
         ev = api.evidence_of(project, key, sl) if state == "unverified" and why.startswith("files changed") else None
-        files = [f for f in (ev or {}).get("files") or {} if (project / f).is_file()]
-        # the evidence file is in git (it may come from someone else's branch): only this run's own evidence, and only a
-        # command `try` would run (a test runner or the project's script, passing guard_bash); otherwise the old way —
-        # the pr stage names the slice and the loop runs verify itself
-        if not (ev and ev.get("command") and files and str(ev.get("at") or "") >= since):
+        names = (ev or {}).get("files")
+        files = [f for f in names if isinstance(f, str) and (project / f).is_file()] if isinstance(names, dict) else []
+        if not files:
             continue
-        try:
-            argv = shlex.split(ev["command"])
-        except ValueError:
-            continue
-        if not argv or try_refusal(project, argv):
-            continue
-        r = run_report.task_state(project, "verify", key, sid, "--files", ",".join(files), "--command", ev["command"])
+        r = run_report.task_state(project, "verify", key, sid, "--files", ",".join(files))
         ok = r is not None and r.returncode == 0
         print(f"{'✓' if ok else '✗'} {sid}: evidence refreshed — its files changed after the evidence "
-              f"({why.split(': ', 1)[-1]}); `{ev['command']}` ran again" + ("" if ok else f" and failed: "
+              f"({why.split(': ', 1)[-1]}); the gate's command ran again" + ("" if ok else f" and failed: "
               f"{((r.stdout if r else '') or '').strip()[-300:]}"))
 
 
@@ -2773,20 +2887,29 @@ def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = Fal
             print(f"✗ close: stopped at «{name}» (exit {rc})")
             return rc
     remote = subprocess.run(["git", "-C", str(project), "remote"], capture_output=True, text=True).stdout.strip()
-    stopped = False
+    stopped = ""
     if not remote:
         cmd_stage(run_dir, "needs", "stop", "the repository has no remote (git remote): the branch cannot be pushed "
                   "and no PR opened — the human adds a remote, pushes and opens the PR with pr-body.md", None, False,
                   None, project, code="environment")
-        stopped = True
+        stopped = "no remote"
+    else:
+        # the push is decided here, not by a refused `push` call (tf stress r11 EDGE-004: close said "push follows the
+        # policy", the model called it, and it was refused): Auto with `git_push: confirm`, or `deny` → the STOP now
+        level = push_policy(project)[0]
+        if level == "deny" or (level != "allow" and task_field(run_dir, meta0, "mode") == "auto"):
+            cmd_stage(run_dir, "needs", "stop", f"the push of the task branch waits for the human (git_push: {level}"
+                      + (", Auto mode: nobody to ask" if level != "deny" else "") + ") — the human pushes and opens the "
+                      "PR with pr-body.md", None, False, None, project, code="permissions")
+            stopped = f"the push waits for the human (git_push: {level})"
     _sub(project, Path(__file__).with_name("run_report.py"), "finish", str(run_dir))
     print("✓ report.md written (run_report.py finish is done — do not run it again)")
     meta = load(run_dir) or {}
     if commit or task_field(run_dir, meta, "mode") == "auto":   # Auto: the commit without asking (git-questions)
         commit_task_files(run_dir, project)
     if stopped:
-        print("STOP — PR\nReason: no remote · Resume: from PR (push + gh pr create --body-file "
-              f"{run_dir.as_posix()}/pr-body.md)")
+        print(f"STOP — PR\nReason: {stopped} · Resume: from PR (push + gh pr create --body-file "
+              f"{run_dir.as_posix()}/pr-body.md) — do not call `run_state.py push`")
         return 3
     print("Next: the push and the PR (git-questions: the human's consent; in Auto `run_state.py push` follows the "
           "policy), then `run_state.py stage <directory> done --pr <number>`")
@@ -2926,6 +3049,8 @@ def main(argv: list[str]) -> int:
     tr.add_argument("run_dir")
     tr.add_argument("what", nargs="?", default="")
     tr.add_argument("--timeout", type=float, default=120.0)
+    tr.add_argument("--serve", default=None, help="start the application for the try, stop it after: \"PORT=3000 node app.js\"")
+    tr.add_argument("--wait-url", default=None, help="the URL that answers once it is up (default: the try's local URL)")
     tr.add_argument("command", nargs=argparse.REMAINDER)
     pb = sub.add_parser("pr-body")
     pb.add_argument("run_dir")
@@ -3020,8 +3145,25 @@ def main(argv: list[str]) -> int:
     if args.cmd == "revert":
         return cmd_revert(Path(args.run_dir), args.by, project)
     if args.cmd == "try":
-        cmd = args.command[1:] if args.command[:1] == ["--"] else args.command
-        return cmd_try(Path(args.run_dir), project, args.what, cmd, args.timeout)
+        # REMAINDER takes every word after the first positional, options too: the words before `--` are read here
+        # (--serve, --wait-url, --timeout and the description, in any order); after `--` is the command
+        words, what, opts = list(args.command), args.what, {"serve": args.serve, "wait_url": args.wait_url,
+                                                            "timeout": args.timeout}
+        head, rest = (words[:words.index("--")], words[words.index("--") + 1:]) if "--" in words else ([], words)
+        i = 0
+        while i < len(head):
+            key = {"--serve": "serve", "--wait-url": "wait_url", "--timeout": "timeout"}.get(head[i])
+            if key and i + 1 < len(head):
+                opts[key] = float(head[i + 1]) if key == "timeout" else head[i + 1]
+                i += 2
+                continue
+            if not what:
+                what = head[i]
+            else:
+                rest = head[i:] + rest            # an unknown word before `--`: part of the command, as before
+                break
+            i += 1
+        return cmd_try(Path(args.run_dir), project, what, rest, opts["timeout"], opts["serve"], opts["wait_url"])
     if args.cmd == "pr-body":
         return cmd_pr_body(Path(args.run_dir), args.base, project)
     if args.cmd == "plan":

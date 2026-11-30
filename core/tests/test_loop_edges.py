@@ -313,7 +313,8 @@ def main() -> int:
         r1 = call(p, STATE, "gate-related", str(d), "--not-found", "--rationale", "no per-file runner")
         r2 = call(p, STATE, "gate-related", str(d), "--command", "pytest -q {files}", "--rationale", "found pytest")
         cfg = json.loads(gq.read_text(encoding="utf-8"))
-        check(r1.returncode == 0 and r2.returncode == 0 and cfg.get("related") == "pytest -q {files}"
+        # pytest given a source file collects nothing and exits 5 (red): {files} is recorded as {tests}, and the model is told
+        check(r1.returncode == 0 and r2.returncode == 0 and cfg.get("related") == "pytest -q {tests}" and "{tests}" in r2.stdout
               and cfg.get("related_decision", {}).get("state") == "set" and cfg.get("watch") == ["src"]
               and cfg.get("command") == OK,
               f"LE-23: not-found then found: the decision is replaced, the other keys stay (a CRLF file): {r1.stdout}{r2.stdout} {cfg}")

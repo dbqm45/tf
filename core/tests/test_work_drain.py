@@ -110,6 +110,20 @@ def main() -> int:
         r = wo.work(q5, "--drain", "--budget", "1", "--dry-run")
         check("- S-2 —" in r.stdout and "- S-3" not in r.stdout,
               f"D-14: S-1 merged and closed → S-2 is ready, S-3 still waits: {r.stdout}")
+        # review 2026-11-30: task.json comes from git — a malformed `after` (a number, a string) must not crash the drain
+        f2 = q5 / "docs" / "project" / "changes" / "S-2" / "task.json"
+        t2 = json.loads(f2.read_text(encoding="utf-8"))
+        t2["after"] = 1
+        f2.write_bytes(json.dumps(t2).encode("utf-8"))
+        r = wo.work(q5, "--drain", "--budget", "1", "--dry-run")
+        r1 = wo.work(q5, "--once", "--budget", "1", "--key", "S-2", "--dry-run")
+        cyc = wo.task(q5, "", "after", "S-3", "S-2")
+        check(r.returncode in (0, 3) and "Traceback" not in r.stdout + r.stderr and "- S-2" not in r.stdout
+              and "after" in r1.stdout + r1.stderr and "Traceback" not in cyc.stdout + cyc.stderr,
+              f"D-14b: a malformed `after` makes the task wait with a reason, no crash: {r.stdout[-300:]}{r.stderr[-300:]} "
+              f"{r1.stdout}{r1.stderr} {cyc.stderr[-300:]}")
+        t2["after"] = ["S-1"]
+        f2.write_bytes(json.dumps(t2).encode("utf-8"))
         clr = wo.task(q5, "", "after", "S-3", "-")
         t3 = json.loads((q5 / "docs" / "project" / "changes" / "S-3" / "task.json").read_text(encoding="utf-8"))
         check(clr.returncode == 0 and "after" not in t3, f"D-15: `after <KEY> -` clears the dependencies: {t3}")

@@ -65,6 +65,15 @@ def main() -> int:
             return 1
         rel = d.relative_to(p).as_posix()
         docs = p / "docs" / "project" / "changes" / d.name
+        check(f"Plan and spec: docs/project/changes/{d.name}/plan.md" in r.stdout,
+              f"C-1b: --begin names where the plan goes (r11 EDGE-009 wrote it into the run directory): {r.stdout[-400:]}")
+        # the plan written into the run directory: plan refuses before the slices start and names both paths
+        (d / "plan.md").write_text("# Plan\n\n- [ ] S1 — rabat · files: a.py\n")
+        r0 = run(STATE, "plan", rel, "--weight", "quick", "--rationale", "a.py:1", "--flag", "none", "--flag-reason", "x",
+                 "--auto")
+        check(r0.returncode != 0 and "stopped at «plan.md»" in r0.stdout and f"move it to docs/project/changes/{d.name}/plan.md"
+              in r0.stdout, f"C-1c: plan refuses a plan.md without slices and points at the misplaced file: {r0.stdout[-500:]}")
+        (d / "plan.md").unlink()
         (docs / "plan.md").write_text("# Plan\n\n- [ ] S1 — rabat · criteria: AC-1 (test_a.py: test_ac1) · files: a.py, "
                                       "test_a.py · verify: `x` · tier: std\n")
         (p / ".tf" / "config").mkdir(parents=True, exist_ok=True)
@@ -98,6 +107,33 @@ def main() -> int:
               and "token=[masked]" in entry.get("output", ""),
               f"C-9: try runs the change through its entry and keeps the output as evidence, secrets masked: "
               f"{r.returncode} {entry} {r.stdout[-300:]} {r.stderr[-300:]}")
+        # --serve: the application started for the try and stopped after it (tf stress r11: 4 runs started
+        # `PORT=… node src/server.js` by hand in the foreground — refused, a lost turn each)
+        import socket
+        with socket.socket() as so:
+            so.bind(("127.0.0.1", 0))
+            port = so.getsockname()[1]
+        (p / "server.py").write_text(
+            "import http.server, os\n"
+            "class H(http.server.BaseHTTPRequestHandler):\n"
+            "    def do_GET(self):\n"
+            "        self.send_response(200); self.end_headers(); self.wfile.write(b'open 3')\n"
+            "    def log_message(self, *a):\n"
+            "        pass\n"
+            "http.server.HTTPServer(('127.0.0.1', int(os.environ['PORT'])), H).serve_forever()\n")
+        url = f"http://127.0.0.1:{port}/api/stats"
+        r = run(STATE, "try", rel, "--serve", f"PORT={port} {sys.executable} server.py", "AC-1: the counter", "--",
+                sys.executable, "-c", f"import urllib.request; print(urllib.request.urlopen('{url}').read().decode())")
+        with socket.socket() as so:
+            still = so.connect_ex(("127.0.0.1", port)) == 0
+        entry = (json.loads(manual.read_text()) or [{}])[-1] if manual.is_file() else {}
+        check(r.returncode == 0 and "open 3" in entry.get("output", "") and not still
+              and "served by" in entry.get("command", ""),
+              f"C-9b: try --serve starts the application, waits for it, tries it and stops it: {r.returncode} {entry} "
+              f"still listening: {still} {r.stdout[-400:]}")
+        (p / "server.py").unlink()
+        r = run(STATE, "try", rel, "AC-2: GET /api/node", "--", sys.executable, "-c", "print('node ok')")
+        check(r.returncode == 0 and "node ok" in r.stdout, f"C-10c: a description ending in a program name is fine: {r.stdout}")
         bare = run(STATE, "try", rel)
         nodesc = run(STATE, "try", rel, "--", "node", "-e", "1")
         check(bare.returncode == 2 and nodesc.returncode == 2 and all(
@@ -109,9 +145,11 @@ def main() -> int:
               f"C-10: try refuses programs that are not for trying a change (rm, a shell): {r.stdout} {r2.stdout}")
         # a later change touches the slice's shared test file (tf stress r9: S2 added its tests to S1's file, close refused
         # S1 as unverified and the model re-ran verify by hand — 4 runs): close re-runs the stale slice's own command
+        (p / ".claude").mkdir(exist_ok=True)
+        (p / ".claude" / "quality-gate.json").write_text(json.dumps({"command": OK}))
         with open(p / "test_a.py", "a", encoding="utf-8") as fh:
             fh.write("\n\ndef test_more():\n    assert total(10) == 9\n")
-        git("add", "test_a.py")
+        git("add", "test_a.py", ".claude/quality-gate.json")
         git("commit", "-qm", "test: one more case")
         r = run(STATE, "close", rel, "--base", "main")
         meta = json.loads((d / "run.json").read_text())
@@ -132,13 +170,25 @@ def main() -> int:
         # the evidence is in git: a command written into it by someone else is not run by close
         for evf in (docs / "evidence").glob("S1-*.json"):
             ev = json.loads(evf.read_text())
-            ev["command"] = f"bash -c 'touch {p / 'PWNED'}'"
+            # review 2026-11-30: a forged `at` in the future and an interpreter with inline code passed the first guard
+            ev["command"] = f"{sys.executable} -c \"open({str(p / 'PWNED')!r}, 'w')\""
+            ev["at"] = "9999"
             evf.write_text(json.dumps(ev))
         with open(p / "test_a.py", "a", encoding="utf-8") as fh:
             fh.write("\n")
         r = run(STATE, "close", rel, "--base", "main")
-        check(not (p / "PWNED").exists() and "S1: evidence refreshed" not in r.stdout,
-              f"C-5c: close does not run a command that try would refuse, taken from the evidence: {r.stdout[-300:]}")
+        check(not (p / "PWNED").exists(),
+              f"C-5c: close never runs a command taken from the evidence file (it is in git): {r.stdout[-300:]}")
+        # with a remote, in Auto (git_push: confirm by default) close itself stops for the push (r11 EDGE-004: the model
+        # called `push` after close and was refused)
+        bare = Path(t) / "remote.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(bare)], capture_output=True)
+        git("remote", "add", "origin", str(bare))
+        r = run(STATE, "close", rel, "--base", "main")
+        meta = json.loads((d / "run.json").read_text())
+        check(r.returncode == 3 and meta.get("stop_code") == "permissions" and "do not call `run_state.py push`" in r.stdout,
+              f"C-5d: close in Auto with a remote records the push STOP itself: {r.returncode} {meta.get('stop_code')} "
+              f"{r.stdout[-400:]}")
         body = (d / "pr-body.md").read_text() if (d / "pr-body.md").is_file() else ""
         check("## Tried as a user" in body and "AC-1: total(100)" in body and "total 90" in body,
               f"C-11: the PR description shows the try under 'Tried as a user': {body[-600:]}")

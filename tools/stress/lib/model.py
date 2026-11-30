@@ -23,7 +23,7 @@ PY = sys.executable
 
 
 TEST_RUN = re.compile(r"\b(node\s+--test|test_lock\.py|npm\s+(run\s+)?test|pytest|go\s+test|cargo\s+test|vitest|jest)\b")
-TEST_FAILED = re.compile(r"(?m)^not ok \d|\b\d+ failed\b|\bFAILED\b|^# fail [1-9]|AssertionError")
+TEST_FAILED = re.compile(r"(?m)^not ok \d|\b[1-9]\d* failed\b|\bFAILED\b|^# fail [1-9]|AssertionError")
 
 
 def expected_failure(cat: str, label: str, out: str) -> bool:
@@ -32,7 +32,7 @@ def expected_failure(cat: str, label: str, out: str) -> bool:
     failing tests (the red step of TDD, or a regression the loop then fixes). A crash, a usage error or a refusal stays
     an error."""
     head = out[:40]
-    if head.startswith("Exit code 3") and "STOP" in out:
+    if head.startswith("Exit code 3") and label.startswith(("run_state", "run_report")) and re.search(r"(?m)^STOP — ", out):
         return True
     return head.startswith("Exit code 1") and bool(TEST_RUN.search(label)) and bool(TEST_FAILED.search(out))
 

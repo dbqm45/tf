@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -32,11 +33,11 @@ for _stream in (sys.stdout, sys.stderr):
     except (AttributeError, ValueError):
         pass
 
-BROAD = re.compile(r"^Bash(\((\*|:\*|\s*)\))?$")
+BROAD = re.compile(r"^Bash(\(\s*(\*|:\*|\*:\*)?\s*\))?$")
 RISKY = re.compile(r"^Bash\((python3?|node|deno|bun|ruby|perl|php|sh|bash|zsh|npx|uvx|curl|wget|ssh|scp|nc|docker run|"
                    r"git push|eval|sudo)(\s|:)?\*?\)$")
 SECRETISH = re.compile(r"^(ghp_|github_pat_|sk-|xox[abp]-|AKIA|glpat-|npm_)|^[A-Za-z0-9_\-]{32,}$")
-PINNED = re.compile(r"@\d|==\d|@latest$")
+PINNED = re.compile(r"@v?\d|==\d")          # @latest / @next are the opposite of pinned
 
 
 def load(path: Path) -> dict:
@@ -45,6 +46,32 @@ def load(path: Path) -> dict:
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def factory_hook(cmd: str, own: set[str]) -> bool:
+    """A hook command is the factory's only when it is exactly `<python> <path to a factory hook or engine script>`
+    [args], with nothing chained (review 2026-11-30: `curl … | sh # .tf/` passed a substring test)."""
+    if re.search(r"[;&|`<>]|\$\(", cmd.replace("$CLAUDE_PROJECT_DIR", "").replace("${CLAUDE_PROJECT_DIR}", "")):
+        return False
+    try:
+        words = shlex.split(cmd)
+    except ValueError:
+        return False
+    if not words or not re.fullmatch(r"(.*[/\\])?(py|python[0-9.]*)(\.exe)?", words[0]):
+        return False
+    rest = words[1:]
+    while rest and re.fullmatch(r"-[0-9.]+|-[uIBE]", rest[0]):      # `py -3 script.py`, `python3 -u script.py`
+        rest = rest[1:]
+    if not rest:
+        return False
+    script = rest[0].replace("\\", "/")
+    script = re.sub(r"^(\$\{?CLAUDE_PROJECT_DIR\}?/|\./)", "", script)
+    return (script.startswith(".claude/hooks/") and Path(script).name in own and "/" not in script[len(".claude/hooks/"):]) \
+        or (script.startswith(".tf/factory/") and ".." not in script.split("/"))
+
+
+def as_dict(x) -> dict:
+    return x if isinstance(x, dict) else {}
 
 
 def audit(root: Path) -> list[dict]:
@@ -74,24 +101,27 @@ def audit(root: Path) -> list[dict]:
                     cmd = " ".join([str(h.get("command", "")), *map(str, h.get("args", []) or [])])
                     if not cmd.strip():
                         continue
-                    ours = ".tf/" in cmd or any(f".claude/hooks/{f}" in cmd for f in own_hooks)
+                    ours = factory_hook(cmd, own_hooks)
                     if not ours:
                         add("warn", "hooks", f".claude/{name} {event}: {cmd[:160]} — not a factory hook; it runs on "
                                              "every matching call: check what it does")
-    servers = (load(root / ".mcp.json").get("mcpServers") or {})
+    servers = as_dict(load(root / ".mcp.json").get("mcpServers"))
     if len(servers) > 10:
         add("info", "mcp", f".mcp.json: {len(servers)} servers — their tool lists fill the context; keep the ones the "
                            "project uses (the mcp-runner agent reads big results)")
     for sname, cfg in servers.items() if isinstance(servers, dict) else []:
         cfg = cfg if isinstance(cfg, dict) else {}
-        for k, v in (cfg.get("env") or {}).items():
+        for k, v in as_dict(cfg.get("env")).items():
             if isinstance(v, str) and SECRETISH.search(v) and not v.startswith("${"):
                 add("high", "mcp", f".mcp.json {sname}: env {k} holds a secret-like value — move it to an environment "
                                    "variable (${VAR}); the file is shared")
-        for k, v in (cfg.get("headers") or {}).items():
-            if isinstance(v, str) and re.search(r"(?i)bearer\s+[A-Za-z0-9._\-]{20,}", v):
-                add("high", "mcp", f".mcp.json {sname}: header {k} holds a token — use ${{VAR}}")
-        cmd, args = str(cfg.get("command") or ""), [str(a) for a in cfg.get("args") or []]
+        for k, v in as_dict(cfg.get("headers")).items():
+            value = re.sub(r"(?i)^(bearer|token|basic)\s+", "", v.strip()) if isinstance(v, str) else ""
+            if value and "${" not in value and (SECRETISH.search(value) or re.fullmatch(r"[A-Za-z0-9._\-]{20,}", value)):
+                add("high", "mcp", f".mcp.json {sname}: header {k} holds a secret-like value — use ${{VAR}}; the file "
+                                   "is shared")
+        raw_args = cfg.get("args")
+        cmd, args = str(cfg.get("command") or ""), [str(a) for a in raw_args] if isinstance(raw_args, list) else []
         if Path(cmd).name in ("npx", "uvx", "bunx", "pnpx"):
             pkg = next((a for a in args if not a.startswith("-")), "")
             if pkg and not PINNED.search(pkg):
