@@ -37,4 +37,4 @@ it the same way, with `--rationale "the human: …"`.
   you decide; a wider run needs a reason (a shared module many tests import, a config change).
 - **Do not interrupt a running verify.** A cut run (exit 130) leaves no evidence and is repeated in full; when it is too
   slow, narrow the next command instead.
-- `--full` once before the PR, only when the approach says so.
+- The whole suite once before the PR: `run_state.py close` runs it (when `related` is set) and the PR description shows it.

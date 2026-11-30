@@ -50,6 +50,7 @@ import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 import base64
@@ -511,6 +512,26 @@ def resolve(root: Path, raw: str) -> tuple[int, dict]:
     return done()
 
 
+def tree_state(root: Path) -> str:
+    """The repository as the start will see it: the branch, uncommitted changes, the number of tracked files — so the
+    model does not look first (tf stress r12: ~1.4 `git status` / `git ls-files` per run before the start)."""
+    def git(*a):
+        try:
+            r = subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=20)
+            return r.stdout if r.returncode == 0 else None
+        except (OSError, subprocess.SubprocessError):
+            return None
+    branch = (git("branch", "--show-current") or "").strip() or "?"
+    status = git("status", "--porcelain")
+    files = git("ls-files")
+    if status is None or files is None:
+        return "not a git repository"
+    dirty = [ln[3:] for ln in status.splitlines() if ln.strip()]
+    return (f"branch {branch}, " + ("clean" if not dirty else f"{len(dirty)} uncommitted: {', '.join(dirty[:5])}")
+            + f", {len(files.splitlines())} tracked files (the start lists them)")
+
+
 def render(out: dict) -> str:
     lines = [f"Input: {KINDS[out['kind']]}"]
     if out["intent"]:
@@ -542,6 +563,8 @@ def render(out: dict) -> str:
         lines.append(f"Options: {opts}")
     if out["ask"]:
         lines.append(f"Question: ask the human {ASK[out['ask']]}")
+    if out.get("tree"):
+        lines.append(f"Repository: {out['tree']}")
     nxt = out["next"]
     if nxt.startswith(START):   # tf stress r11: 34 `git status` / `git ls-files` calls before a start that does both
         nxt += " — it checks the clean tree and lists the tracked files itself: no git status / git ls-files before it"
@@ -614,6 +637,8 @@ def main(argv: list[str]) -> int:
     code, out = resolve(root, " ".join(args[1:] if as_json else args))
     if code:
         return code
+    if str(out.get("next") or "").startswith(START):
+        out["tree"] = tree_state(root)
     print(json.dumps(out, ensure_ascii=False, indent=1) if as_json else render(out))
     return 0
 

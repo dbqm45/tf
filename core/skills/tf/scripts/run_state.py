@@ -1633,6 +1633,7 @@ def visual_section(vis: dict | None, project: Path, run_dir: Path) -> list[str]:
     return out
 
 
+FULL_SUITE = "full-suite.json"   # evidence/full-suite.json: the whole gate command once before the PR (close)
 MANUAL = "manual.json"           # docs/project/changes/<KEY>/evidence/manual.json: the change tried as a user would
 SECRETISH = re.compile(r"(?i)((?:password|passwd|secret|token|api[_-]?key|authorization)\s*[:=]\s*)\S+|"
                        r"\b[A-Za-z0-9_\-]{32,}\b")
@@ -1946,6 +1947,7 @@ def pr_body(run_dir: Path, meta: dict, project: Path, base: str | None) -> tuple
 
     out += visual_section(visual_check(run_dir, docs, project, found or None), project, run_dir)
     out += tried_section(docs, task.get("weight"))
+    out += full_suite_section(docs)
 
     sysdiff = (engine_md(project, "system_diff.py", "--md", *base_args) or "").splitlines()
     out += ["", "## System diff", ""]
@@ -2814,6 +2816,53 @@ def commit_task_files(run_dir: Path, project: Path) -> int:
     return 0
 
 
+def run_full_suite(run_dir: Path, project: Path) -> None:
+    """The whole suite once before the PR, when the slices ran only their related tests (the gate's `related`) — the SKILL
+    said "`--full` once before the PR" and the model guessed the call (tf stress r12: `verify <dir> --full` without a
+    slice in 5 of 10 runs). The project's own gate command, through the test lock; the result goes to the PR
+    description. It does not block: a suite that was red on the base already is the human's to judge."""
+    meta = load(run_dir) or {}
+    api = task_api(project)
+    try:
+        gate = json.loads((project / ".claude" / "quality-gate.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not (api and isinstance(gate, dict) and gate.get("related") and gate.get("command")):
+        return                                     # without `related` every verify already ran the whole command
+    command, _ = api.gate_command(project, [], True)
+    if not command:
+        return
+    import time
+    t0 = time.monotonic()
+    code, out = api.run_command(project, command, 1800)
+    secs = round(time.monotonic() - t0, 1)
+    tail = scrub("\n".join(out.strip().splitlines()[-8:]))[-800:]
+    target = run_report.docs_dir(run_dir, meta) / "evidence" / FULL_SUITE
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes((json.dumps({"command": scrub(command)[:400], "exit_code": code, "seconds": secs, "output": tail,
+                                    "at": datetime.now(timezone.utc).isoformat(timespec="seconds")},
+                                   ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+    if code == 0:
+        print(f"✓ the whole suite before the PR: `{command}` green ({secs} s)")
+    else:
+        print(f"✗ the whole suite before the PR: `{command}` exit code {code} ({secs} s) — the slices' related tests "
+              f"were green. A failure in what this task changed → a red test and the fix (a new round); a failure that was "
+              f"red on the base already → say so in the PR. The tail:\n{tail}")
+
+
+def full_suite_section(docs: Path) -> list[str]:
+    try:
+        r = json.loads((docs / "evidence" / FULL_SUITE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(r, dict):
+        return []
+    state = "green" if r.get("exit_code") == 0 else f"red (exit code {r.get('exit_code')})"
+    return ["", "## The whole suite", "", f"- {code_span(str(r.get('command', ''))[:200])}: {state}, "
+            f"{r.get('seconds', '?')} s, before the PR (the slices ran their related tests)",
+            "  ```", *[f"  {ln}" for ln in str(r.get("output", "")).splitlines()[-8:]], "  ```"]
+
+
 def report_digest(out: str, commits: bool) -> str:
     """What the model needs from the run report at close: its summary lines (time, cost, tokens, plan) and the notes
     after it — not the whole report.md (tf stress r11: ~4,000 characters at every close; the human reads the file)."""
@@ -2899,6 +2948,7 @@ def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = Fal
             not (run_report.docs_dir(run_dir, meta0) / "evidence" / MANUAL).is_file():
         print("⚠ close: the change was not tried as a user would (`run_state.py try`) — the PR description says so")
     refresh_stale_slices(run_dir, project)
+    run_full_suite(run_dir, project)
     rc = cmd_trace(run_dir, base, project)
     if rc not in (0, None):
         print("✗ close: the criteria trace has an error — fix the test (a criterion without a test or a foreign AC-n), "
@@ -2994,7 +3044,7 @@ def main(argv: list[str]) -> int:
     tr.add_argument("--base", default=None)
     v = sub.add_parser("verify")
     v.add_argument("run_dir")
-    v.add_argument("slice_id")
+    v.add_argument("slice_id", nargs="?", default=None)
     v.add_argument("--files", default="")
     v.add_argument("--command", default=None)
     v.add_argument("--timeout", type=float, default=None)
@@ -3137,6 +3187,9 @@ def main(argv: list[str]) -> int:
     if args.cmd == "spec":
         return cmd_spec(Path(args.run_dir), project, new=args.action == "new")
     if args.cmd == "verify":
+        if not args.slice_id:   # tf stress r12: `verify <dir> --full` for the whole suite before the PR
+            return fail("verify checks one slice: verify <directory> S<n> --files <the slice's files> [--full]; the whole "
+                        "suite once before the PR is run by `run_state.py close` itself")
         return cmd_verify(Path(args.run_dir), args.slice_id, args.files, args.command, args.timeout, project, args.full,
                           args.force)
     if args.cmd == "done":

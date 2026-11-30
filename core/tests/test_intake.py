@@ -236,7 +236,7 @@ def main() -> int:
                                                                 "Tracker: jira", "Next: ")),
               f"I-25: text output with fixed fields: {r.stdout}")
         r = run(p, "resolve", "Popraw literówkę w nagłówku strony głównej")
-        check("no git status / git ls-files before it" in r.stdout,
+        check("no git status / git ls-files before it" in r.stdout and "Repository: " in r.stdout,
               f"I-25b: the start's Next line says it checks the tree itself (r11: 34 git status/ls-files before it): {r.stdout}")
         r = run(p, "nieznane")
         check(r.returncode == 2 and "Traceback" not in r.stderr, f"I-26: an unknown command → code 2: {r.returncode} {r.stderr[-200:]}")
