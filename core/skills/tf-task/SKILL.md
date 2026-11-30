@@ -121,7 +121,7 @@ after a failed gate the next one (at most two).
    `related` for `--files`, else `command`; or `--command "<polecenie>"`; the same code again reuses the evidence, `--force`
    reruns), the scan (`security_scan.py`), the step states, the commit (body `Slice S<n>`, `Flag:` footer), the tick, the
    next slice. `GATE S<n>: FAIL` → fix, call it again (the next round); scan findings: `security/S<n>/feedback.md`; after 2
-   attempts STOP, no commit. A missing scanner is a FAIL (`references/security.md`). `--full` once before the PR.
+   attempts STOP, no commit. No scanner = FAIL (`references/security.md`); `close` runs the full suite.
    Separately: `verify`, `security_scan.py scan --slice S<n>`, `run_state.py done`. Footers: `references/pdi-cuts.md`.
 5. **Bigger than judged** (unexpected red tests, files outside the plan) → escalate now: `approach <katalog>
    --weight <heavier> --rationale "escalated: …"`; down only with the human's OK. **Budget:** `run_report.py status`.

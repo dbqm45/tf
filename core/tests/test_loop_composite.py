@@ -134,6 +134,9 @@ def main() -> int:
         (p / "server.py").unlink()
         r = run(STATE, "try", rel, "AC-2: GET /api/node", "--", sys.executable, "-c", "print('node ok')")
         check(r.returncode == 0 and "node ok" in r.stdout, f"C-10c: a description ending in a program name is fine: {r.stdout}")
+        r = run(STATE, "verify", rel, "--full")
+        check(r.returncode == 2 and "close" in r.stdout and "usage:" not in r.stderr,
+              f"C-10d: verify without a slice says that close runs the whole suite: {r.stdout}{r.stderr}")
         bare = run(STATE, "try", rel)
         nodesc = run(STATE, "try", rel, "--", "node", "-e", "1")
         check(bare.returncode == 2 and nodesc.returncode == 2 and all(
@@ -146,13 +149,18 @@ def main() -> int:
         # a later change touches the slice's shared test file (tf stress r9: S2 added its tests to S1's file, close refused
         # S1 as unverified and the model re-ran verify by hand — 4 runs): close re-runs the stale slice's own command
         (p / ".claude").mkdir(exist_ok=True)
-        (p / ".claude" / "quality-gate.json").write_text(json.dumps({"command": OK}))
+        (p / ".claude" / "quality-gate.json").write_text(json.dumps({"command": OK, "related": f"{sys.executable} -c \"print('related')\" {{files}}"}))
         with open(p / "test_a.py", "a", encoding="utf-8") as fh:
             fh.write("\n\ndef test_more():\n    assert total(10) == 9\n")
         git("add", "test_a.py", ".claude/quality-gate.json")
         git("commit", "-qm", "test: one more case")
         r = run(STATE, "close", rel, "--base", "main")
         meta = json.loads((d / "run.json").read_text())
+        # with a narrow `related`, close runs the whole suite once before the PR (r12: 5 of 10 runs guessed
+        # `verify <dir> --full` without a slice and lost turns), and the PR description shows it
+        body0 = (d / "pr-body.md").read_text() if (d / "pr-body.md").is_file() else ""
+        check("✓ the whole suite" in r.stdout and "## The whole suite" in body0 and "1 passed" in body0,
+              f"C-5e: close runs the whole suite once (related is narrow) and the PR shows it: {r.stdout[-500:]} {body0[-400:]}")
         check("S1: evidence refreshed" in r.stdout,
               f"C-5b: close re-runs the verify of a slice whose files changed after its evidence: {r.stdout[-600:]}")
         check(r.returncode == 3 and meta.get("stage") == "needs" and meta.get("stop_code") == "environment"
@@ -167,6 +175,9 @@ def main() -> int:
               f"C-7: close in Auto commits the task files with the report, the tree is clean: {log} {tracked} "
               f"{git('status', '--porcelain').stdout}")
         check("do not run it again" in r.stdout, f"C-8: close says finish is done: {r.stdout[-300:]}")
+        check("- Time:" in r.stdout and "- Cost:" in r.stdout and "## Timeline" not in r.stdout
+              and "| Stage |" not in r.stdout and "save them in one commit" not in r.stdout,
+              f"C-8b: close shows the report's summary, not the whole report.md (r11: ~4,000 characters): {r.stdout[-900:]}")
         # the evidence is in git: a command written into it by someone else is not run by close
         for evf in (docs / "evidence").glob("S1-*.json"):
             ev = json.loads(evf.read_text())

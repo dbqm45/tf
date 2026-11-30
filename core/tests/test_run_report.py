@@ -514,8 +514,6 @@ def main() -> int:
         check("## Approach and escalations" in md and "**escalated** quick → full" in md and "login page" in md,
               f"R-50: report.md records the approach and its escalations: {md[-900:]}")
 
-    for f in fails:
-        print(f"✗ {f}")
     # start --begin (tf stress: §0 in one call instead of four model turns) and the adoption of a `tf task start` task
     with tempfile.TemporaryDirectory() as t:
         cfg = Path(t) / "cfg"
@@ -543,6 +541,19 @@ def main() -> int:
               f"{meta(p).get('stage')} {r.stdout[-300:]} {r.stderr[-300:]}")
         check("Files (2): .gitignore README.md" in r.stdout,
               f"B-1b: --begin lists the tracked files (no ls turn): {r.stdout[-400:]}")
+        p = repo("gate")
+        (p / ".claude").mkdir(exist_ok=True)
+        (p / ".claude" / "quality-gate.json").write_text(json.dumps({"command": "npm test"}))
+        (p / "package.json").write_text(json.dumps({"scripts": {"test": "node --test test/*.test.js", "start": "node s.js"}}))
+        subprocess.run(["git", "-C", str(p), "-c", "user.name=T", "-c", "user.email=t@example.invalid", "add", "-A"],
+                       capture_output=True)
+        subprocess.run(["git", "-C", str(p), "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm",
+                        "gate"], capture_output=True)
+        r = run(["start", "Licznik", "--story", "Jako użytkownik chcę licznik.", "--begin", "--auto"], p, cfg)
+        both = r.stdout + r.stderr
+        check("build files here: package.json (test: `node --test test/*.test.js`)" in both and "{tests}" in both,
+              f"B-1e: no related → the start names the build files and the placeholders (r11: 8 runs read them): "
+              f"{r.returncode} {r.stdout[-700:]} {r.stderr[-400:]}")
         p = repo("budget")
         r = run(["start", "Licznik", "--story", "Jako użytkownik chcę licznik.", "--budget", "2.5"], p, cfg)
         check(r.returncode == 0 and meta(p).get("budget_usd") == 2.5 and "budget: 2.5 USD" in r.stdout,
@@ -594,6 +605,8 @@ def main() -> int:
               f"B-6: in a worktree whose main is checked out elsewhere the story branch still starts from main: "
               f"{r.returncode} {here} {r.stdout[-400:]}")
 
+    for f in fails:   # every block's failures, printed once at the end (they were printed before the last block)
+        print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} run report tests")
     return 1 if fails else 0
 
