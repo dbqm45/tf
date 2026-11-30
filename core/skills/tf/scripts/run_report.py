@@ -1009,6 +1009,67 @@ def repo_overview(project: Path, run_dir: Path) -> None:
         print("Story lint: " + (text if text else "✓"))
 
 
+STOPWORDS = {"jako", "chce", "chcę", "żeby", "zeby", "oraz", "albo", "jest", "który", "ktory", "która", "ktora", "które",
+             "ktore", "przez", "tego", "tylko", "kiedy", "gdy", "after", "with", "that", "this", "when", "then", "given",
+             "want", "should", "from", "into", "user", "użytkownik", "uzytkownik", "source", "pasted", "conversation",
+             "kryteria", "akceptacji", "criteria", "acceptance", "story", "historyjka", "zadanie", "task"}
+
+
+def terms(text: str) -> set[str]:
+    """Content words of a story: lowercased, without accents, 4+ letters, a crude stem (the first 6 letters) so that
+    Polish inflection (zadań/zadania, licznik/licznika) still meets."""
+    flat = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode("ascii")
+    words = re.findall(r"[a-z0-9]{4,}", flat)
+    return {w[:6] for w in words if w not in STOPWORDS and not w.isdigit()}
+
+
+def similar_tasks(project: Path, key: str, docs: Path, limit: int = 3) -> list[str]:
+    """Earlier tasks of this project that share the story's terms (title, ticket.md, spec.md), with their stage and
+    the lessons recorded for them in lessons.md — the memory of how similar work went, at the start, instead of a grep
+    the model runs by hand ("against earlier decisions" in /tf-task §1). Nothing is printed when nothing is close."""
+    def text_of(folder: Path) -> str:
+        out = []
+        try:
+            out.append(str(json.loads((folder / "task.json").read_text(encoding="utf-8")).get("title") or ""))
+        except (OSError, ValueError, AttributeError):
+            pass
+        for name in ("ticket.md", "spec.md"):
+            try:
+                out.append((folder / name).read_text(encoding="utf-8", errors="replace")[:6000])
+            except OSError:
+                pass
+        return "\n".join(out)
+    mine = terms(text_of(docs))
+    if len(mine) < 3:
+        return []
+    try:
+        lessons = (project / "docs" / "project" / "lessons.md").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lessons = []
+    scored = []
+    for folder in sorted((project / CHANGES).glob("*/task.json")):
+        other = folder.parent
+        if other.name == key:
+            continue
+        common = mine & terms(text_of(other))
+        if len(common) >= 3 and len(common) / max(len(mine), 1) >= 0.25:
+            scored.append((len(common), other))
+    if not scored:
+        return []
+    out = ["Similar earlier tasks (read their spec.md and decisions before the plan; a contradiction → a question):"]
+    for _, other in sorted(scored, key=lambda x: -x[0])[:limit]:
+        try:
+            task = json.loads((other / "task.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            task = {}
+        rel = other.relative_to(project).as_posix() if other.is_relative_to(project) else str(other)
+        out.append(f"- {other.name} ({task.get('stage', '?')}) {str(task.get('title') or '')[:80]} — {rel}/")
+        for ln in lessons:
+            if ln.startswith("- ") and ln.rstrip().endswith(f"Task: {other.name}"):
+                out.append(f"  lesson: {ln[2:].rsplit(' · Task:', 1)[0][:200]}")
+    return out
+
+
 def cmd_begin(project: Path, pre_dirty: list[str] | None, auto: bool, plan_mode: bool) -> int:
     """`start --begin`: after the task exists, the rest of §0 in the same call — the clean-tree check, the version
     cooldown, the story branch from the default branch and the intake stage (tf stress: four model turns fewer per
@@ -1062,6 +1123,8 @@ def cmd_begin(project: Path, pre_dirty: list[str] | None, auto: bool, plan_mode:
         docs = docs_dir(run_dir, read_meta(run_dir))
         print(f"Plan and spec: {docs.relative_to(project).as_posix() if docs.is_relative_to(project) else docs}/plan.md, "
               "spec.md (in git — not in the run directory)")
+        for line in similar_tasks(project, read_meta(run_dir)["key"], docs):
+            print(line)
     return rc
 
 
