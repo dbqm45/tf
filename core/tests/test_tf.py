@@ -120,6 +120,45 @@ def main() -> int:
         upd = json.loads((p / "updated.json").read_text()) if (p / "updated.json").exists() else None
         check(upd == ["--source", repo], f"CTF-6: a manifest without a git source → update.py --source repo: {upd}")
 
+        # CTF-22: update.py gone from .tf/factory/ (seen on Windows) → tf restores the engine with the installer of a
+        # fresh copy (install.py --update), instead of python failing on a missing file
+        p = project(base, "bez-silnika", source=repo)
+        (p / ".tf" / "factory" / "update.py").unlink()
+        r = ctf(p, repo=repo)
+        got = installed(p)
+        check(r.returncode == 0 and got.get("version") == "1.2.0" and "--update" in got.get("argv", [])
+              and "update.py" in r.stdout,
+              f"CTF-22: no update.py → the installer of the latest release with --update: {got} {r.stdout}{r.stderr}")
+        p = project(base, "bez-silnika-check", source=repo)
+        (p / ".tf" / "factory" / "update.py").unlink()
+        r = ctf(p, "--check", repo=repo)
+        check(r.returncode == 2 and not installed(p) and "tf doctor --fix" in r.stdout,
+              f"CTF-23: no update.py and --check → nothing changes, a hint: {r.returncode} {r.stdout}{r.stderr}")
+        # CTF-24: tf doctor with an incomplete engine — a message, not a traceback; --fix reinstalls the installed version
+        p = project(base, "doctor-bez-silnika", source=repo)
+        (p / ".claude" / "factory-manifest.json").write_text(json.dumps({"version": "1.0.0", "source": repo, "files": {
+            ".tf/factory/update.py": "x", ".tf/factory/packs.py": "x", ".tf/factory/packs/pack-a/pack.yaml": "x"}}))
+        r = ctf(p, "doctor", repo=repo)
+        check(r.returncode == 1 and "Traceback" not in r.stderr and ".tf/factory/packs.py" in r.stdout
+              and "tf doctor --fix" in r.stdout and not installed(p),
+              f"CTF-24: tf doctor, engine incomplete → code 1 and the missing files: {r.returncode} {r.stdout}{r.stderr}")
+        r = ctf(p, "doctor", "--fix", repo=repo)
+        got = installed(p)
+        check(got.get("version") == "1.0.0" and got.get("argv", [])[:2] == ["--source", repo]
+              and "--update" in got.get("argv", []),
+              f"CTF-25: tf doctor --fix → the installer of the installed version (1.0.0), source without a tag: {got} {r.stdout}{r.stderr}")
+
+        # CTF-26: migrations.py with installed packs but no packs.py next to it → no renames, not FileNotFoundError
+        eng = base / "migracje" / ".tf" / "factory"
+        (eng / "packs" / "pack-a").mkdir(parents=True)
+        (eng / "packs" / "pack-a" / "pack.yaml").write_text("id: pack-a\nrenames:\n  t:\n    a: b\n")
+        shutil.copy(ROOT / ".tf" / "factory" / "migrations.py", eng / "migrations.py")
+        r = subprocess.run([sys.executable, "-c", "import sys, json; sys.path.insert(0, sys.argv[1]); import migrations; "
+                            "print(json.dumps(migrations.pack_renames(__import__('pathlib').Path(sys.argv[2]))))",
+                            str(eng), str(base / "migracje")], capture_output=True, text=True)
+        check(r.returncode == 0 and r.stdout.strip() == "{}",
+              f"CTF-26: pack_renames without packs.py → {{}}: {r.returncode} {r.stdout}{r.stderr[-400:]}")
+
         p = project(base, "bez-repo")
         r = ctf(p)
         check(r.returncode == 2 and "TF_REPO" in r.stdout + r.stderr and not installed(p),

@@ -146,9 +146,10 @@ def latest_tag(url: str) -> str | None:
     return max(tags, key=lambda t: tuple(int(x) for x in t[1:]))[0] if tags else None
 
 
-def install(repo: str, args: list[str]) -> int:
-    url, _, ref = repo.partition("#")
-    ref = ref or latest_tag(url) or ""
+def install(repo: str, args: list[str], ref: str = "") -> int:
+    """`ref` (a tag such as v24.24.5) is fetched but not remembered: the manifest keeps the plain `repo` as the source."""
+    url, _, pinned = repo.partition("#")
+    ref = ref or pinned or latest_tag(url) or ""
     print(f"ℹ Installing the factory from {public(url)}" + (f" ({ref})" if ref else " (default branch — no release tags)"))
     args = ["--dry-run" if a == "--check" else a for a in args]
     with tempfile.TemporaryDirectory(prefix="tf-") as t:
@@ -172,7 +173,54 @@ def saved_source() -> str:
         return ""
 
 
+def missing_engine(root: Path, names: tuple[str, ...] | None = None) -> list[str]:
+    """Engine scripts missing from .tf/factory/ of an installed project (deleted, blocked by antivirus, a broken copy):
+    the given `names`, or else every top-level script of the engine the manifest lists. Without them `tf`, `tf update`
+    and `tf doctor` cannot run, so the launcher restores them itself (restore_engine)."""
+    man_p = root / MANIFEST
+    if not man_p.is_file():
+        return []
+    if names is None:
+        try:
+            files = json.loads(man_p.read_text(encoding="utf-8")).get("files") or {}
+        except (OSError, ValueError, AttributeError):
+            return []
+        names = tuple(sorted(r[len(".tf/factory/"):] for r in files if isinstance(r, str)
+                             and r.startswith(".tf/factory/") and r.endswith(".py") and r.count("/") == 2))
+    return [f".tf/factory/{n}" for n in names if not (root / ".tf" / "factory" / n).is_file()]
+
+
+def installed_version() -> str:
+    try:
+        return json.loads(MANIFEST.read_text(encoding="utf-8")).get("version") or ""
+    except (OSError, ValueError):
+        return ""
+
+
+def restore_engine(repo: str | None, lost: list[str], same_version: bool) -> int:
+    """The engine in .tf/factory/ is incomplete, so its update.py cannot run: the installer of a fresh copy of the
+    factory updates the project in place (`install.py --update`), which restores every missing factory file.
+    `same_version`: the installed version (tf doctor --fix); otherwise the latest release (tf, tf update)."""
+    saved = saved_source()
+    src = saved if is_git(saved) else (repo or "")
+    print(f"✗ The factory engine is incomplete — missing: {', '.join(lost)}.")
+    if not src:
+        print("  The factory repository URL is unknown. Pass it: tf update --repo https://github.com/<you>/tf.git")
+        return 2
+    version = installed_version() if same_version else ""
+    print("→ restoring it with the installer of a fresh copy of the factory"
+          + (f" (version {version})" if version else "") + ":")
+    return install(src.partition("#")[0] if version else src, ["--update", "--yes"],
+                   ref=f"v{version}" if version else "")
+
+
 def update(repo: str | None, args: list[str]) -> int:
+    lost = missing_engine(Path.cwd(), ("update.py",))   # the rest is restored by the installer update.py runs
+    if lost:
+        if any(a in ("--check", "--dry-run", "--rollback") for a in args):
+            print(f"✗ The factory engine is incomplete — missing: {', '.join(lost)}. Restore it first: tf doctor --fix")
+            return 2
+        return restore_engine(repo, lost, same_version=False)
     args = ["--check" if a == "--dry-run" else a for a in args]
     if repo and not is_git(saved_source()) and "--source" not in args:
         args = ["--source", public(repo), *args]
@@ -684,6 +732,15 @@ def cmd_doctor(fix: bool, repo: str | None) -> int:
             else:
                 print("⚠ to fix (tf doctor --fix): the factory plugin is still registered in .claude/settings.local.json "
                       "— the classic layout would load the factory twice")
+    broken = missing_engine(Path.cwd())
+    if broken and not fix:
+        print(f"✗ The factory engine is incomplete — missing: {', '.join(broken)}. "
+              "`tf doctor --fix` (or `tf update`) restores it from the factory repository.")
+        return 1
+    if broken:
+        rc = restore_engine(repo, broken, same_version=True)
+        if rc != 0 or missing_engine(Path.cwd()):
+            return rc or 1
     lost = missing_factory_files(Path.cwd())
     if lost and fix:
         print(f"→ restoring {len(lost)} missing factory files: the update re-applies the installed version")

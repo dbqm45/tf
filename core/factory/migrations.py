@@ -72,10 +72,11 @@ def pack_renames(root: Path) -> dict[str, str]:
     """Renames declared by installed overlays (`renames` w .tf/factory/packs/<id>/pack.yaml)."""
     base = root / ".tf" / "factory" / "packs"
     files = sorted(base.glob("*/pack.yaml")) if base.is_dir() else []
-    if not files:
+    packs_py = Path(__file__).resolve().parent / "packs.py"
+    if not files or not packs_py.is_file():   # no packs.py: an incomplete engine — tf doctor reports and restores it
         return {}
     import importlib.util
-    spec = importlib.util.spec_from_file_location("tf_packs_mig", Path(__file__).resolve().parent / "packs.py")
+    spec = importlib.util.spec_from_file_location("tf_packs_mig", packs_py)
     pm = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(pm)
     out: dict[str, str] = {}
