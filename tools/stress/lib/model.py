@@ -22,8 +22,9 @@ PY = sys.executable
 # --- the run ----------------------------------------------------------------------------------------------------
 
 
-TEST_RUN = re.compile(r"\b(node\s+--test|test_lock\.py|npm\s+(run\s+)?test|pytest|go\s+test|cargo\s+test|vitest|jest)\b")
-TEST_FAILED = re.compile(r"(?m)^not ok \d|\b[1-9]\d* failed\b|\bFAILED\b|^# fail [1-9]|AssertionError")
+TEST_RUN = re.compile(r"\b(node\s+--test|test_lock\.py|run_tests\.py|npm\s+(run\s+)?test|pytest|unittest|go\s+test|"
+                      r"cargo\s+test|vitest|jest)\b")
+TEST_FAILED = re.compile(r"(?m)^not ok \d|\b[1-9]\d* failed\b|\bFAILED\b|^# fail [1-9]|AssertionError|^(FAIL|ERROR): ")
 
 
 def expected_failure(cat: str, label: str, out: str) -> bool:

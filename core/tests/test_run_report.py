@@ -554,6 +554,18 @@ def main() -> int:
         check("build files here: package.json (test: `node --test test/*.test.js`)" in both and "{tests}" in both,
               f"B-1e: no related → the start names the build files and the placeholders (r11: 8 runs read them): "
               f"{r.returncode} {r.stdout[-700:]} {r.stderr[-400:]}")
+        p = repo("gate-light")
+        (p / ".claude").mkdir(exist_ok=True)
+        (p / ".claude" / "quality-gate.json").write_text(json.dumps({"command": "npm test"}))
+        subprocess.run(["git", "-C", str(p), "-c", "user.name=T", "-c", "user.email=t@example.invalid", "add", "-A"],
+                       capture_output=True)
+        subprocess.run(["git", "-C", str(p), "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm",
+                        "gate"], capture_output=True)
+        r = run(["start", "README", "--story", "Popraw literówkę w README.md: „zadnia” → „zadania”.", "--begin", "--auto"],
+                p, cfg)
+        both = r.stdout + r.stderr
+        check("Weight: light" in both and "has no `related`" not in both,
+              f"B-1f: a light task does not hunt for `related` (r13 LOOP-007: three turns on a README change): {both[-600:]}")
         p = repo("budget")
         r = run(["start", "Licznik", "--story", "Jako użytkownik chcę licznik.", "--budget", "2.5"], p, cfg)
         check(r.returncode == 0 and meta(p).get("budget_usd") == 2.5 and "budget: 2.5 USD" in r.stdout,

@@ -601,7 +601,7 @@ def build_files(project: Path) -> list[str]:
     return out
 
 
-def start_warnings(project: Path) -> list[str]:
+def start_warnings(project: Path, skip_related: bool = False) -> list[str]:
     """What would slow down or stop every slice, said once at the start: a quality gate without `related` (every
     `verify` runs the whole command) and a missing security scanner without the project's decision."""
     out = []
@@ -610,7 +610,7 @@ def start_warnings(project: Path) -> list[str]:
     except (OSError, ValueError):
         gate = None
     decided = isinstance(gate, dict) and (gate.get("related_decision") or {}).get("state") == "not-found"
-    if isinstance(gate, dict) and gate.get("command") and not gate.get("related") and not decided:
+    if isinstance(gate, dict) and gate.get("command") and not gate.get("related") and not decided and not skip_related:
         cmd = gate["command"] if isinstance(gate["command"], str) else " ".join(map(str, gate["command"]))
         out.append(f"⚠ The quality gate has no `related`: every verify runs the whole configured command (`{cmd}`). Work out "
                    "now, from this project's build files, the narrowest command that runs only the tests of the changed "
@@ -939,13 +939,16 @@ def cmd_start(title: str | None, story: str | None, project: Path, task: str | N
             task_state(project, "flag", key, "none", "--reason",
                        f"the release plan of the change {cut['change']} has no flag for the cut {task}")
     w = task_state(project, "weight", key, "--apply")   # weight: the factory's proposal from the issue content, with a reason (step E2)
+    head = ""
     if w is not None and w.returncode == 0 and w.stdout.strip():
         lines = [ln.strip() for ln in w.stdout.splitlines() if ln.strip()]
         head = re.split(r"\bweight ", lines[0], maxsplit=1)[-1].split(" · ", 1)[0]   # the first line of tf task weight
         why = next((re.split(r"^reason: ", ln, maxsplit=1)[1] for ln in lines if re.match(r"reason: ", ln)), "")
         print(f"Weight: {head}" + (f" — {why}" if why else "")
               + f" (a higher weight: run_state.py weight {(WORK / key).as_posix()} --set <weight>)", file=sys.stderr)
-    for line in start_warnings(project):   # asked once at the start, not after the first slice
+    # light weight (docs, a label): no `related` hunt — the next code task works it out (tf stress r13 LOOP-007: a README
+    # change spent three turns on it, 99 s against 43 s before)
+    for line in start_warnings(project, skip_related=head.split(" ")[0] == "light"):
         print(line, file=sys.stderr)
     if busy_session(project):
         print("Tip: this session already holds another task — suggest /clear before this one (the run resumes from its "

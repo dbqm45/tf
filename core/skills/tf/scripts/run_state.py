@@ -1338,8 +1338,12 @@ def print_next(project: Path, run_dir: Path, meta: dict) -> None:
         print(f"Next: {nxt['id']} — {nxt['value']}")
         return
     if not blocked:
-        print("Next: finishing — all the plan's slices are ticked off." if slices and all(s["checked"] for s in slices)
-              else "Next: no slice to do — check plan.md.")
+        done_all = bool(slices) and all(s["checked"] for s in slices)
+        print("Next: finishing — all the plan's slices are ticked off." if done_all else "Next: no slice to do — check plan.md.")
+        if done_all and task_weight(run_dir, meta) in ("normal", "full"):
+            # tf stress r13: 2 runs still started `PORT=… node …` by hand in the foreground (refused) to try the change
+            print(f"  Try it as a user first: run_state.py try {run_dir.as_posix()} [--serve \"<VAR=…> <start command>\"] "
+                  "\"AC-n: <what you check>\" -- <command> — --serve starts the application and stops it after")
         return
     view = task_view(project, meta["key"]) or {"task": {}}
     asked = {k: ((view["task"].get("slices") or {}).get(k) or {}).get("reason") or "(no question text)"
