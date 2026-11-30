@@ -89,6 +89,19 @@ def main() -> int:
         r = verdict(GOOD_EN)
         check(r.returncode == 0, f"SP-3: in English, a criterion over three lines, “none, because…”: {r.stdout}{r.stderr}")
 
+        # r13: 6 runs left the template's own lines next to their content (SPEC-007, one turn each): an untouched
+        # template line in a section that has its own content is removed by the check, and it says so
+        left = GOOD.replace("- Pierwsze 30 minut jest bezpłatne.\n", "- Pierwsze 30 minut jest bezpłatne.\n"
+                            "- <what must keep working as before — or „none, because …”>\n")
+        left += "\n## Open questions\n\n- <question; if work cannot start without an answer, add [blocking] — or remove this line>\n"
+        r = verdict(left)
+        after = spec.read_text(encoding="utf-8")
+        check(r.returncode == 0 and "<what must keep working" not in after and "<question;" not in after
+              and "Pierwsze 30 minut" in after and "template line" in r.stdout,
+              f"SP-4b: untouched template lines beside real content are removed, and said: {r.stdout} {after[-300:]}")
+        only = GOOD.replace("- Pierwsze 30 minut jest bezpłatne.\n", "- <what must keep working as before — or „none, because …”>\n")
+        r = verdict(only)
+        check(r.returncode == 1 and "SPEC-007" in r.stdout, f"SP-4c: a section with only the template line still fails: {r.stdout}")
         r = verdict(GOOD.replace(", then opłata wynosi 45 zł", ""))
         check(r.returncode == 1 and "SPEC-002" in r.stdout and "AC-1" in r.stdout and "5" in r.stdout,
               f"SP-4: a criterion without Wtedy → SPEC-002 with the identifier and line number: {r.stdout}")

@@ -196,12 +196,55 @@ def spec_path(root: Path, key: str) -> Path:
     return root / CHANGES / key / "spec.md"
 
 
+# the template's own placeholder lines, exactly as `tf spec new` writes them
+TEMPLATE_LINES = {ln.strip() for ln in TEMPLATE.splitlines() if ln.strip().startswith("- ") and PLACEHOLDER.search(ln)}
+
+
+def drop_template_leftovers(text: str) -> tuple[str, int]:
+    """An untouched template line next to real content in its section is the template's hint, not the author's text
+    (tf stress r13: 6 runs failed SPEC-007 on it and spent a turn): it is removed. The open-questions hint is removed
+    always — "or remove this line". A section with only the template line keeps it, and SPEC-007 asks to fill it."""
+    lines = text.split("\n")
+    sections, current = {}, None
+    for i, line in enumerate(lines):
+        head = re.match(r"^##\s+(.+?)\s*#*\s*$", line)
+        if head:
+            name = head.group(1).strip().lower()
+            current = next((k for k, names in SECTIONS.items() if name in names), None)
+            continue
+        if current:
+            sections.setdefault(current, []).append(i)
+    drop = set()
+
+    def own_lines(idx):
+        return [i for i in idx if lines[i].strip() and lines[i].strip() not in TEMPLATE_LINES
+                and not lines[i].strip().startswith("(")]
+    started = any(own_lines(idx) for idx in sections.values())   # a bare template stays as `tf spec new` wrote it
+    for name, idx in sections.items():
+        tmpl = [i for i in idx if lines[i].strip() in TEMPLATE_LINES]
+        own = own_lines(idx)
+        if tmpl and (own or (name == "questions" and started)):
+            drop.update(tmpl)
+            # the hint under the template's negative criterion goes with it
+            drop.update(i + 1 for i in tmpl if i + 1 < len(lines) and lines[i + 1].strip().startswith("(negative criterion"))
+    if not drop:
+        return text, 0
+    return "\n".join(ln for i, ln in enumerate(lines) if i not in drop), len([i for i in drop if lines[i].strip().startswith("- ")])
+
+
 def check_task(root: Path, key: str) -> dict | None:
-    """Result of checking a task's spec.md; None when there is no file (a task without a specification)."""
+    """Result of checking a task's spec.md; None when there is no file (a task without a specification). Untouched
+    template lines beside real content are removed from the file first (`dropped` in the result)."""
     path = spec_path(root, key)
     if not path.is_file():
         return None
-    return check_text(path.read_text(encoding="utf-8", errors="replace"))
+    text = path.read_text(encoding="utf-8", errors="replace")
+    clean, dropped = drop_template_leftovers(text)
+    if dropped:
+        path.write_bytes(clean.encode("utf-8"))
+    result = check_text(clean)
+    result["dropped"] = dropped
+    return result
 
 
 def cmd_check(root: Path, key: str, as_json: bool) -> int:
@@ -213,6 +256,8 @@ def cmd_check(root: Path, key: str, as_json: bool) -> int:
     if as_json:
         print(json.dumps(result, ensure_ascii=False, indent=1))
         return 0 if result["ok"] else 1
+    if result.get("dropped"):
+        print(f"ℹ {rel}: removed {result['dropped']} untouched template line(s) beside your own content")
     if result["ok"]:
         print(f"✓ {rel}: {len(result['criteria'])} criteria ({', '.join(result['criteria'])}), ready for the plan")
         for w in result.get("warnings", []):
