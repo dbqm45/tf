@@ -29,6 +29,7 @@ recorded instead, with `cost_source: "estimate"`. The task's total limit (`work.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
@@ -281,6 +282,39 @@ def copy_missing(src: Path, dst: Path, src_root: Path, dst_root: Path) -> int:
     return n
 
 
+WORKTREE_MUTEX = LOCKS / "worktree-add.lock"
+WORKTREE_MUTEX_STALE = 120     # seconds: `git worktree add` takes well under that; an older mutex is a crashed run's
+
+
+@contextlib.contextmanager
+def worktree_mutex(root: Path, wait_s: float = 300):
+    """One `git worktree add` at a time across the runs of a drain (separate processes): concurrent ones fail with
+    "failed to read .git/worktrees/<other>/commondir" (git reads a worktree another process is still creating).
+    `O_CREAT|O_EXCL` works on Windows too; a mutex older than WORKTREE_MUTEX_STALE is taken over."""
+    path = root / WORKTREE_MUTEX
+    path.parent.mkdir(parents=True, exist_ok=True)
+    deadline, fd = time.monotonic() + wait_s, None
+    while fd is None:
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        except FileExistsError:
+            try:
+                if time.time() - path.stat().st_mtime > WORKTREE_MUTEX_STALE:
+                    path.unlink(missing_ok=True)
+                    continue
+            except OSError:
+                continue
+            if time.monotonic() > deadline:
+                break                    # better a possible git error than a run that hangs
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        if fd is not None:
+            os.close(fd)
+            path.unlink(missing_ok=True)
+
+
 def prepare_worktree(root: Path, key: str, base: str) -> tuple[Path | None, str]:
     """The task worktree on the `story/<key>` branch; in a private installation the factory files are not in git, so it copies
     the files from the manifest, the project configuration and the task folder that are missing in the worktree."""
@@ -289,9 +323,10 @@ def prepare_worktree(root: Path, key: str, base: str) -> tuple[Path | None, str]
         return None, "worktree path is outside .tf/worktrees"
     if not wt.exists():
         branch = f"story/{key.lower()}"
-        has = git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode == 0
-        r = git(root, "worktree", "add", "-q", str(wt), branch) if has else \
-            git(root, "worktree", "add", "-q", "-b", branch, str(wt), base)
+        with worktree_mutex(root):   # parallel `git worktree add` reads another one's half-written .git/worktrees/<name>
+            has = git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode == 0
+            r = git(root, "worktree", "add", "-q", str(wt), branch) if has else \
+                git(root, "worktree", "add", "-q", "-b", branch, str(wt), base)
         if r.returncode != 0:
             return None, f"git worktree add failed: {(r.stdout + r.stderr).strip()}"
     try:

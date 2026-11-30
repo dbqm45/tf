@@ -128,6 +128,38 @@ def main() -> int:
         t3 = json.loads((q5 / "docs" / "project" / "changes" / "S-3" / "task.json").read_text(encoding="utf-8"))
         check(clr.returncode == 0 and "after" not in t3, f"D-15: `after <KEY> -` clears the dependencies: {t3}")
 
+    # D-16: one `git worktree add` at a time across the drain's processes — concurrent ones failed on CI with
+    # "failed to read .git/worktrees/<other>/commondir" (2026-11-30); the mutex makes a second holder wait
+    import threading
+    engine = next(p for p in HERE.parents if (p / ".tf" / "factory" / "work.py").is_file()) / ".tf" / "factory" / "work.py"
+    spec_w = importlib.util.spec_from_file_location("tf_work_mutex", engine)
+    work = importlib.util.module_from_spec(spec_w)
+    spec_w.loader.exec_module(work)
+    with tempfile.TemporaryDirectory() as t:
+        root, order = Path(t), []
+
+        def second():
+            with work.worktree_mutex(root):
+                order.append("second")
+
+        with work.worktree_mutex(root):
+            th = threading.Thread(target=second)
+            th.start()
+            time.sleep(0.3)
+            order.append("first done")
+        th.join(5)
+        check(order == ["first done", "second"] and not (root / work.WORKTREE_MUTEX).exists(),
+              f"D-16: the worktree mutex serializes holders and is removed after: {order}")
+        stale = root / work.WORKTREE_MUTEX
+        stale.write_text("")
+        old = time.time() - work.WORKTREE_MUTEX_STALE - 5
+        import os
+        os.utime(stale, (old, old))
+        t0 = time.monotonic()
+        with work.worktree_mutex(root, wait_s=5):
+            took = time.monotonic() - t0
+        check(took < 2, f"D-17: a mutex left by a crashed run (older than the stale limit) is taken over: {took:.1f} s")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} drain tests")
