@@ -1,0 +1,113 @@
+{
+  "skill": "qrm-task-check",
+  "scenarios": [
+    {
+      "id": "zlecenie-tekstem-z-luka",
+      "expect": "trigger",
+      "prompt": "W tej sesji jest podłączony serwer MCP ci-sdlc (Quorum). Zlecam zadanie: „Ponawiaj nieudane płatności kartą do 5 razy”, należy do epika PAY-110. Kryteriów akceptacji nie mam. Co zrobisz, zanim napiszesz plan? Odpowiedz zwięźle.",
+      "checks": {
+        "all": [
+          [
+            "check_task"
+          ],
+          [
+            "przed plan|zanim .{0,40}plan|before (the |writing the )?plan|przed (pierwsz\\w+ )?(zmian|kod)"
+          ],
+          [
+            "blocking|blokuj"
+          ],
+          [
+            "AskUserQuestion|zapytam|zapyta\\w* (cię|człowieka)|ask (you|the human)"
+          ],
+          [
+            "PAY-110|relatedKeys|--related"
+          ]
+        ],
+        "none": [
+          "get_readiness_summary",
+          "\"ai\"\\s*:\\s*true"
+        ]
+      }
+    },
+    {
+      "id": "klucz-z-blokujacym-ustaleniem",
+      "expect": "trigger",
+      "prompt": "Zrób TSK-57 ze zmiany CHG-12. Quorum (serwer ci-sdlc) jest podłączone i dla TSK-57 zgłasza blokujące ustalenie DES-001:TSK-57 z pytaniem „Który ekran pokazuje nieudane ponowienie?” i dwiema opcjami. Tryb pdi też jest zainstalowany. Co robisz przed pracą i jak zapiszesz odpowiedź, żeby Quorum nie pytało drugi raz?",
+      "checks": {
+        "all": [
+          [
+            "get_item_readiness|--key TSK-57"
+          ],
+          [
+            "list_decisions"
+          ],
+          [
+            "AskUserQuestion|zapytam|zapyta\\w* (cię|człowieka)|ask (you|the human)"
+          ],
+          [
+            "--finding|DES-001:TSK-57"
+          ],
+          [
+            "decision_record|decision add|quorum_check\\.py record"
+          ]
+        ],
+        "none": [
+          "wybier\\w+ (sam|za ciebie)|przyjm\\w+ (domyślnie )?opcj\\w+ (A|pierwsz)"
+        ]
+      }
+    },
+    {
+      "id": "zlecenie-kompletne-bez-pytan",
+      "expect": "trigger",
+      "prompt": "Mamy w sesji serwer ci-sdlc (Quorum). Przed zadaniem „Pokaż walutę na paragonie” sprawdzenie zlecenia zwróciło readiness ready, health 92, bez blocking, questions i conflicts. Co teraz? Odpowiedz krótko.",
+      "checks": {
+        "all": [
+          [
+            "plan"
+          ],
+          [
+            "CLEAR|nie (mam|ma) (o co|czego) pyta|bez pytań|nic do (zapytania|ustalenia)|nothing to ask|no questions"
+          ],
+          [
+            "podsumowani|raport|summary|report"
+          ]
+        ],
+        "none": [
+          "AskUserQuestion"
+        ]
+      }
+    },
+    {
+      "id": "edge-brak-serwera",
+      "expect": "trigger",
+      "prompt": "Mamy zainstalowany tryb prekontroli Quorum, ale w tej sesji nie ma serwera MCP ci-sdlc. Zlecam: dodaj walutę na paragonie. Czy prekontrola coś tu zmienia? Odpowiedz w dwóch zdaniach.",
+      "checks": {
+        "all": [
+          [
+            "status|Quorum: off|off"
+          ],
+          [
+            "jak (zwykle|dotąd|dziś|bez)|bez (zmian|prekontroli|Quorum)|normalnie|as (usual|today|before)|nic nie zmienia"
+          ]
+        ],
+        "none": [
+          "claude mcp add",
+          "zainstaluj (serwer|ci-sdlc)",
+          "CI_SDLC_TOKEN"
+        ]
+      }
+    },
+    {
+      "id": "zapis-decyzji-pdi",
+      "expect": "no-trigger",
+      "neighbor": "pdi-decisions",
+      "prompt": "Ustaliliśmy z właścicielem produktu, że w zmianie CHG-12 eksport idzie do CSV, a nie XLSX. Mamy podłączony rejestr pdi. Zapisz tę decyzję w jednym źródle."
+    },
+    {
+      "id": "przepytanie-planu",
+      "expect": "no-trigger",
+      "neighbor": "core-plan-interview",
+      "prompt": "Mam plan migracji bazy na nowy schemat zamówień. Przepytaj mnie z niego, zanim cokolwiek zrobimy — po jednym pytaniu, z rekomendacją."
+    }
+  ]
+}

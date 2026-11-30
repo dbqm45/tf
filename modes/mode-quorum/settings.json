@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 .claude/skills/qrm-task-check/scripts/quorum_check.py *)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/skills/qrm-task-check/scripts/quorum_check.py",
+              "status",
+              "--hook"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

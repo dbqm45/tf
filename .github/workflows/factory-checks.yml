@@ -83,7 +83,7 @@ jobs:
       fail-fast: false
       matrix:
         # `tools/workspace.py new-pack` adds a new overlay or mode to this list, before `all`.
-        packs: [none, pack-it, pack-ux, pack-docs, pack-editorial-pl, mode-team, mode-pdi, all]
+        packs: [none, pack-it, pack-ux, pack-docs, pack-editorial-pl, mode-team, mode-pdi, mode-quorum, all]
         # `all` is the long pole (13–15 min in one job), so it runs as duration-balanced shards; together they run
         # exactly the tests of one full run (tests/test_workspace_ci.py). The cheap checks run in shard 1.
         exclude:

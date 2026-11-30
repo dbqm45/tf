@@ -67,7 +67,9 @@ the mode `mode-talos`, the command `/talos-story-run`, the agent `talos`, the pa
 the options file `.claude/talos.json`, the variables `TALOS_DASHBOARD`, `TALOS_DASHBOARD_OPEN`, `TALOS_SCAN_PATH`,
 `TALOS_SEMGREP_CONFIG` and the directory `.tf/runs/talos/`; the equivalents: `/tf-task`, the agent `tf-task`, `.claude/skills/tf/scripts/`,
 `.claude/tf.json`, the variables `TF_*`, `.tf/runs/`. The mode `mode-team`: the skill `team-session`, the script
-`.claude/skills/team-session/scripts/team_switch.py` (`on`, `off`, `status`).
+`.claude/skills/team-session/scripts/team_switch.py` (`on`, `off`, `status`). The mode `mode-quorum`: the skill `qrm-task-check`, the script
+`.claude/skills/qrm-task-check/scripts/quorum_check.py` (`status`, `check`, `show`, `record`), the variables `TF_QUORUM`
+and `TF_QUORUM_SERVER_CMD`, the stored answer `quorum.json` in the run directory or in `.tf/cache/quorum/`.
 
 The following do **not** belong to the public API:
 - the content and wording of skills, prompts and facets, if they keep their scope;

@@ -1,0 +1,21 @@
+# Quorum mode: before a persona plans or codes a task, one pre-check with Quorum (ci_for_sdlc) over its MCP server
+# `ci-sdlc` — gaps, blocking findings, questions and conflicts with decisions go to the human first. A separate mode,
+# not a rule of mode-pdi, because Quorum is used without pdi too (decision 2026-11-30). Without the server: no change.
+# Przewodnik: GUIDE.md (w projekcie: .tf/factory/packs/mode-quorum/).
+id: mode-quorum
+kind: mode
+version: 0.1.0
+title: "Quorum task pre-check"
+description: "Task pre-check with Quorum (ci_for_sdlc) before work — at the start of a task the lead persona asks the ci-sdlc MCP server once about gaps, blocking findings, questions and conflicts with decisions, shows them and records the human's answers; only with the ci-sdlc server, otherwise no change; opt-in."
+content_language: en
+default: false
+requires:
+  core: ">=24.28.0 <25.0.0"
+optional_packs: [mode-pdi]   # answers to a change's findings go to its decisions.md (decision_record.py --finding); without pdi they stay in the run
+
+facets:
+  - {prefix: qrm-, order: 196, name: quorum task pre-check, question: "how to check a task with Quorum before the plan and settle its gaps with the human"}
+
+contributes:
+  personas:
+        core_skills: [qrm-task-check]   # whichever persona leads a task checks it the same way
