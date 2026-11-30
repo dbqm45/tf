@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [24.24.2] — 2026-11-30
+### Fixed
+- **core:** r11 loop errors and review fixes; try --serve (#462)
+
 ## [24.24.1] — 2026-11-29
 ### Fixed
 - **core:** fewer wasted loop calls — plan --no-visual, close refresh (#461)
