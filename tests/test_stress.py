@@ -134,7 +134,9 @@ def main() -> int:
               and ef("tests", "test_lock.py", "Exit code 1\n=== 1 failed, 3 passed in 0.2s ===")
               and not ef("factory", "run_state.py plan", "Exit code 2\nusage: run_state.py … unrecognized arguments")
               and not ef("tests", "node --test", "Exit code 1\nError: Cannot find module 'x'")
-              and not ef("factory", "run_state.py close", "Exit code 2\n✗ close: stopped at «stage pr»"),
+              and not ef("factory", "run_state.py close", "Exit code 2\n✗ close: stopped at «stage pr»")
+              and not ef("tests", "npm test", "Exit code 1\n=== 0 failed, 5 passed ===\nError: coverage below 80%")
+              and not ef("bash", "make deploy", "Exit code 3\nSTOP — the deploy"),
               "S-5g: a recorded STOP and a test run with failing tests are expected, not wasted; usage errors stay errors")
 
         # S-5c: a resumed run (approve_plan) has two sessions in one stream: cost and turns add up

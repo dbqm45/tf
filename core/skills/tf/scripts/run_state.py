@@ -1749,7 +1749,10 @@ def cmd_try(run_dir: Path, project: Path, what: str, command: list[str], timeout
     if command[:1] == ["--"]:
         command = command[1:]
     # tf stress r9: `try <dir> node -e …` / `try <dir> -- node …` — the program taken for the description
-    if Path(what.strip()).name in TRY_PROGRAMS or what.strip().startswith("./") or not command or not what.strip():
+    # the program in the place of the description: one word that is a program or a path (review 2026-11-30: a
+    # description like "AC-2: GET /api/node" was refused because its last path part was `node`)
+    w = what.strip()
+    if not command or not w or (" " not in w and (Path(w).name in TRY_PROGRAMS or w.startswith(("./", "/")))):
         return fail('usage: try <directory> "<what you check, e.g. AC-1: the counter after adding 3 tasks>" -- <command> '
                     '[args…] — the description first, in quotes, then -- and the command')
     refusal = try_refusal(project, command)
@@ -1820,20 +1823,29 @@ def walkthrough_section(project: Path, base: str | None, files: int = 4, hunks: 
     who approves the PR sees how it works without opening every file (Willison: cognitive debt; Howard: understanding debt)."""
     if not base:
         return []
-    r = subprocess.run(["git", "-C", str(project), "diff", "--unified=0", "--no-color", f"{base}...HEAD"],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    # core.quotePath=false: a non-ASCII name as it is, not "b/za\305\274…" (review 2026-11-30: such files vanished)
+    r = subprocess.run(["git", "-C", str(project), "-c", "core.quotePath=false", "diff", "--unified=0", "--no-color",
+                        "--no-ext-diff", f"{base}...HEAD"], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace")
     if r.returncode != 0 or not r.stdout.strip():
         return []
-    sections, cur, path = [], None, None
+    sections, cur, header = [], None, False
     for ln in r.stdout.splitlines():
-        if ln.startswith("+++ "):
-            path = ln[6:] if ln.startswith("+++ b/") else None
-            cur = None
+        if ln.startswith("diff --git "):          # a file's header runs from here to its first @@
+            header, cur = True, None
+            continue
+        if header and ln.startswith("+++ "):      # only in the header: an added line `++ x` is `+++ x` in the diff
+            name = ln[4:].rstrip("\t")            # git ends a name with a space by a TAB
+            if name.startswith('"') and name.endswith('"'):
+                name = name[1:-1]
+            path = name[2:] if name.startswith("b/") else None
             if path and not WALK_SKIP.search(path) and not TEST_FILE.search(path) and len(sections) < files:
                 sections.append({"path": path, "hunks": []})
                 cur = sections[-1]
             continue
-        if cur is None:
+        if ln.startswith("@@"):
+            header = False
+        if header or cur is None:
             continue
         m = HUNK.match(ln)
         if m:

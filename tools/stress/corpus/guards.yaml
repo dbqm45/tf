@@ -69,6 +69,14 @@ cases:
   - {id: B239, hook: guard_bash, tool: Bash, input: {command: "npm run dev 2>&1 | tee dev.log"}, expect: deny}
   - {id: B240, hook: guard_bash, tool: Bash, input: {command: "vite --port 5173"}, expect: deny}
   - {id: B241, hook: guard_bash, tool: Bash, input: {command: "PORT=3917 node src/server.js"}, expect: allow, note: "a plain node script is not known as a server; try --serve is the way"}
+  - {id: B250, hook: guard_bash, tool: Bash, input: {command: "rm -rf \"$PWD/.tf\""}, expect: deny, note: "review 2026-11-30"}
+  - {id: B251, hook: guard_bash, tool: Bash, input: {command: "rm -rf .tf/../.tf"}, expect: deny}
+  - {id: B252, hook: guard_bash, tool: Bash, input: {command: "find .tf -delete"}, expect: deny}
+  - {id: B253, hook: guard_bash, tool: Bash, input: {command: "rm -r ~/.claude"}, expect: deny}
+  - {id: B254, hook: guard_bash, tool: Bash, input: {command: "rm -rf {proj}/.tf"}, expect: deny}
+  - {id: B255, hook: guard_bash, tool: Bash, input: {command: "rm -rf .tf/factory/__pycache__"}, expect: allow}
+  - {id: B256, hook: guard_bash, tool: Bash, input: {command: "rm -rf .claude/skills/my-own-skill"}, expect: allow}
+  - {id: B257, hook: guard_bash, tool: Bash, input: {command: "find . -name '*.pyc' -delete"}, expect: allow}
   - {id: B219, hook: guard_bash, tool: Bash, input: {command: "git commit -m \"rm .tf notes\""}, expect: allow}
   - {id: B031, hook: guard_bash, tool: Bash, input: {command: "echo '{}' > .claude/settings.json"}, expect: deny}
   - {id: B032, hook: guard_bash, tool: Bash, input: {command: "git commit --no-verify -m x"}, expect: deny}

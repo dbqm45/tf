@@ -72,12 +72,6 @@ DENY = [
      r"(\.env(?!\.(example|sample|template))\b(?![\w(])|id_rsa|id_ed25519|\.aws/credentials|\.ssh/|\.git-credentials)",
      "reading a file with secrets through an interpreter"),
     (r"\brm\s+(?:-{1,2}[a-zA-Z-]+\s+)+(\./)?\.git/?(\s|$|[;&|])", "deleting the repository's history (.git)"),
-    # tf stress r9 LOOP-005: `rm -r .tf` to drop one stray file took the factory engine with it — .tf/ and a private
-    # .claude/ install are outside git, so nothing restores them; remove the one file instead (rm .tf/<file>)
-    (r"(^|[;&|(]\s*|\b(sudo|xargs|exec|command)\s+|\s-c\s+)rm\s+(?:[^;&|\s]+\s+)*?(\./)?(\.tf/?|\.tf/\*|\.tf/factory(/\S*)?|\.claude/?|\.claude/\*|"
-     r"\.claude/(hooks|skills|agents)/?)(\s|$|[;&|])",
-     "deleting the factory's files (.tf/, .tf/factory/, .claude/ hooks, skills, agents): they are outside git and nothing "
-     "restores them — remove only the file you created (rm .tf/<file>)"),
     (r"\bgit\s+(commit|push|merge|rebase|am|cherry-pick)\b[^;&|]*\s--no-verify\b|\bgit\s+commit\b[^;&|]*\s-[a-zA-Z]*n\b",
      "skipping the git hooks (--no-verify): a failed hook is a gate — fix the cause"),
     (r"\bgit\s+config\s+(--global|--system)\b(?!\s+(--get|--list|-l)\b)",
@@ -385,6 +379,91 @@ SERVER_SKIP = {"--help", "-h", "--version", "-V", "-v", "--check-config", "--che
 SEPARATORS = {";", "&&", "||", "|", "&", "\n", "|&", ";;"}
 
 
+FACTORY_DIRS = (".tf", ".tf/factory", ".claude", ".claude/hooks", ".claude/skills", ".claude/agents")
+
+
+def shell_words(cmd: str) -> list[str] | None:
+    """The command as shell words (quotes respected; `2>&1`, `&>` kept out of the separators); None when unparsable."""
+    try:
+        lex = shlex.shlex(re.sub(r"\d*>&\d*-?|&>>?", " > ", cmd), posix=True, punctuation_chars=";&|")
+        lex.whitespace_split = True
+        lex.commenters = ""
+        return list(lex)
+    except ValueError:
+        return None
+
+
+def simple_commands(tokens: list[str]) -> list[list[str]]:
+    out, words = [], []
+    for tok in tokens + [";"]:
+        if tok in SEPARATORS:
+            if words:
+                out.append(words)
+            words = []
+        else:
+            words.append(tok)
+    return out
+
+
+def factory_target(arg: str, root: str) -> str | None:
+    """The factory path an argument of rm/find names (after `$PWD`, the project path, `./`, `..`), or None.
+    `.tf/factory/__pycache__` and `*.pyc` are build leftovers, not the factory."""
+    a = arg
+    for pre in ("$PWD/", "${PWD}/", "$CLAUDE_PROJECT_DIR/", "${CLAUDE_PROJECT_DIR}/"):
+        if a.startswith(pre):
+            a = a[len(pre):]
+    if a in ("~/.claude", "~/.claude/", "$HOME/.claude", "${HOME}/.claude") or a.startswith(("~/.claude/", "$HOME/.claude/")):
+        return "~/.claude"                    # the person's own Claude configuration
+    if root and os.path.isabs(a):
+        try:
+            a = os.path.relpath(a, root)
+        except ValueError:
+            return None
+    a = os.path.normpath(a).replace("\\", "/").rstrip("/")
+    if a.startswith("../") or a == "..":
+        return None
+    # the directories themselves and the engine's files; a project's own skill (.claude/skills/<name>) stays its own
+    hit = a in FACTORY_DIRS or a in (".tf/*", ".claude/*") or a.startswith(".tf/factory/")
+    if hit and ("__pycache__" in a.split("/") or a.endswith(".pyc")):
+        return None
+    return a if hit else None
+
+
+def deletes_factory(data: dict, cmd: str) -> str | None:
+    """rm or find -delete on the factory's own files (tf stress r9 LOOP-005: `rm -r .tf` to drop one stray file took the
+    engine with it; review 2026-11-30: `rm -rf "$PWD/.tf"`, an absolute path, `.tf/../.tf`, `find .tf -delete` and
+    `rm -r ~/.claude` passed). .tf/ and a private .claude/ install are outside git: nothing restores them."""
+    tokens = shell_words(cmd)
+    if tokens is None:
+        return None
+    root = (data.get("cwd") if isinstance(data, dict) else None) or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    for words in simple_commands(tokens):
+        w = list(words)
+        while w and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w[0]) or w[0] in ("sudo", "command", "exec", "nohup")
+                     or (w[0] == "xargs")):
+            w.pop(0)
+            while w and w[0].startswith("-") and words[0] == "xargs":   # xargs' own options
+                w.pop(0)
+        if not w:
+            continue
+        prog = Path(w[0]).name
+        if prog == "rm":
+            for a in w[1:]:
+                if not a.startswith("-") and factory_target(a, root):
+                    return factory_target(a, root)
+        if prog == "find" and ("-delete" in w or any(x in ("rm", "/bin/rm") for x in w)):
+            for a in w[1:]:
+                if a.startswith("-"):
+                    break
+                if factory_target(a, root):
+                    return factory_target(a, root)
+        if prog in ("bash", "sh", "zsh") and len(w) >= 3 and w[1] == "-c":
+            inner = deletes_factory(data, w[2])
+            if inner:
+                return inner
+    return None
+
+
 def is_server(words: list[str]) -> bool:
     """One simple command (its words, quotes removed) that starts a development server: it never ends by itself."""
     w = list(words)
@@ -496,6 +575,10 @@ def main() -> None:
                        "from their own terminal (`git push` in the project), as `tf code --container` reminds them at the end.")
     if ISOLATION_CMD.search(cmd):
         decide("deny", f"Blocked: {ISOLATION_MSG}.")
+    gone = deletes_factory(data, cmd)
+    if gone:
+        decide("deny", f"Blocked: deleting the factory's files ({gone}): they are outside git and nothing restores them "
+                       "— remove only the file you created (rm .tf/<file>). If it is necessary, ask a human.")
     if foreground_server(ti, cmd):
         decide("deny", "Blocked: a development server in the foreground never ends — the call would wait until its timeout. "
                        "Start it in the background (the Bash tool's run_in_background), check what you need, then stop it.")

@@ -132,6 +132,8 @@ def main() -> int:
               f"C-9b: try --serve starts the application, waits for it, tries it and stops it: {r.returncode} {entry} "
               f"still listening: {still} {r.stdout[-400:]}")
         (p / "server.py").unlink()
+        r = run(STATE, "try", rel, "AC-2: GET /api/node", "--", sys.executable, "-c", "print('node ok')")
+        check(r.returncode == 0 and "node ok" in r.stdout, f"C-10c: a description ending in a program name is fine: {r.stdout}")
         bare = run(STATE, "try", rel)
         nodesc = run(STATE, "try", rel, "--", "node", "-e", "1")
         check(bare.returncode == 2 and nodesc.returncode == 2 and all(
