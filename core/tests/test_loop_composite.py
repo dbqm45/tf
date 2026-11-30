@@ -148,6 +148,16 @@ def main() -> int:
         r = run(STATE, "close", rel, "--base", "main")
         check(not (p / "PWNED").exists() and "S1: evidence refreshed" not in r.stdout,
               f"C-5c: close does not run a command that try would refuse, taken from the evidence: {r.stdout[-300:]}")
+        # with a remote, in Auto (git_push: confirm by default) close itself stops for the push (r11 EDGE-004: the model
+        # called `push` after close and was refused)
+        bare = Path(t) / "remote.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(bare)], capture_output=True)
+        git("remote", "add", "origin", str(bare))
+        r = run(STATE, "close", rel, "--base", "main")
+        meta = json.loads((d / "run.json").read_text())
+        check(r.returncode == 3 and meta.get("stop_code") == "permissions" and "do not call `run_state.py push`" in r.stdout,
+              f"C-5d: close in Auto with a remote records the push STOP itself: {r.returncode} {meta.get('stop_code')} "
+              f"{r.stdout[-400:]}")
         body = (d / "pr-body.md").read_text() if (d / "pr-body.md").is_file() else ""
         check("## Tried as a user" in body and "AC-1: total(100)" in body and "total 90" in body,
               f"C-11: the PR description shows the try under 'Tried as a user': {body[-600:]}")

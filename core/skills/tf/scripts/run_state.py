@@ -2804,20 +2804,29 @@ def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = Fal
             print(f"✗ close: stopped at «{name}» (exit {rc})")
             return rc
     remote = subprocess.run(["git", "-C", str(project), "remote"], capture_output=True, text=True).stdout.strip()
-    stopped = False
+    stopped = ""
     if not remote:
         cmd_stage(run_dir, "needs", "stop", "the repository has no remote (git remote): the branch cannot be pushed "
                   "and no PR opened — the human adds a remote, pushes and opens the PR with pr-body.md", None, False,
                   None, project, code="environment")
-        stopped = True
+        stopped = "no remote"
+    else:
+        # the push is decided here, not by a refused `push` call (tf stress r11 EDGE-004: close said "push follows the
+        # policy", the model called it, and it was refused): Auto with `git_push: confirm`, or `deny` → the STOP now
+        level = push_policy(project)[0]
+        if level == "deny" or (level != "allow" and task_field(run_dir, meta0, "mode") == "auto"):
+            cmd_stage(run_dir, "needs", "stop", f"the push of the task branch waits for the human (git_push: {level}"
+                      + (", Auto mode: nobody to ask" if level != "deny" else "") + ") — the human pushes and opens the "
+                      "PR with pr-body.md", None, False, None, project, code="permissions")
+            stopped = f"the push waits for the human (git_push: {level})"
     _sub(project, Path(__file__).with_name("run_report.py"), "finish", str(run_dir))
     print("✓ report.md written (run_report.py finish is done — do not run it again)")
     meta = load(run_dir) or {}
     if commit or task_field(run_dir, meta, "mode") == "auto":   # Auto: the commit without asking (git-questions)
         commit_task_files(run_dir, project)
     if stopped:
-        print("STOP — PR\nReason: no remote · Resume: from PR (push + gh pr create --body-file "
-              f"{run_dir.as_posix()}/pr-body.md)")
+        print(f"STOP — PR\nReason: {stopped} · Resume: from PR (push + gh pr create --body-file "
+              f"{run_dir.as_posix()}/pr-body.md) — do not call `run_state.py push`")
         return 3
     print("Next: the push and the PR (git-questions: the human's consent; in Auto `run_state.py push` follows the "
           "policy), then `run_state.py stage <directory> done --pr <number>`")
