@@ -33,9 +33,11 @@ changes in the factory repository); your settings in `.tf/config/config.yaml` st
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -48,6 +50,7 @@ os.environ.setdefault("PYTHONUTF8", "1")  # child processes (build.py, tests, ho
 
 sys.dont_write_bytecode = True   # engine in .tf/factory/ without __pycache__ (like node_modules — code only)
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -86,6 +89,20 @@ def newer_than(a: str, b: str) -> int:
 def is_git(src: str) -> bool:
     """A git address, as install.py takes it for --pack-dir (file:// included: a local repository by URL)."""
     return src.startswith(("https://", "http://", "git@", "ssh://", "file://")) or src.split("#")[0].endswith(".git")
+
+
+def missing_factory(root: Path) -> list[str]:
+    """Factory files of the manifest that are gone but the factory needs (deleted, blocked by antivirus, a broken copy).
+    The rules come from the engine's installer (install.missing_required); without it: the engine and the hooks."""
+    files = (read_manifest(root / ".claude" / "factory-manifest.json") or {}).get("files") or {}
+    try:
+        spec = importlib.util.spec_from_file_location("tf_install_rules", root / ".tf" / "factory" / "install.py")
+        inst = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(inst)
+        return inst.missing_required(root, files)
+    except Exception:  # noqa: BLE001 — an engine without missing_required (older) or a broken installer
+        return sorted(r for r in files if isinstance(r, str) and r.startswith((".tf/factory/", ".claude/hooks/"))
+                      and not (root / r).exists())
 
 
 def read_manifest(path: Path) -> dict | None:
@@ -171,9 +188,17 @@ def fetch(src: str, tmp: Path, meta_only: bool = False) -> Path:
             base = tmp / "meta"
         else:
             cmd = ["git", "clone", "--depth", "1", "--quiet"] + (["--branch", ref] if ref else []) + [url, str(tmp / "repo")]
-            r = subprocess.run(cmd, capture_output=True, text=True)
+            for attempt in range(3):   # a dropped connection (RPC failed, early EOF — schannel on Windows) is retried
+                r = subprocess.run(cmd, capture_output=True, text=True)
+                if r.returncode == 0:
+                    break
+                shutil.rmtree(tmp / "repo", ignore_errors=True)
+                if attempt < 2:
+                    print(f"ℹ Download interrupted, retrying ({attempt + 2}/3)")
+                    time.sleep(3 * (attempt + 1))
             if r.returncode != 0:
-                sys.exit(f"✗ Could not fetch {src}:\n{r.stderr.strip()}")
+                sys.exit(f"✗ Could not fetch {src}:\n{r.stderr.strip()}\n  'RPC failed' or 'early EOF': the connection "
+                         "dropped — run it again (on Windows also: git config --global http.sslBackend openssl).")
             base = tmp / "repo"
     else:
         p = Path(src).expanduser().resolve()
@@ -955,6 +980,12 @@ def main(argv: list[str]) -> int:
         newer = newer_than(new_version, current) > 0
         if passthrough:                       # pack or layout change — the same version is also applied
             print("ℹ Changing the install: " + " ".join(passthrough))
+        lost = missing_factory(ROOT) if not newer and not passthrough else []
+        if lost and newer_than(new_version, current) == 0 and not opts.get("--force"):
+            print(f"⚠ {len(lost)} factory file(s) missing (e.g. {lost[0]}) — deleted, blocked by antivirus or a broken "
+                  f"copy; " + ("an update restores them: python3 .tf/factory/update.py" if opts.get("--check")
+                               else f"re-applying version {current} restores them."))
+            opts["--force"] = True
         if not newer and not opts.get("--force") and not passthrough:
             if newer_than(new_version, current) < 0:
                 print("ℹ The source has an older version than the installed one — doing nothing (force: --force).")

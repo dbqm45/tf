@@ -107,6 +107,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -154,10 +155,18 @@ def install(repo: str, args: list[str], ref: str = "") -> int:
     args = ["--dry-run" if a == "--check" else a for a in args]
     with tempfile.TemporaryDirectory(prefix="tf-") as t:
         clone = Path(t) / ".tf" / "factory"
-        r = subprocess.run(["git", "clone", "--depth", "1", "--quiet", *(["--branch", ref] if ref else []), url,
-                            str(clone)], capture_output=True, text=True)
+        for attempt in range(3):   # a dropped connection (RPC failed, early EOF — schannel on Windows) is retried
+            r = subprocess.run(["git", "clone", "--depth", "1", "--quiet", *(["--branch", ref] if ref else []), url,
+                                str(clone)], capture_output=True, text=True)
+            if r.returncode == 0:
+                break
+            shutil.rmtree(clone, ignore_errors=True)
+            if attempt < 2:
+                print(f"ℹ Download interrupted, retrying ({attempt + 2}/3)")
+                time.sleep(3 * (attempt + 1))
         if r.returncode != 0:
-            print(f"✗ Could not fetch {public(repo)}:\n{r.stderr.strip()}")
+            print(f"✗ Could not fetch {public(repo)}:\n{r.stderr.strip()}\n  'RPC failed' or 'early EOF': the connection "
+                  "dropped — run it again (on Windows also: git config --global http.sslBackend openssl).")
             return 1
         installer = clone / "core" / "factory" / "install.py"
         if not installer.is_file():
@@ -203,7 +212,8 @@ def restore_engine(repo: str | None, lost: list[str], same_version: bool) -> int
     `same_version`: the installed version (tf doctor --fix); otherwise the latest release (tf, tf update)."""
     saved = saved_source()
     src = saved if is_git(saved) else (repo or "")
-    print(f"✗ The factory engine is incomplete — missing: {', '.join(lost)}.")
+    shown = ", ".join(lost[:5]) + (f" and {len(lost) - 5} more" if len(lost) > 5 else "")
+    print(f"✗ The factory install is incomplete — missing: {shown}.")
     if not src:
         print("  The factory repository URL is unknown. Pass it: tf update --repo https://github.com/<you>/tf.git")
         return 2
@@ -668,29 +678,29 @@ def cmd_cloud_setup(apply: bool) -> int:
 
 def missing_factory_files(root: Path) -> list[str]:
     """Factory files from the manifest that are gone but the factory needs (the rules of the installer: the machinery
-    and the scripts of a skill that stays) — an update restores them; a skill deleted as a whole is the project's choice."""
+    and the scripts of a skill that stays) — an update restores them; a skill deleted as a whole is the project's choice.
+    Without a usable installer in .tf/factory/: the engine, the hooks and the plugin's machinery."""
     man_p = root / ".claude" / "factory-manifest.json"
-    inst_p = root / ".tf" / "factory" / "install.py"
-    if not man_p.is_file() or not inst_p.is_file():
+    if not man_p.is_file():
         return []
     try:
         files = json.loads(man_p.read_text(encoding="utf-8")).get("files") or {}
-        inst = project_module("install")
-    except Exception:  # noqa: BLE001 — a broken manifest or installer is reported by the build check
+    except (OSError, ValueError, AttributeError):  # a broken manifest is reported by the build check
         return []
-    required = tuple(getattr(inst, "REQUIRED", ()))
-    script = getattr(inst, "SKILL_SCRIPT", None)
-    stays = getattr(inst, "skill_stays", None)   # the plugin layout: SKILL.md only in .tf/plugin/skills/
-
-    def needed(rel: str) -> bool:
-        if rel.startswith(required):
-            return True
-        if stays is not None:
-            return stays(root, rel)
-        m = script.match(rel) if script else None
-        return bool(m) and (root / m.group(1) / "SKILL.md").is_file()
-
-    return sorted(r for r in files if needed(r) and not (root / r).exists())
+    if (root / ".tf" / "factory" / "install.py").is_file():
+        try:
+            inst = project_module("install")
+            if hasattr(inst, "missing_required"):
+                return inst.missing_required(root, files)
+            required = tuple(getattr(inst, "REQUIRED", ()))
+            stays = getattr(inst, "skill_stays", None)
+            return sorted(r for r in files if (r.startswith(required) or (stays and stays(root, r)))
+                          and not (root / r).exists())
+        except Exception:  # noqa: BLE001 — a broken installer: the fallback below
+            pass
+    machinery = (".tf/factory/", ".claude/hooks/", ".tf/plugin/.claude-plugin/", ".tf/plugin/hooks/",
+                 ".tf/plugin/session-settings.json", ".tf/plugin/RULES.md", ".tf/.claude-plugin/")
+    return sorted(r for r in files if isinstance(r, str) and r.startswith(machinery) and not (root / r).exists())
 
 
 def proposals_warning(root: Path) -> str:
@@ -743,8 +753,9 @@ def cmd_doctor(fix: bool, repo: str | None) -> int:
             return rc or 1
     lost = missing_factory_files(Path.cwd())
     if lost and fix:
-        print(f"→ restoring {len(lost)} missing factory files: the update re-applies the installed version")
-        restored = update(repo, ["--force", "--yes"])
+        print(f"→ restoring {len(lost)} missing factory files (e.g. {lost[0]}): the installer re-applies the installed version")
+        restored = restore_engine(repo, lost, same_version=True) if is_git(saved_source()) or repo \
+            else update(repo, ["--force", "--yes"])
         if restored != 0:
             return restored
         lost = missing_factory_files(Path.cwd())

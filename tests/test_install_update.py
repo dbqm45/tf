@@ -322,6 +322,35 @@ def main() -> int:
               f"W-6: a retired hook — file to the backup, registration dropped, other SessionStart hooks kept: "
               f"{r.returncode} {hook.exists()} {backups} {r.stdout[-400:]}")
 
+    # R-1..R-3: files the factory needs vanished (seen on Windows: .tf/factory/update.py, packs.py, hooks in
+    # .claude/hooks/, then "SessionStart hook failed") — a plain update restores them, also at the same version
+    with tempfile.TemporaryDirectory() as t:
+        proj = Path(t) / "proj"
+        proj.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=proj, check=True)
+        r = subprocess.run([sys.executable, str(ROOT / "core" / "factory" / "install.py"), str(proj), "--yes",
+                            "--layout", "plugin"], capture_output=True, text=True, timeout=300)
+        gone = [".tf/factory/packs.py", ".claude/hooks/factory_rules.py", ".claude/hooks/addons_refresh.py",
+                ".tf/plugin/hooks/hooks.json", ".tf/plugin/.claude-plugin/plugin.json"]
+        for rel in gone:
+            (proj / rel).unlink()
+        spec = importlib.util.spec_from_file_location("tf_inst_rules", proj / ".tf" / "factory" / "install.py")
+        inst = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(inst)
+        files = json.loads((proj / MANIFEST).read_text(encoding="utf-8"))["files"]
+        check(r.returncode == 0 and inst.missing_required(proj, files) == sorted(gone),
+              f"R-1: missing_required names the engine, the hooks and the plugin's machinery: "
+              f"{inst.missing_required(proj, files)} {r.stdout[-300:]}")
+        u = subprocess.run([sys.executable, str(proj / ".tf" / "factory" / "update.py"), "--source", str(ROOT), "--yes"],
+                           cwd=proj, capture_output=True, text=True, timeout=600)
+        left = [rel for rel in gone if not (proj / rel).is_file()]
+        check(u.returncode == 0 and not left and "factory file(s) missing" in u.stdout and "up to date" not in u.stdout,
+              f"R-2: update at the same version restores them instead of 'up to date': {left} {u.stdout[-600:]}{u.stderr[-300:]}")
+        c = subprocess.run([sys.executable, str(proj / ".tf" / "factory" / "update.py"), "--source", str(ROOT), "--yes"],
+                           cwd=proj, capture_output=True, text=True, timeout=600)
+        check(c.returncode == 0 and "up to date" in c.stdout and "missing" not in c.stdout,
+              f"R-3: a complete install stays 'up to date': {c.stdout[-400:]}")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} installer update tests")
