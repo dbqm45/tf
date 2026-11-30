@@ -167,6 +167,9 @@ def main() -> int:
               f"C-7: close in Auto commits the task files with the report, the tree is clean: {log} {tracked} "
               f"{git('status', '--porcelain').stdout}")
         check("do not run it again" in r.stdout, f"C-8: close says finish is done: {r.stdout[-300:]}")
+        check("- Time:" in r.stdout and "- Cost:" in r.stdout and "## Timeline" not in r.stdout
+              and "| Stage |" not in r.stdout and "save them in one commit" not in r.stdout,
+              f"C-8b: close shows the report's summary, not the whole report.md (r11: ~4,000 characters): {r.stdout[-900:]}")
         # the evidence is in git: a command written into it by someone else is not run by close
         for evf in (docs / "evidence").glob("S1-*.json"):
             ev = json.loads(evf.read_text())

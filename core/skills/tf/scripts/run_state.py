@@ -2814,6 +2814,32 @@ def commit_task_files(run_dir: Path, project: Path) -> int:
     return 0
 
 
+def report_digest(out: str, commits: bool) -> str:
+    """What the model needs from the run report at close: its summary lines (time, cost, tokens, plan) and the notes
+    after it — not the whole report.md (tf stress r11: ~4,000 characters at every close; the human reads the file)."""
+    lines, keep, in_report, head = out.strip().splitlines(), [], False, True
+    for ln in lines:
+        if ln.startswith("# Run report"):
+            in_report = True
+            continue
+        if in_report:
+            if ln.startswith("## "):
+                head = False                    # the summary is the bullet list before the first section
+            if head and ln.startswith("- ") and not ln.startswith("- Transcripts"):
+                keep.append(ln)
+            elif ln.startswith("## ") or ln.startswith("|") or not ln.strip():
+                continue
+            elif ln.startswith(("Task files:", "After the merge", "✓", "✗", "⚠")):
+                in_report = False
+            else:
+                continue
+        if not in_report:
+            if commits and ln.startswith("Task files:"):   # close commits them right after — no instruction to do it
+                continue
+            keep.append(ln)
+    return "\n".join(keep)
+
+
 def plan_file_refusal(run_dir: Path, project: Path) -> int:
     """The plan stage needs slices in the task's plan.md (docs/project/changes/<KEY>/plan.md, in git). tf stress r11
     EDGE-009: the model wrote the plan into the run directory, `plan` passed, and finish-slice failed at the end with
@@ -2902,10 +2928,14 @@ def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = Fal
                       + (", Auto mode: nobody to ask" if level != "deny" else "") + ") — the human pushes and opens the "
                       "PR with pr-body.md", None, False, None, project, code="permissions")
             stopped = f"the push waits for the human (git_push: {level})"
-    _sub(project, Path(__file__).with_name("run_report.py"), "finish", str(run_dir))
-    print("✓ report.md written (run_report.py finish is done — do not run it again)")
     meta = load(run_dir) or {}
-    if commit or task_field(run_dir, meta, "mode") == "auto":   # Auto: the commit without asking (git-questions)
+    commits = commit or task_field(run_dir, meta, "mode") == "auto"   # Auto: the commit without asking (git-questions)
+    r = subprocess.run([sys.executable, str(Path(__file__).with_name("run_report.py")), "finish", str(run_dir)],
+                       cwd=project, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+    print(report_digest(r.stdout + r.stderr, commits))
+    print(f"✓ report.md written ({(run_report.docs_dir(run_dir, meta) / 'report.md').relative_to(project).as_posix() if run_report.docs_dir(run_dir, meta).is_relative_to(project) else 'report.md'}"
+          "; run_report.py finish is done — do not run it again)")
+    if commits:
         commit_task_files(run_dir, project)
     if stopped:
         print(f"STOP — PR\nReason: {stopped} · Resume: from PR (push + gh pr create --body-file "

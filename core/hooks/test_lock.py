@@ -151,6 +151,31 @@ def call(cmd: list[str], **kw) -> int:
     return code
 
 
+BRIEF_LINES = 12
+
+
+def call_brief(cmd: list[str], **kw) -> int:
+    """For the model's own call: a passing run prints only its summary (the last lines) — tf stress r11: ~4,200
+    characters of passing TAP per run stayed in the context for the rest of the task. A failing run prints everything."""
+    try:
+        r = subprocess.run(resolve(cmd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                           errors="replace", **kw)
+    except OSError as e:
+        print(f"{DID_NOT_RUN}: cannot start `{cmd[0]}` ({e.__class__.__name__}: {e}) — check the program name and "
+              f"PATH (code {NOT_RUN}); this is not a test result", file=sys.stderr)
+        return NOT_RUN
+    lines = (r.stdout or "").rstrip("\n").split("\n")
+    if r.returncode == 0 and len(lines) > BRIEF_LINES + 3:
+        print(f"… {len(lines) - BRIEF_LINES} lines of a passing run cut (the whole output: TF_TEST_LOCK_FULL=1)")
+        print("\n".join(lines[-BRIEF_LINES:]))
+    else:
+        sys.stdout.write(r.stdout or "")
+    if r.returncode != 0:
+        sys.stdout.flush()
+        print(f"{EXITED} {r.returncode}", file=sys.stderr)
+    return r.returncode
+
+
 def main(argv: list[str]) -> int:
     if "--" not in argv or argv.index("--") == len(argv) - 1:
         print(__doc__)
@@ -162,7 +187,10 @@ def main(argv: list[str]) -> int:
             print(f"LOCK BUSY: other tests of this repository have been running longer than {os.environ.get('QG_LOCK_WAIT', '900')} s "
                   f"— nothing was run (code {BUSY}); try again after they finish", file=sys.stderr)
             return BUSY
-        return call(cmd, env={**os.environ, "TF_TEST_LOCK_HELD": "1"})
+        env = {**os.environ, "TF_TEST_LOCK_HELD": "1"}
+        if os.environ.get("TF_TEST_LOCK_FULL") == "1":   # the factory's own callers keep the whole output as evidence
+            return call(cmd, env=env)
+        return call_brief(cmd, env=env)
 
 
 if __name__ == "__main__":

@@ -400,7 +400,7 @@ def run_command(root: Path, command: str, timeout: float) -> tuple[int, str]:
         argv = [shutil.which(argv[0]), *argv[1:]]
     try:
         r = subprocess.run(argv, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           timeout=timeout, env={**os.environ, "CLAUDE_PROJECT_DIR": str(root)})
+                           timeout=timeout, env={**os.environ, "CLAUDE_PROJECT_DIR": str(root), "TF_TEST_LOCK_FULL": "1"})
     except subprocess.TimeoutExpired as e:
         out = e.stdout if isinstance(e.stdout, str) else (e.stdout or b"").decode("utf-8", "replace")
         return 124, f"przekroczony limit czasu {timeout:g} s\n{out}"

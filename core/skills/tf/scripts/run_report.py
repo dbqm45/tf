@@ -575,6 +575,32 @@ def busy_session(project: Path) -> bool:
     return False
 
 
+BUILD_FILES = ("package.json", "pyproject.toml", "setup.cfg", "pytest.ini", "tox.ini", "Makefile", "go.mod", "Cargo.toml",
+               "pom.xml", "build.gradle", "build.gradle.kts", "deno.json", "composer.json", "Gemfile", "mix.exs")
+
+
+def build_files(project: Path) -> list[str]:
+    """The build files at the project root, and for package.json its test scripts — what the model otherwise reads one
+    by one to work out the gate's `related`. Names only and short values; no file is interpreted beyond that."""
+    out = []
+    for name in BUILD_FILES:
+        f = project / name
+        if not f.is_file():
+            continue
+        if name == "package.json":
+            try:
+                scripts = json.loads(f.read_text(encoding="utf-8")).get("scripts") or {}
+            except (OSError, ValueError, AttributeError):
+                scripts = {}
+            tests = {k: v for k, v in scripts.items() if isinstance(v, str) and k.split(":")[0] in ("test", "verify", "lint")}
+            out.append("package.json" + (" (" + ", ".join(f"{k}: `{v[:80]}`" for k, v in list(tests.items())[:4]) + ")"
+                                         if tests else ""))
+        else:
+            out.append(name)
+    out += [p.name for p in sorted(project.glob("*.sh"))[:3] if p.is_file()]
+    return out
+
+
 def start_warnings(project: Path) -> list[str]:
     """What would slow down or stop every slice, said once at the start: a quality gate without `related` (every
     `verify` runs the whole command) and a missing security scanner without the project's decision."""
@@ -587,10 +613,14 @@ def start_warnings(project: Path) -> list[str]:
     if isinstance(gate, dict) and gate.get("command") and not gate.get("related") and not decided:
         cmd = gate["command"] if isinstance(gate["command"], str) else " ".join(map(str, gate["command"]))
         out.append(f"⚠ The quality gate has no `related`: every verify runs the whole configured command (`{cmd}`). Work out "
-                   "now, from this project's build files, the narrowest command that runs only the tests of `{files}`; "
-                   "run it once on one existing source file; then record it: run_state.py gate-related <directory> "
-                   "--command \"…{files}…\" --rationale \"…\" (or --not-found --rationale \"<why>\") — "
-                   "references/verify-scope.md")
+                   "now, from this project's build files, the narrowest command that runs only the tests of the changed "
+                   "files (placeholders: {files} each changed file, {tests} the changed test files — for a runner that "
+                   "executes its files, like node --test or pytest —, {dirs} their directories); run it once on one "
+                   "existing file; then record it: run_state.py gate-related <directory> --command \"…\" --rationale "
+                   "\"…\" (or --not-found --rationale \"<why>\") — references/verify-scope.md")
+        found = build_files(project)
+        if found:   # tf stress r11: 8 of 10 runs read quality-gate.json and the build files only to learn this
+            out.append("  build files here: " + "; ".join(found))
     scanner = Path(__file__).resolve().with_name("security_scan.py")
     if scanner.is_file():
         try:

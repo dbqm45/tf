@@ -175,6 +175,20 @@ def main() -> int:
         r = subprocess.run([sys.executable, str(LOCK), "--", sys.executable, "-c", "import sys; sys.exit(3)"], cwd=repo,
                            capture_output=True, text=True, timeout=30, env={**os.environ, "CLAUDE_PROJECT_DIR": str(repo)})
         check(r.returncode == 3, f"L-3: a free lock -> the command's exit code: {r.returncode}")
+        # L-4: a passing run prints its summary only (r11: ~4,200 chars of passing TAP per run stayed in the context);
+        # a failing one prints everything; the factory's own callers (TF_TEST_LOCK_FULL=1) always get everything
+        many = "for i in range(60): print(f'ok {i}')\nprint('# pass 60')"
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": str(repo)}
+        r_ok = subprocess.run([sys.executable, str(LOCK), "--", sys.executable, "-c", many], cwd=repo,
+                              capture_output=True, text=True, timeout=30, env=env)
+        r_full = subprocess.run([sys.executable, str(LOCK), "--", sys.executable, "-c", many], cwd=repo,
+                                capture_output=True, text=True, timeout=30, env={**env, "TF_TEST_LOCK_FULL": "1"})
+        r_bad = subprocess.run([sys.executable, str(LOCK), "--", sys.executable, "-c", many + "\nraise SystemExit(1)"],
+                               cwd=repo, capture_output=True, text=True, timeout=30, env=env)
+        check(r_ok.returncode == 0 and "ok 0\n" not in r_ok.stdout and "# pass 60" in r_ok.stdout and "lines of a passing"
+              in r_ok.stdout and "ok 0\n" in r_full.stdout and r_bad.returncode == 1 and "ok 0\n" in r_bad.stdout
+              and "exited with code 1" in r_bad.stderr,
+              f"L-4: a passing run is brief, a failing or factory run is whole: {r_ok.stdout[-200:]} | {r_bad.stderr[-200:]}")
 
     # bounded output: the agent gets the beginning and the end of a long log, all of it is in a file
     with tempfile.TemporaryDirectory() as t:

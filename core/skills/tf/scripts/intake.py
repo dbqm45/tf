@@ -542,7 +542,10 @@ def render(out: dict) -> str:
         lines.append(f"Options: {opts}")
     if out["ask"]:
         lines.append(f"Question: ask the human {ASK[out['ask']]}")
-    lines.append(f"Next: {out['next']}")
+    nxt = out["next"]
+    if nxt.startswith(START):   # tf stress r11: 34 `git status` / `git ls-files` calls before a start that does both
+        nxt += " — it checks the clean tree and lists the tracked files itself: no git status / git ls-files before it"
+    lines.append(f"Next: {nxt}")
     return "\n".join(lines)
 
 
