@@ -107,7 +107,7 @@ def main() -> int:
         check(r.returncode == 0 and r.stdout.strip() == ".tf/runs/CHG-12-TSK-57" and run_dir.is_dir()
               and not (p / ".tf" / "runs" / "cuts").exists(),
               f"C-1: start --task creates the working directory of the cut task, without .tf/runs/cuts/: {r.returncode} {r.stdout} {r.stderr}")
-        check(all((doc / n).is_file() for n in ("task.json", "ticket.md", "plan.md")) and not (run_dir / "story.md").exists(),
+        check(all((doc / n).is_file() for n in ("task.json", "ticket.md")) and not (run_dir / "story.md").exists(),
               f"C-2: the cut's persistent files in docs/project/changes/CHG-12-TSK-57/: {sorted(x.name for x in doc.iterdir()) if doc.is_dir() else '—'}")
         task = json.loads((doc / "task.json").read_text(encoding="utf-8")) if (doc / "task.json").is_file() else {}
         meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8")) if (run_dir / "run.json").is_file() else {}

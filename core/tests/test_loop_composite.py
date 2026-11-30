@@ -65,7 +65,7 @@ def main() -> int:
             return 1
         rel = d.relative_to(p).as_posix()
         docs = p / "docs" / "project" / "changes" / d.name
-        check(f"Plan and spec: docs/project/changes/{d.name}/plan.md" in r.stdout,
+        check(f"Plan and spec: docs/project/changes/{d.name}/plan.md" in r.stdout and "- [ ] S1 — <value>" in r.stdout,
               f"C-1b: --begin names where the plan goes (r11 EDGE-009 wrote it into the run directory): {r.stdout[-400:]}")
         # the plan written into the run directory: plan refuses before the slices start and names both paths
         (d / "plan.md").write_text("# Plan\n\n- [ ] S1 — rabat · files: a.py\n")

@@ -117,7 +117,7 @@ def main() -> int:
         check(not git(p, "branch", "--list", "story/platnosc-karta").stdout.strip() and tip[:7] in out
               and "git branch story/platnosc-karta" in out,
               f"RV-4: the unpushed task branch is deleted and the undo command names its tip: {out}")
-        check(len(arch) == 1 and (arch[0] / "changes" / KEY / "plan.md").is_file()
+        check(len(arch) == 1 and (arch[0] / "changes" / KEY / "ticket.md").is_file()
               and (arch[0] / "runs" / KEY / "run.json").is_file()
               and not (p / CHANGES / KEY).exists() and not Path(d).exists() and arch[0].name in out,
               f"RV-5: the task files move to .tf/backup/revert-{KEY}-<date>/: {arch} {out}")
