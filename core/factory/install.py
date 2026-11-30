@@ -135,6 +135,19 @@ LAYOUTS = ("default", "plugin")
 PLUGIN = ".tf/plugin"
 PLUGIN_SKILLS = PLUGIN + "/skills/"
 PLUGIN_MARKET = ".tf/.claude-plugin"
+# The plugin layout's machinery (manifest, hook registration, session settings, rules): without it a session loads no
+# factory or fails on hooks, so a missing file is restored like REQUIRED (the plugin's skills follow the skill rules).
+REQUIRED_PLUGIN = (PLUGIN + "/.claude-plugin/", PLUGIN + "/hooks/", PLUGIN + "/session-settings.json",
+                   PLUGIN + "/RULES.md", PLUGIN_MARKET + "/")
+
+
+def missing_required(root: Path, files) -> list[str]:
+    """Factory files of the manifest (`files`) that are gone but the factory needs: the machinery (REQUIRED,
+    REQUIRED_PLUGIN) and the scripts of a skill that stays. An update restores them; `tf update` and `tf doctor` use it."""
+    return sorted(r for r in files or {} if isinstance(r, str) and ".." not in Path(r).parts
+                  and (r.startswith(REQUIRED + REQUIRED_PLUGIN) or skill_stays(root, r)) and not (root / r).exists())
+
+
 CLASSIC_OK = ("✓ Classic layout: the factory is in .claude/ — every Claude Code session loads it (also the Desktop app).")
 # Core tests that make sense only in the factory repository (paths relative to core/): the N5 run evals import
 # `scripts/export_pdi_runs.py` and `modes/mode-pdi/.../phase_result.py` from the source, so in a project they would fail on import.
@@ -385,7 +398,7 @@ class Plan:
 
     def _required(self, rel: str) -> bool:
         """A factory file that is restored when missing: the machinery, or a script of a skill that is still there."""
-        if rel.startswith(REQUIRED):
+        if rel.startswith(REQUIRED + REQUIRED_PLUGIN):
             return True
         return skill_stays(self.root, rel)
 
@@ -1454,7 +1467,7 @@ def _main(argv: list[str], tmp: Path) -> int:
     listing("ℹ Removed from the factory, but changed by you — left in place", plan.kept_removed,
             "Delete them by hand if you no longer need them.")
     listing("ℹ Missing factory files the factory needs to run — restored", plan.restored,
-            "They were missing from .tf/factory/, .claude/hooks/ or a skill's scripts/ (deleted, blocked by antivirus or a "
+            "They were missing from .tf/factory/, .claude/hooks/, the plugin (.tf/plugin/) or a skill's scripts/ (deleted, blocked by antivirus or a "
             "broken copy).")
     listing("ℹ You deleted these factory files — not restoring them", plan.skipped_deleted,
             "To get them back, remove their entries from .claude/factory-manifest.json and run the update.")
