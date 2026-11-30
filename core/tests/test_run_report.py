@@ -566,6 +566,25 @@ def main() -> int:
         both = r.stdout + r.stderr
         check("Weight: light" in both and "has no `related`" not in both,
               f"B-1f: a light task does not hunt for `related` (r13 LOOP-007: three turns on a README change): {both[-600:]}")
+        # episodic recall: the start lists earlier tasks that share the story's terms, with their lessons
+        p = repo("similar")
+        ts = ROOT / ".tf" / "factory" / "task_state.py"
+        for key, title, body in (("OLD-1", "Licznik otwartych zadań", "Jako użytkownik chcę widzieć licznik otwartych zadań "
+                                  "pod nagłówkiem listy."),
+                                 ("OLD-2", "Eksport CSV", "Jako księgowa chcę wyeksportować faktury do pliku CSV.")):
+            subprocess.run([sys.executable, str(ts), "start", key, "--title", title], cwd=p, capture_output=True)
+            (p / "docs/project/changes" / key / "ticket.md").write_text(f"# {title}\n\nSource: pasted\n\n{body}\n")
+        (p / "docs/project/lessons.md").write_text("# Project lessons\n\n## Lessons\n\n- 2026-11-20 Licznik odświeżaj po "
+                                                   "każdej zmianie listy, nie tylko po dodaniu · Task: OLD-1\n")
+        g = ["git", "-C", str(p), "-c", "user.name=T", "-c", "user.email=t@example.invalid"]
+        subprocess.run(g + ["add", "-A"], capture_output=True)
+        subprocess.run(g + ["commit", "-qm", "earlier tasks"], capture_output=True)
+        r = run(["start", "Licznik zadań ukończonych", "--story", "Jako użytkownik chcę widzieć licznik ukończonych zadań "
+                 "pod nagłówkiem listy.", "--begin", "--auto"], p, cfg)
+        both = r.stdout + r.stderr
+        sim = both.split("Similar earlier tasks", 1)[-1] if "Similar earlier tasks" in both else ""
+        check("OLD-1" in sim and "odświeżaj po każdej zmianie" in sim and "OLD-2" not in sim,
+              f"B-1g: the start lists the similar earlier task with its lesson, not an unrelated one: {both[-900:]}")
         p = repo("budget")
         r = run(["start", "Licznik", "--story", "Jako użytkownik chcę licznik.", "--budget", "2.5"], p, cfg)
         check(r.returncode == 0 and meta(p).get("budget_usd") == 2.5 and "budget: 2.5 USD" in r.stdout,
