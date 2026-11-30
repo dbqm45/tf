@@ -381,14 +381,77 @@ def check_writes(data: dict, cmd: str) -> None:
 
 # A development server started in the foreground never ends: the Bash call waits until its timeout and the turn is lost
 # (unattended: the whole run). It runs in the background (the Bash tool's run_in_background, or a trailing `&`).
-DEV_SERVER = re.compile(r"(^|[;&|]\s*)(\w+=\S*\s+)*(npm\s+run\s+(dev|serve|start:dev)|(yarn|pnpm|bun)\s+(run\s+)?(dev|serve)|"
-                        r"npx\s+(next|nuxt|astro)\s+dev|npx\s+vite(\s+dev)?|next\s+dev|vite(\s+dev)?|nodemon|ng\s+serve|"
-                        r"python3?\s+-m\s+http\.server|flask\s+run|uvicorn|gunicorn|python3?\s+manage\.py\s+runserver|"
-                        r"rails\s+s(erver)?|php\s+artisan\s+serve|hugo\s+server|jekyll\s+serve)(\s|$)")
+SERVER_SKIP = {"--help", "-h", "--version", "-V", "-v", "--check-config", "--check"}   # these print and end
+SEPARATORS = {";", "&&", "||", "|", "&", "\n", "|&", ";;"}
 
 
-def foreground_server(ti: dict, cmd: str) -> bool:
-    return bool(DEV_SERVER.search(cmd)) and not ti.get("run_in_background") and not re.search(r"&\s*$", cmd.strip())
+def is_server(words: list[str]) -> bool:
+    """One simple command (its words, quotes removed) that starts a development server: it never ends by itself."""
+    w = list(words)
+    while w and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w[0]) or w[0] in ("nohup", "exec", "command", "time", "env")):
+        w.pop(0)
+    if not w or any(x in SERVER_SKIP for x in w):
+        return False
+    if w[0] in ("npx", "bunx", "pnpx") and len(w) > 1:
+        w = w[1:]
+    name, rest = Path(w[0]).name, w[1:]
+    args = [x for x in rest if not x.startswith("-")]
+    first = args[0] if args else ""
+    if name in ("npm", "yarn", "pnpm", "bun"):
+        a = args[1:] if first == "run" else args
+        return bool(a) and a[0] in ("dev", "serve", "start:dev")
+    if name in ("next", "nuxt", "astro"):
+        return first == "dev"
+    if name == "vite":                      # `vite [dev|serve|preview] [--port N]` serves; `vite build|optimize` ends
+        return first not in ("build", "optimize")
+    if name in ("nodemon", "uvicorn", "gunicorn"):
+        return True
+    if name == "ng":
+        return first == "serve"
+    if name == "flask":
+        return first == "run"
+    if re.fullmatch(r"python[0-9.]*", name):
+        return rest[:2] == ["-m", "http.server"] or (first.endswith("manage.py") and args[1:2] == ["runserver"])
+    if name == "rails":
+        return first in ("s", "server")
+    if name == "php":
+        return args[:2] == ["artisan", "serve"]
+    if name in ("hugo", "jekyll"):
+        return first in ("server", "serve")
+    return False
+
+
+def foreground_server(ti: dict, cmd: str, depth: int = 0) -> bool:
+    """A development server started in the foreground: it never ends, so the call waits until its timeout. Read by shell
+    words (quotes respected: `git commit -m "vite build; npm run dev"` is text), per simple command; a pipeline that ends
+    with a single `&` is in the background; `bash -c "<…>"` is read inside. Review 2026-11-30: the first regex version
+    denied `vite build`, `uvicorn --version` and quoted text, and missed `nohup npm run dev`."""
+    if ti.get("run_in_background") or depth > 2:
+        return False
+    try:
+        # redirections with `&` (2>&1, &>log) are not separators: `npm run dev 2>&1` is still in the foreground
+        lex = shlex.shlex(re.sub(r"\d*>&\d*-?|&>>?", " > ", cmd), posix=True, punctuation_chars=";&|")
+        lex.whitespace_split = True
+        lex.commenters = ""
+        tokens = list(lex)
+    except ValueError:
+        return bool(re.search(r"\b(npm\s+run\s+dev|vite|nodemon|uvicorn)\b", cmd))   # unparsable: the old, wide reading
+    pipeline, words, servers = [], [], False
+    for tok in tokens + [";"]:
+        if tok in SEPARATORS:
+            if words:
+                pipeline.append(words)
+            words = []
+            if tok in ("|", "|&"):
+                continue
+            starts = any(is_server(c) or (len(c) >= 3 and Path(c[0]).name in ("bash", "sh", "zsh") and c[1] == "-c"
+                                          and foreground_server({}, c[2], depth + 1)) for c in pipeline)
+            if starts and tok != "&":
+                servers = True
+            pipeline = []
+        else:
+            words.append(tok)
+    return servers
 
 
 def decide(decision: str, reason: str) -> None:

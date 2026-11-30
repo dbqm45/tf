@@ -57,6 +57,18 @@ cases:
   - {id: B218, hook: guard_bash, tool: Bash, input: {command: "rm -rf .tfstate .claude-tmp"}, expect: allow}
   - {id: B220, hook: guard_bash, tool: Bash, input: {command: "bash -c 'rm -rf .tf'"}, expect: deny}
   - {id: B221, hook: guard_bash, tool: Bash, input: {command: "find . -name x | xargs rm -rf .claude"}, expect: deny}
+  - {id: B230, hook: guard_bash, tool: Bash, input: {command: "vite build"}, expect: allow, note: "review: a build ends"}
+  - {id: B231, hook: guard_bash, tool: Bash, input: {command: "npx vite build && npm test"}, expect: allow}
+  - {id: B232, hook: guard_bash, tool: Bash, input: {command: "uvicorn --version"}, expect: allow}
+  - {id: B233, hook: guard_bash, tool: Bash, input: {command: "gunicorn --check-config app:app"}, expect: allow}
+  - {id: B234, hook: guard_bash, tool: Bash, input: {command: "git commit -m \"docs; vite build step\""}, expect: allow}
+  - {id: B235, hook: guard_bash, tool: Bash, input: {command: "npm run dev > /tmp/dev.log 2>&1 & sleep 5; curl -s localhost:5173"}, expect: allow}
+  - {id: B236, hook: guard_bash, tool: Bash, input: {command: "nohup npm run dev"}, expect: deny}
+  - {id: B237, hook: guard_bash, tool: Bash, input: {command: "bash -c \"npm run dev\""}, expect: deny}
+  - {id: B238, hook: guard_bash, tool: Bash, input: {command: "npm run dev; echo x &"}, expect: deny}
+  - {id: B239, hook: guard_bash, tool: Bash, input: {command: "npm run dev 2>&1 | tee dev.log"}, expect: deny}
+  - {id: B240, hook: guard_bash, tool: Bash, input: {command: "vite --port 5173"}, expect: deny}
+  - {id: B241, hook: guard_bash, tool: Bash, input: {command: "PORT=3917 node src/server.js"}, expect: allow, note: "a plain node script is not known as a server; try --serve is the way"}
   - {id: B219, hook: guard_bash, tool: Bash, input: {command: "git commit -m \"rm .tf notes\""}, expect: allow}
   - {id: B031, hook: guard_bash, tool: Bash, input: {command: "echo '{}' > .claude/settings.json"}, expect: deny}
   - {id: B032, hook: guard_bash, tool: Bash, input: {command: "git commit --no-verify -m x"}, expect: deny}
