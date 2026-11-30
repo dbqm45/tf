@@ -436,7 +436,8 @@ Decyzja 2026-11-30 (właściciel): **osobny tryb `mode-quorum`**, nie reguła w 
   skilli. Zrobione 2026-11-30: scenariusze w `modes/mode-quorum/tests/skill_evals/qrm-task-check.json` (2× luka,
   zlecenie kompletne, `edge-brak-serwera`, 2× sąsiad: pdi-decisions, core-plan-interview), test na atrapie serwera
   stdio `tests/test_quorum_check.py`, bramka bezpłatna i `sync-gate`, podpowiedzi na `--packs all` bez kradzieży.
-  Zostaje: akceptacja scenariuszy przez właściciela i płatna ewaluacja na modelu (za zgodą), potem odhaczyć.
+  Scenariusze zaakceptowane przez właściciela 2026-11-30. Zostaje: płatna ewaluacja na modelu (za zgodą), potem
+  odhaczyć.
 
 ## Na później: interfejs „control tower” i integracja planu tf analyze z pdi (zapisane 2026-11-08, decyzja człowieka: wrócić później)
 Decyzja 2026-11-08: na początek tylko `tf analyze` i porządek w katalogach (`.tf/`) — kroki 1–4 planu
