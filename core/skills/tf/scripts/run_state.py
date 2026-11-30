@@ -1290,8 +1290,23 @@ def plan_with_deps(text: str) -> list[dict]:
                 deps = [] if any(n.lower() in NO_DEPS for n in names) else [n.upper() for n in names if re.fullmatch(r"[Ss]\d+", n)]
         if deps is None:                                       # without a note: after the previous slice
             deps = [out[-1]["id"]] if out else []
-        out.append({"id": m.group(2), "checked": m.group(1) != " ", "value": parts[0], "deps": deps})
+        files = next(([x.strip().strip("`") for x in v.split(",") if x.strip()] for k, _, v in
+                      (part.partition(":") for part in parts[1:]) if k.strip().lower() == "files"), [])
+        out.append({"id": m.group(2), "checked": m.group(1) != " ", "value": parts[0], "deps": deps, "files": files})
     return out
+
+
+def parallel_frontier(slices: list[dict], blocked: set[str]) -> list[dict]:
+    """The ready slices that can be written side by side: no open dependency, none blocked, and no file shared with
+    another one in the group (a slice without a files list is never parallel). The first ready slice leads; the
+    others join only when the plan marked them `after: none` or their slices are done (loop.parallel_slices)."""
+    done = {s["id"] for s in slices if s["checked"]}
+    ready = [s for s in slices if not s["checked"] and s["id"] not in blocked and all(d in done for d in s["deps"])]
+    group: list[dict] = []
+    for s in ready:
+        if s["files"] and all(not (set(s["files"]) & set(g["files"])) for g in group):
+            group.append(s)
+    return group if len(group) > 1 else []
 
 
 def next_slice(slices: list[dict], blocked: set[str]) -> dict | None:
@@ -1333,6 +1348,15 @@ def plan_and_blocked(project: Path, run_dir: Path, meta: dict) -> tuple[list[dic
 def print_next(project: Path, run_dir: Path, meta: dict) -> None:
     """`Next: S<n>` — a slice that can be done; `Next: STOP` — when every one waits for the human's answer."""
     slices, blocked = plan_and_blocked(project, run_dir, meta)
+    group = parallel_frontier(slices, blocked) if loop_value(project, "parallel_slices") is True else []
+    if group:
+        ids = " + ".join(g["id"] for g in group)
+        print(f"Next: {ids} in parallel (no dependency between them, no shared file — loop.parallel_slices): in ONE "
+              f"message one Agent call per slice (subagent_type general-purpose; its plan.md line, its AC-n from "
+              f"spec.md, ONLY its files, the verify command: write the test, run it red, write the smallest code, run "
+              f"it green, do not commit, report the files). Then the scope review and finish-slice for each, in order: "
+              + ", ".join(f"{g['id']} — {g['value']}" for g in group))
+        return
     nxt = next_slice(slices, blocked)
     if nxt:
         print(f"Next: {nxt['id']} — {nxt['value']}")

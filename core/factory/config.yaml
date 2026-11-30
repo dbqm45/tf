@@ -524,6 +524,10 @@ loop:
   # Measured (tf stress --suite hybrid, S/M tasks): Opus + a Sonnet implementer was slower and costlier than Opus alone
   # (median 192 s vs 145 s, $1.05 vs $0.97 — the handoff to the Agent costs more than it saves); `work.model: sonnet` is the faster lever.
   implementer: ""
+  # parallel_slices: true — the ready slices marked `after: none` in plan.md whose files do not overlap are offered
+  # together ("Next: S1 + S2 in parallel"): one Agent call per slice in one message, then finish-slice for each in
+  # order. An experiment (tf stress --set loop.parallel_slices=true); false keeps one slice at a time.
+  parallel_slices: false
 
 # Visual check of UI changes in the /tf-task loop (`ui_snap.py worth <run>`): screenshots before/after exist only when it is worth it.
 # No UI files in the plan or the diff = no visual check at all. Yes: at least min_ui_files UI files, or at least min_ui_lines

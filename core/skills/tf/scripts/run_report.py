@@ -79,7 +79,8 @@ FAMILIES = ("haiku", "sonnet", "opus", "fable", "mythos")
 
 PLAN_TEMPLATE = """# Plan: {title}
 
-Vertical slices: each carries value, passes the tests and is a separate commit (the tf skill).
+Vertical slices: each carries value, passes the tests and is a separate commit (the tf skill). A slice that needs no
+other slice's code (its own tests stand alone) gets `· after: none`; a slice that builds on another, `· after: S<n>`.
 
 - [ ] S1 — <value for the user> · criteria: <tests> · files: <paths> · verify: `<command>`
 """
