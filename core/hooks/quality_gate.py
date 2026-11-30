@@ -154,14 +154,22 @@ def only_not_code(root: Path, watch: list[str]) -> bool:
 
 CODE_EXT = {".py", ".go", ".rs", ".java", ".kt", ".cs", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".rb", ".php", ".swift",
             ".c", ".cc", ".cpp", ".h", ".hpp", ".scala", ".ex", ".exs", ".dart", ".vue", ".svelte"}
-PLACEHOLDER = re.compile(r"\{(files|dirs)(,?)\}")
+PLACEHOLDER = re.compile(r"\{(files|tests|dirs)(,?)\}")
+# runners that execute every file they get as a test file (node --test, pytest a.py): `{files}` would run source and
+# page files as tests (tf stress r11 EDGE-004), so for them `{files}` means `{tests}`
+EXECUTES_FILES = re.compile(r"^(node\s+(--\S+\s+)*--test|deno\s+test|bun\s+test|python3?\s+-m\s+pytest|pytest)\b")
+# a test file by its name, the same patterns as the criteria trace (trace_check.py) and run_state.py
+TEST_FILE = re.compile(r"(^|/)(tests?|__tests__|e2e|spec)/|\.(test|spec)\.|(^|/)test_[^/]*\.py$|_test\.(py|go)$|"
+                       r"(Test|Tests)\.(java|cs)$")
 
 
 def placeholder_values(root: Path | None, files: list[str], kind: str) -> list[str]:
-    """`files` — the changed files; `dirs` — the directories of the changed source files (`./pkg/a`; `.` for the root).
+    """`files` — the changed files; `tests` — the changed files that are tests by their name; `dirs` — the directories of the changed source files (`./pkg/a`; `.` for the root).
     Nothing here knows a test tool: the project's command (chosen for its stack) decides what to do with them."""
     if kind == "files":
         return files
+    if kind == "tests":   # for a runner that executes the files it is given (node --test, pytest <file>)
+        return [f for f in files if TEST_FILE.search(f) and Path(f).suffix in CODE_EXT]
     return sorted({("./" + Path(f).parent.as_posix()) if Path(f).parent.as_posix() != "." else "."
                    for f in files if Path(f).suffix in CODE_EXT})
 
@@ -177,7 +185,10 @@ def expand_related(template, files: list[str], root: Path | None = None) -> list
             cache[kind] = placeholder_values(root, files, kind)
         return cache[kind]
 
-    for token in (shlex.split(template) if isinstance(template, str) else [str(t) for t in template]):
+    tokens = shlex.split(template) if isinstance(template, str) else [str(t) for t in template]
+    if EXECUTES_FILES.search(" ".join(tokens)):   # an older `node --test {files}`: such a runner gets the test files only
+        tokens = [re.sub(r"\{files(,?)\}", r"{tests\1}", t) for t in tokens]
+    for token in tokens:
         m = PLACEHOLDER.fullmatch(token)
         if m and not m.group(2):
             if not values(m.group(1)):

@@ -1025,6 +1025,10 @@ def cmd_begin(project: Path, pre_dirty: list[str] | None, auto: bool, plan_mode:
     rc = run_state.cmd_stage(run_dir, "intake", None, None, None, auto, None, project, plan_mode=plan_mode)
     repo_overview(project, run_dir)
     print(f"Run directory: {rel}")
+    if read_meta(run_dir).get("key"):
+        docs = docs_dir(run_dir, read_meta(run_dir))
+        print(f"Plan and spec: {docs.relative_to(project).as_posix() if docs.is_relative_to(project) else docs}/plan.md, "
+              "spec.md (in git — not in the run directory)")
     return rc
 
 

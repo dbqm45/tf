@@ -65,6 +65,15 @@ def main() -> int:
             return 1
         rel = d.relative_to(p).as_posix()
         docs = p / "docs" / "project" / "changes" / d.name
+        check(f"Plan and spec: docs/project/changes/{d.name}/plan.md" in r.stdout,
+              f"C-1b: --begin names where the plan goes (r11 EDGE-009 wrote it into the run directory): {r.stdout[-400:]}")
+        # the plan written into the run directory: plan refuses before the slices start and names both paths
+        (d / "plan.md").write_text("# Plan\n\n- [ ] S1 — rabat · files: a.py\n")
+        r0 = run(STATE, "plan", rel, "--weight", "quick", "--rationale", "a.py:1", "--flag", "none", "--flag-reason", "x",
+                 "--auto")
+        check(r0.returncode != 0 and "stopped at «plan.md»" in r0.stdout and f"move it to docs/project/changes/{d.name}/plan.md"
+              in r0.stdout, f"C-1c: plan refuses a plan.md without slices and points at the misplaced file: {r0.stdout[-500:]}")
+        (d / "plan.md").unlink()
         (docs / "plan.md").write_text("# Plan\n\n- [ ] S1 — rabat · criteria: AC-1 (test_a.py: test_ac1) · files: a.py, "
                                       "test_a.py · verify: `x` · tier: std\n")
         (p / ".tf" / "config").mkdir(parents=True, exist_ok=True)

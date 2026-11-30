@@ -461,7 +461,10 @@ def cmd_approach(run_dir: Path, project: Path, weight: str | None, rationale: st
     return r.returncode
 
 
-GATE_PLACEHOLDER = re.compile(r"\{(files|dirs),?\}")
+GATE_PLACEHOLDER = re.compile(r"\{(files|tests|dirs),?\}")
+# runners that execute every file they are given as a test file: with {files} a changed source or page file runs as a
+# test and fails the slice (tf stress r11 EDGE-004: `node --test {files}` with public/index.html)
+EXECUTES_FILES = re.compile(r"^(node\s+(--\S+\s+)*--test|deno\s+test|bun\s+test|python3?\s+-m\s+pytest|pytest)\b")
 SHELL_SYNTAX = re.compile(r"[;|&<>`]|\$\(")   # the gate runs `related` without a shell: these would be literal arguments
 
 
@@ -488,8 +491,13 @@ def cmd_gate_related(run_dir: Path, project: Path, command: str | None, rational
     if command:
         command = command.strip()
         if not GATE_PLACEHOLDER.search(command):
-            return fail(f"the command has no placeholder: \"{command}\" — it must contain {{files}}, {{files,}} or {{dirs}} "
+            return fail(f"the command has no placeholder: \"{command}\" — it must contain {{files}}, {{files,}}, {{tests}} or {{dirs}} "
                         "(the gate puts the changed files there)")
+        if EXECUTES_FILES.search(command) and re.search(r"\{files,?\}", command):
+            fixed = re.sub(r"\{files(,?)\}", r"{tests\1}", command)
+            print(f"ℹ \"{command}\" runs every file it gets as a test, and {{files}} also gives the changed source files "
+                  f"— recorded as \"{fixed}\" ({{tests}}: the changed test files)")
+            command = fixed
         if SHELL_SYNTAX.search(command):
             return fail(f"the command uses shell syntax ({SHELL_SYNTAX.search(command).group(0)}): \"{command}\" — the gate runs "
                         "it without a shell, so it would not work; give one program with its arguments (a wrapper script "
@@ -2653,6 +2661,7 @@ def cmd_plan(run_dir: Path, project: Path, weight: str | None, rationale: str, f
         steps.append(("flag mode", lambda: cmd_flag(run_dir, "mode", None, None, "", project)))
     for item in parks or []:
         steps.append(("park", lambda item=item: cmd_park(run_dir, item, project)))
+    steps.append(("plan.md", lambda: plan_file_refusal(run_dir, project)))
     steps.append(("stage plan", lambda: cmd_stage(run_dir, "plan", None, None, None, auto, None, project,
                                                    plan_mode=plan_mode, visual=visual)))
     if not auto:
@@ -2714,6 +2723,28 @@ def commit_task_files(run_dir: Path, project: Path) -> int:
         return 2
     print(f"✓ task files committed: docs(task): record {meta['key']} ({git('rev-parse', '--short', 'HEAD').stdout.strip()})")
     return 0
+
+
+def plan_file_refusal(run_dir: Path, project: Path) -> int:
+    """The plan stage needs slices in the task's plan.md (docs/project/changes/<KEY>/plan.md, in git). tf stress r11
+    EDGE-009: the model wrote the plan into the run directory, `plan` passed, and finish-slice failed at the end with
+    "plan.md has no slice S1" — one wasted slice round. Caught here, with the right path."""
+    meta = load(run_dir) or {}
+    if not meta.get("key"):
+        return 0
+    want = run_report.docs_dir(run_dir, meta) / "plan.md"
+    try:
+        text = want.read_text(encoding="utf-8")
+    except OSError:
+        text = ""
+    if plan_with_deps(text):
+        return 0
+    rel = want.relative_to(project).as_posix() if want.is_relative_to(project) else str(want)
+    stray = next((f for f in (run_dir / "plan.md", project / "plan.md") if f.is_file() and plan_with_deps(
+        f.read_text(encoding="utf-8", errors="replace"))), None)
+    return fail(f"{rel} has no slice line (`- [ ] S1 — <value> · criteria: … · files: …`)"
+                + (f" — the plan is in {stray.relative_to(project).as_posix() if stray.is_relative_to(project) else stray}"
+                   f"; move it to {rel} (the task's plan lives in git, next to spec.md)" if stray else ""))
 
 
 def refresh_stale_slices(run_dir: Path, project: Path) -> None:
