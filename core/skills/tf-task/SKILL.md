@@ -22,7 +22,7 @@ Rules that win over "doing more":
 - **Git questions:** the human approves each commit message, the push, the PR title (`--auto`: commit with your
   message, unasked): `references/git-questions.md`.
 - **In parallel:** independent calls in one response (Reads; `spec.md` + `plan.md`; `scope-reviewer` with
-  `run_state.py verify`, reused by `finish-slice`).
+  `run_state.py verify`).
 - **One action per command:** you do not chain commands with `;`, `&&` or a pipe, no `sed`, `>>` and heredoc —
   Claude Code rejects a compound command when unsupervised. You read with Read, write the plan with Write or Edit.
 
@@ -55,8 +55,8 @@ prints `Input`, `Key`, `Tracker`, `Next`; do what `Next` says (every kind of inp
 ## 0. Start
 **One call:** `run_report.py start "<tytuł>" --story-file <plik> --begin` with `--auto` or `--plan` [`--budget N`]
 (`--story "<treść>"`; an issue: `--key PROJ-123 --source "<skąd>"`); the file holds the input **verbatim** (weight
-reads it): `.tf-story.md` in the repository (untracked there, it does not dirty the tree; not outside, not `.claude/`). It creates the task (`.tf/runs/<KEY>/` outside git, `docs/project/changes/<KEY>/` in git), checks the clean tree, `security_scan.py cooldown`,
-creates `story/<slug>` from the default branch, records the intake stage, lists the files, lints the story.
+reads it): `.tf-story.md` in the repository (untracked there, it does not dirty the tree; not outside, not `.claude/`). It creates the task (`.tf/runs/<KEY>/` outside git, `docs/project/changes/<KEY>/` in git) and the `story/<slug>` branch, checks the
+clean tree and `security_scan.py cooldown`, lints the story.
 Exit 3 = a recorded STOP (a dirty tree: the human's edits stay; the cooldown: `tf cooldown --fix`): show it, end.
    `Weight: …` in one sentence (`references/weight.md`).
    **Do not skip, before §1:** `⚠ … no related` → work out the narrowest tests-of-`{files}` command from the build files,
@@ -76,8 +76,9 @@ The intake stage is recorded by `--begin`; follow its `Mode:` line. Can it be do
   verbatim: `run_state.py qa <katalog> "<pytanie>" "<odpowiedź>" --by human:<id>`.
 - **The shape of the story** (`requirements_lint.py --story` in `--begin`, (pack-it)): AC-001…004 → an **[assumption]** or a question in the plan. STORY-001 (several actions or actors) → you ask about a
   split; with `--auto` → STOP with a proposed split (one story per main action; the chosen split → tasks with `--after`).
-- **Against earlier decisions:** `Similar earlier tasks` from the start: read their `spec.md`, `decisions.md`; a contradiction
-  or an overlap → a question (update the old spec / go on / stop).
+- **Against earlier decisions and code:** `Similar earlier tasks` (their `spec.md`, `decisions.md`); Grep
+  for the behaviour by its domain concept, not the story's words. A contradiction, an overlap or the behaviour already in
+  the code → a question (reuse it / go on / stop).
 - A small ambiguity → the conservative option, **[assumption]**.
 - **Your approach is a judgement** (`references/weight.md`): one class or label in N templates → `quick`, one slice,
   one parametrized test per criterion, narrow verify, no spec, `plan.md` first; new domain logic across modules →

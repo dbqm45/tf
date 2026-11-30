@@ -296,6 +296,14 @@ def cmd_send(root: Path, to: str | None, gh: bool, yes: bool) -> int:
     return 2
 
 
+# A malformed call, not a judgement (superpowers/skill-authoring: "mechanical → automate, don't document"): wrong
+# arguments, a wrong path or name, a syntax or format error, a refused permission — the same mistake every time, so a
+# deterministic check beats another sentence of instruction. A red test or a timeout is judgement work: find the cause.
+MECHANICAL = re.compile(r"unrecognized argument|invalid choice|usage:|required: |no such file|not found|does not exist|"
+                        r"syntaxerror|invalid json|expecting value|permission denied|not allowed|refused|unknown (option|"
+                        r"command|flag)|missing (argument|required)", re.I)
+
+
 def cmd_suggest(root: Path, weeks: int, min_runs: int, add: bool) -> int:
     """Proposals from failed tool calls that recur across tasks (`.tf/runs/*/failures.json`, written by
     `run_report.py finish`). The data proposes, the human decides: without `--add` they are only printed; with it they
@@ -325,9 +333,13 @@ def cmd_suggest(root: Path, weeks: int, min_runs: int, add: bool) -> int:
         title = f"Fewer failed calls: {label}"
         observation = (f"{r['errors']} of {r['n']} call(s) failed in {r['runs']} task run(s) in {weeks} week(s)"
                        + (f"; e.g. {r['example']}" if r.get("example") else ""))
-        change = (f"find why `{label}` fails across tasks and fix the cause (the script's arguments or messages, the "
+        mech = bool(MECHANICAL.search(r.get("example") or ""))
+        change = (f"a deterministic check, not more skill text: `{label}` fails the same way in every task, so a script "
+                  "validation with a clear message, a guard hook or a lint/semgrep rule (with a test) catches it at the call"
+                  if mech else
+                  f"find why `{label}` fails across tasks and fix the cause (the script's arguments or messages, the "
                   "skill's instruction, or a missing permission)")
-        print(f"- {title} ({place}) — {observation}")
+        print(f"- {title} ({place}) — {observation}" + (" — mechanical: propose a deterministic check" if mech else ""))
         if add and cmd_add(root, title, observation, evidence, change, place, None) != 0:
             failed += 1
     if not add:
