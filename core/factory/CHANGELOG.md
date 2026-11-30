@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [24.28.0] — 2026-11-30
+### Added
+- **mode-pdi:** honor pdi's agent kill switch at phase start and mid-phase (AN6) (#476)
+
 ## [24.27.0] — 2026-11-30
 ### Added
 - **mode-pdi:** pin the suite contract 0.27.0 (#475)
