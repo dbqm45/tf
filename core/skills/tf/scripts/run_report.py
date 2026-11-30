@@ -77,12 +77,6 @@ EMPTY_CELL = ("", "—", "-", "–")
 KEYS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h")
 FAMILIES = ("haiku", "sonnet", "opus", "fable", "mythos")
 
-PLAN_TEMPLATE = """# Plan: {title}
-
-Vertical slices: each carries value, passes the tests and is a separate commit (the tf skill).
-
-- [ ] S1 — <value for the user> · criteria: <tests> · files: <paths> · verify: `<command>`
-"""
 PARKED_TEMPLATE = """# Postponed for a decision: {title}
 
 Edge cases, ideas and risks outside the acceptance criteria — they do not go into the code in this run.
@@ -617,7 +611,9 @@ def start_warnings(project: Path, skip_related: bool = False) -> list[str]:
                    "files (placeholders: {files} each changed file, {tests} the changed test files — for a runner that "
                    "executes its files, like node --test or pytest —, {dirs} their directories); run it once on one "
                    "existing file; then record it: run_state.py gate-related <directory> --command \"…\" --rationale "
-                   "\"…\" (or --not-found --rationale \"<why>\") — references/verify-scope.md")
+                   "\"…\" (or --not-found --rationale \"<why>\") — references/verify-scope.md. Skip it when your approach "
+                   "will be quick or light (one slice, a few files): its one verify runs the whole command, and the next "
+                   "larger task works it out")
         found = build_files(project)
         if found:   # tf stress r11: 8 of 10 runs read quality-gate.json and the build files only to learn this
             out.append("  build files here: " + "; ".join(found))
@@ -923,7 +919,8 @@ def cmd_start(title: str | None, story: str | None, project: Path, task: str | N
         (docs / story_name).write_bytes(text.encode("utf-8"))
     elif not story:
         story = (docs / story_name).read_text(encoding="utf-8")
-    (docs / "plan.md").write_bytes((PLAN_TEMPLATE.format(title=title)).encode("utf-8"))
+    # no plan.md template: Claude Code needs a read before overwriting a file, so a template cost a turn in most runs
+    # (tf stress r15: 5 of 8); --begin prints the slice line's format, and the plan stage refuses a plan without slices
     (run_dir / "parked.md").write_bytes((PARKED_TEMPLATE.format(title=title)).encode("utf-8"))
     print(run_dir.relative_to(project) if run_dir.is_relative_to(project) else run_dir)
     if not cut and not (story or "").strip():   # e.g. an issue read through MCP: the content must not stay in the context only
@@ -1122,7 +1119,8 @@ def cmd_begin(project: Path, pre_dirty: list[str] | None, auto: bool, plan_mode:
     if read_meta(run_dir).get("key"):
         docs = docs_dir(run_dir, read_meta(run_dir))
         print(f"Plan and spec: {docs.relative_to(project).as_posix() if docs.is_relative_to(project) else docs}/plan.md, "
-              "spec.md (in git — not in the run directory)")
+              "spec.md (in git — not in the run directory); plan.md is new — write it whole, one line per slice:\n"
+              "  - [ ] S1 — <value> · criteria: AC-n (<test>) · files: <paths> · verify: `<command>`")
         for line in similar_tasks(project, read_meta(run_dir)["key"], docs):
             print(line)
     return rc

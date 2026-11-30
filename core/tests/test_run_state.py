@@ -295,7 +295,7 @@ def main() -> int:
         run(SCRIPT, ["stage", str(d), "intake", "--auto"], proj, cfg)     # an unattended run: a plan without approval (step E3)
         doc = proj / CHANGES / d.name
         plan = doc / "plan.md"
-        head = plan.read_text(encoding="utf-8")
+        head = "# Plan: Limit dobowy\n\n"          # start writes no plan.md template: the model writes the plan whole
         plan.write_text(head + "- [ ] S1 — limit 45 zł · criteria: AC1 · files: fees.py\n"
                                "- [ ] S2 — druga doba · criteria: AC3 · files: fees.py\n", encoding="utf-8")
         (proj / "fees.py").write_text("LIMIT = 45\n", encoding="utf-8")

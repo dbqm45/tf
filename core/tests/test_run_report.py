@@ -97,8 +97,11 @@ def main() -> int:
             d = runs[0]
             doc = proj / "docs" / "project" / "changes" / d.name
             check(all((d / f).is_file() for f in ("run.json", "parked.md"))
-                  and all((doc / f).is_file() for f in ("ticket.md", "plan.md", "task.json"))
+                  and all((doc / f).is_file() for f in ("ticket.md", "task.json"))
                   and not (doc / "spec.md").exists()      # the spec template is created only when it is filled in
+                  # no plan.md template either (tf stress r15: 5 of 8 runs read it only because Claude Code needs a
+                  # read before overwriting a file); --begin prints the slice line's format instead
+                  and not (doc / "plan.md").exists()
                   and not (d / "plan.md").exists() and not (d / "story.md").exists(),
                   f"R-2: working and durable files: {sorted(x.name for x in d.iterdir())} "
                   f"{sorted(x.name for x in doc.iterdir()) if doc.is_dir() else '—'}")
