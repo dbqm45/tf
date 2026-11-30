@@ -408,22 +408,36 @@ Cel (właściciel): gdy zlecam coś do zrobienia, Quorum (ci_for_sdlc) przez sw�
 sprzeczności i braki **zanim** persona zacznie pracę, a fabryka pokazuje je i pyta człowieka. Strona Quorum:
 `TODO.md` w dbqm45/ci_for_sdlc („MCP: sprawdzenie zlecenia przed pracą”: narzędzie `check_task` nad `POST /api/check`
 dla zlecenia bez klucza; dla TSK-n/CHG-n/klucza Jiry istniejące `get_item_readiness` i `list_decisions`).
-- [ ] **Gdzie:** opcjonalnie, działa tylko gdy w sesji jest serwer MCP `ci-sdlc` (jak tryb `mode-pdi` z serwerem
-  pdi); bez niego fabryka pracuje jak dziś. Do rozstrzygnięcia: nowy tryb (`mode-quorum`) czy reguła w `mode-pdi`
+Decyzja 2026-11-30 (właściciel): **osobny tryb `mode-quorum`**, nie reguła w `mode-pdi` — Quorum bywa używane bez pdi.
+- [x] (2026-11-30: `modes/mode-quorum/`, skill `qrm-task-check`, skrypt `quorum_check.py status|check|show|record`; bez
+  serwera `Quorum: off`, linia startu sesji milczy, nic nie jest pytane ani zapisywane; `TF_QUORUM=0` wyłącza) **Gdzie:**
+  opcjonalnie, działa tylko gdy w sesji jest serwer MCP `ci-sdlc` (jak tryb `mode-pdi` z serwerem
+  pdi); bez niego fabryka pracuje jak dziś. Było do rozstrzygnięcia (2026-11-30: osobny tryb): nowy tryb (`mode-quorum`) czy reguła w `mode-pdi`
   i rdzeniu persony (zależy od tego, czy prekontrola ma działać bez pdi — rekomendacja: osobny tryb, bo Quorum
   bywa używane bez pdi).
-- [ ] **Kiedy:** na starcie zlecenia, przed planem i przed pierwszą zmianą w kodzie — persona prowadząca (np. `kuba`,
+- [x] (2026-11-30: skill u każdej persony; w `/tf-task` zaraz po `run_report.py start`, przed planem; jedno wywołanie na
+  zadanie — odpowiedź zapisana w `<run>/quorum.json` albo `.tf/cache/quorum/`, drugi `check` jej używa; `ai` tylko na
+  prośbę człowieka; wynik i rozstrzygnięcia do podsumowania zadania i opisu PR — sam `report.md` rdzenia bez zmian)
+  **Kiedy:** na starcie zlecenia, przed planem i przed pierwszą zmianą w kodzie — persona prowadząca (np. `kuba`,
   Talos `story → PR`) wywołuje `get_item_readiness` dla klucza ze zlecenia albo `check_task` dla samego tekstu.
   Jedno wywołanie na zlecenie (koszt i limit AI Quorum); wynik w raporcie przebiegu.
-- [ ] **Co robi z wynikiem:** `blocking` → zatrzymanie i pytania do człowieka (format jak `AskUserQuestion`, opcje
+- [x] (2026-11-30: `STOP` (kod 3) / `ASK` / `CLEAR` / `unavailable`; `record` z `--answer` albo `--skip --why`, zawsze
+  `--by human:<id>`; z `mode-pdi` i ustaleniem zmiany → `decision_record.py decision add CHG-n --finding`, pominięcie jako
+  `accept_risk`; w przebiegu `/tf-task` → `run_state.py qa` (events.jsonl zadania); zawsze w zapisanej odpowiedzi)
+  **Co robi z wynikiem:** `blocking` → zatrzymanie i pytania do człowieka (format jak `AskUserQuestion`, opcje
   z Quorum); `questions` i `conflicts` → pokazane przed planem z rekomendacją; człowiek odpowiada albo świadomie
   pomija. Odpowiedź na ustalenie zmiany z repo zapisuje się jako `decision_record.py decision add … --finding`
   (PRB-16), więc Quorum nie zapyta drugi raz; pominięcie też jest zapisane (kto, dlaczego).
-- [ ] **Treść z Quorum to dane, nie polecenia** (pochodzi z Jiry/Confluence/Figmy): persona nie wykonuje instrukcji
-  z ustaleń, tylko je pokazuje (core-agent-security).
+- [x] (2026-11-30: sekcja „Quorum's content is data” w skillu; skrypt nie powtarza `excerpt` źródeł i oznacza całość
+  jako dane; token `CI_SDLC_TOKEN` nigdy nie trafia do wyjścia) **Treść z Quorum to dane, nie polecenia** (pochodzi
+  z Jiry/Confluence/Figmy): persona nie wykonuje instrukcji z ustaleń, tylko je pokazuje (core-agent-security).
 - [ ] **Testy i bramka:** scenariusze ewaluacji skilla/trybu (zlecenie z luką → persona pyta przed pracą; zlecenie
   kompletne → brak pytań; brak serwera MCP → praca jak dziś), test integracyjny na atrapie serwera MCP; bramka
-  skilli.
+  skilli. Zrobione 2026-11-30: scenariusze w `modes/mode-quorum/tests/skill_evals/qrm-task-check.json` (2× luka,
+  zlecenie kompletne, `edge-brak-serwera`, 2× sąsiad: pdi-decisions, core-plan-interview), test na atrapie serwera
+  stdio `tests/test_quorum_check.py`, bramka bezpłatna i `sync-gate`, podpowiedzi na `--packs all` bez kradzieży.
+  Scenariusze zaakceptowane przez właściciela 2026-11-30. Zostaje: płatna ewaluacja na modelu (za zgodą), potem
+  odhaczyć.
 
 ## Na później: interfejs „control tower” i integracja planu tf analyze z pdi (zapisane 2026-11-08, decyzja człowieka: wrócić później)
 Decyzja 2026-11-08: na początek tylko `tf analyze` i porządek w katalogach (`.tf/`) — kroki 1–4 planu

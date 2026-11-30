@@ -58,7 +58,7 @@ unregisters the plugin, so the factory does not load twice; your skills and sett
 |---|---|---|
 | the core | `.tf/factory/`, `.claude/skills/core-*`, `.claude/hooks/`, `.claude/tests/` | building agents, updates, costs, working rules, the project record |
 | packs (`pack-*`) | `.tf/factory/packs/<id>/`, their skills in `.claude/skills/` | domain knowledge, roles and personas (e.g. `pack-it`, `pack-ux`, `pack-docs`, `pack-editorial-pl`; domain packs also from outside the factory: `tf install --pack-dir`) |
-| modes (`mode-*`) | like packs | a way of working turned on on request: `mode-team` (agent teams), `mode-pdi` (the change cycle) |
+| modes (`mode-*`) | like packs | a way of working turned on on request: `mode-team` (agent teams), `mode-pdi` (the change cycle), `mode-quorum` (a task checked with Quorum before work) |
 | agents | `.claude/agents/_generated/` | built by `python3 .tf/factory/build.py` from the core and the packs — do not edit by hand |
 | the catalog | `.claude/catalog.md` | the list of personas, roles and skills of this installation |
 | project settings | `.tf/config/` | `config.yaml`, your own personas, roles and traits — an update does not touch them |
