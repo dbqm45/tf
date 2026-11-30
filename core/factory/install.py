@@ -395,6 +395,7 @@ class Plan:
         self.kept_new, self.backed_up, self.removed, self.kept_removed, self.skipped_deleted = [], [], [], [], []
         self.overwritten, self.restored = [], []
         self.files: dict[str, str] = {}          # new manifest: path → hash of the installed factory version
+        self.sources: dict[str, tuple] = {}      # path → (source file, or None and the composed bytes)
 
     def _required(self, rel: str) -> bool:
         """A factory file that is restored when missing: the machinery, or a script of a skill that is still there."""
@@ -428,6 +429,7 @@ class Plan:
         dst, new_hash = self.root / rel, sha(data)
         old_hash = (self.old or {}).get(rel)
         self.files[rel] = new_hash
+        self.sources[rel] = (src, data if src is None else None)   # for verify_required: what to write back
         if not dst.exists():
             if self.update and old_hash is not None and not self._required(rel):   # you deleted it — we respect that
                 self.skipped_deleted.append(rel)
@@ -458,6 +460,19 @@ class Plan:
         else:                                                         # your file with the same name
             self.conflicts.append(rel)
             self.files.pop(rel, None)
+
+    def verify_required(self) -> list[str]:
+        """After the whole install (pack migrations, the build, add-ons): factory files the factory needs that are gone
+        again — e.g. removed by a pack's migrations.py — are written back. Returns them (the caller says so)."""
+        lost = [rel for rel in self.files if (rel.startswith(REQUIRED + REQUIRED_PLUGIN) or skill_stays(self.root, rel))
+                and not (self.root / rel).exists()]
+        for rel in lost:
+            src, data = self.sources.get(rel, (None, None))
+            if src is not None and Path(src).is_file():
+                data = retarget(Path(src).read_bytes()) if rel in SHARED_ONLY_FILES.values() else Path(src).read_bytes()
+            if data is not None:
+                self._write(self.root / rel, data, src)
+        return [rel for rel in lost if (self.root / rel).exists()]
 
     def remove_obsolete(self) -> None:
         """Files from the previous factory version that the new version no longer has."""
@@ -994,6 +1009,37 @@ def plugin_files(plan: "Plan", dst_root: Path, settings: dict, py: str, version:
               (json.dumps(session, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
 
 
+def pack_collisions(packs: list[str], available: dict) -> list[str]:
+    """Pack files that would land on a path the core or another pack already owns (`<pack>: <path> (owner)`), and pack
+    skills whose name the core or another pack already uses. Such a pack would silently overwrite a factory file, and
+    the next update or the pack's removal would take the factory's file with it — the installer refuses it instead."""
+    owner: dict[str, str] = {}
+    skills: dict[str, str] = {}
+    for d, target in CORE_DIRS.items():
+        for f in sorted((CORE / d).rglob("*")):
+            if f.is_file() and not f.relative_to(CORE).as_posix().startswith(FACTORY_ONLY):
+                owner[target + "/" + f.relative_to(CORE / d).as_posix()] = "core"
+    owner.update({dst: "core" for dst in CORE_FILES.values()})
+    skills.update({x.name: "core" for x in (CORE / "skills").iterdir() if x.is_dir()})
+    out = []
+    for pid in packs:
+        base = available[pid]["_dir"]
+        for x in sorted((base / "skills").iterdir()) if (base / "skills").is_dir() else []:
+            if x.is_dir() and x.name in skills:
+                out.append(f"{pid}: skill {x.name} (already in {skills[x.name]})")
+            elif x.is_dir():
+                skills[x.name] = pid
+        for d, target in PACK_DIRS.items():
+            for f in sorted((base / d).rglob("*")) if (base / d).is_dir() else []:
+                rel = target + "/" + f.relative_to(base / d).as_posix()
+                if not f.is_file() or any(x in rel for x in SKIP):
+                    continue
+                if rel in owner and owner[rel] != pid and not rel.startswith(".claude/skills/"):
+                    out.append(f"{pid}: {rel} (already from {owner[rel]})")
+                owner.setdefault(rel, pid)
+    return out
+
+
 def compose_cleanroom(packs: list[str], available: dict) -> bytes:
     """`.claude/cleanroom.json`: description from the core + profiles from packs."""
     data = json.loads((CORE / "cleanroom.json").read_text(encoding="utf-8"))
@@ -1228,6 +1274,14 @@ def _main(argv: list[str], tmp: Path) -> int:
                 return
         plan.copy(f, rel)
 
+    clash = pack_collisions(packs, available)
+    if clash:   # before any write: a pack must not take over a factory file (or another pack's)
+        print("✗ A pack would overwrite files of the factory or of another pack — nothing was changed:\n"
+              + "\n".join(f"  ! {c}" for c in clash[:20]) + ("\n  …" if len(clash) > 20 else "")
+              + "\n  Rename these files or skills in the pack (a pack adds its own; it does not replace the core's), or "
+                "leave the pack out: --remove <pack> (and --drop-pack-dir <source> for a pack from outside the factory).")
+        return 2
+
     # core files
     for d, target in CORE_DIRS.items():
         for f in sorted((CORE / d).rglob("*")):
@@ -1426,6 +1480,14 @@ def _main(argv: list[str], tmp: Path) -> int:
         if any(new_manifest["files"][r] != h for r, h in rehashed.items()):
             new_manifest["files"] = dict(sorted({**new_manifest["files"], **rehashed}.items()))
             save_manifest(dst_root, new_manifest, shared)
+    if not dry:   # the last word: every file the factory needs is in place, whatever ran after the copy
+        back = plan.verify_required()
+        if back:
+            suspects = sorted(p.parent.name for p in (dst_root / ".tf" / "factory" / "packs").glob("*/migrations.py"))
+            print(f"⚠ {len(back)} factory file(s) disappeared during the install and were written back: "
+                  + ", ".join(back[:5]) + (" …" if len(back) > 5 else "")
+                  + (f"\n  They are removed after the copy — pack migrations ran then ({', '.join(suspects)}); check "
+                     "the pack's migrations.py and hooks" if suspects else ""))
     # visibility of skill descriptions: those the project uses get a description, the rest just the name (.tf/factory/skill_profile.py)
     if dry:
         print("ℹ Skill visibility will be matched to the project after the install (.tf/factory/skill_profile.py).")

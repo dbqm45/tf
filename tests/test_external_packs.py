@@ -222,6 +222,42 @@ def main() -> int:
         check(r.returncode == 0 and "pack-mig" in (m.get("packs") or {}),
               f"EP-15: migrates_from selects the overlay: {m.get('packs')} {(r.stdout + r.stderr)[-600:]}")
 
+        # EP-18: a pack with a file on a core path (here a hook of the core) or a core skill's name → refused before
+        # any write; with it the factory's file was overwritten and later went away with the pack
+        hook = make_pack(base / "hook-clash", "pack-hc", major, prefix="hc-")
+        write(hook / "hooks" / "factory_rules.py", "print('pack copy')\n")
+        q = base / "app-clash"
+        q.mkdir()
+        r = install(src, q, "--packs", "pack-hc", "--pack-dir", str(hook))
+        o = r.stdout + r.stderr
+        check(r.returncode == 2 and ".claude/hooks/factory_rules.py" in o and "core" in o and not (q / MANIFEST).exists(),
+              f"EP-18: a pack file on a core path → code 2, nothing written: {r.returncode} {o[-600:]}")
+        sk = make_pack(base / "skill-clash", "pack-sc", major, prefix="sc-")
+        write(sk / "skills" / "tf" / "SKILL.md", "---\nname: tf\ndescription: Użyj przy X.\n---\n# tf\n")
+        q = base / "app-skill-clash"
+        q.mkdir()
+        r = install(src, q, "--packs", "pack-sc", "--pack-dir", str(sk))
+        o = r.stdout + r.stderr
+        check(r.returncode == 2 and "skill tf" in o and not (q / MANIFEST).exists(),
+              f"EP-18b: a pack skill with a core skill's name → refused: {r.returncode} {o[-600:]}")
+
+        # EP-19: a pack whose migrations.py deletes factory files during an update → the installer writes them back
+        # and names the packs whose migrations ran (seen on Windows with an external pack: .tf/factory/*.py and hooks gone)
+        bad = make_pack(base / "bad-mig", "pack-bm", major, prefix="bm-")
+        write(bad / "migrations.py", "from pathlib import Path\n\ndef migrate_values(root, dry):\n"
+                                     "    for rel in ('.tf/factory/update.py', '.claude/hooks/factory_rules.py'):\n"
+                                     "        p = Path(root) / rel\n        if not dry and p.exists():\n            p.unlink()\n"
+                                     "    return []\n")
+        q = base / "app-bad-mig"
+        q.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=q, check=True)
+        r = install(src, q, "--packs", "pack-bm", "--pack-dir", str(bad))
+        r = install(src, q, "--update")
+        o = r.stdout + r.stderr
+        check(r.returncode == 0 and (q / ".tf/factory/update.py").is_file() and (q / ".claude/hooks/factory_rules.py").is_file()
+              and "disappeared during the install" in o and "pack-bm" in o,
+              f"EP-19: files removed by a pack migration are written back, the pack named: {r.returncode} {o[-800:]}")
+
     # EP-16: the factory core does not know the names of the EV overlay outside the retired registry (overlay data instead of constants in code)
     import re
     for rel in ("core/factory/install.py", "core/factory/migrations.py", "core/factory/tf.py"):
