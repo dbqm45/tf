@@ -32,8 +32,21 @@ if (-not (Get-Command $Git -ErrorAction SilentlyContinue)) { Fail "git not found
 $Tmp = Join-Path ([IO.Path]::GetTempPath()) ("tf-install." + [Guid]::NewGuid().ToString('N'))
 try {
     Write-Host "> Downloading the factory from $Repo"
-    & $Git clone -q --depth 1 $Repo (Join-Path $Tmp 'tf')
-    if ($LASTEXITCODE -ne 0) { Fail "Could not download $Repo. A private repository needs git access (gh auth login or Git Credential Manager)." }
+    # a dropped connection (curl 56, early EOF - common with schannel behind proxies and antivirus) is retried;
+    # a missing access fails the same way every time, so the message names both causes
+    $Dest = Join-Path $Tmp 'tf'
+    for ($try = 1; $try -le 3; $try++) {
+        & $Git clone -q --depth 1 $Repo $Dest
+        if ($LASTEXITCODE -eq 0) { break }
+        if (Test-Path $Dest) { Remove-Item -Recurse -Force $Dest }
+        if ($try -lt 3) { Write-Host "> Download interrupted, retrying ($($try + 1)/3)"; Start-Sleep -Seconds (3 * $try) }
+    }
+    if ($LASTEXITCODE -ne 0) {
+        Fail ("Could not download $Repo. If git reported 'RPC failed', 'early EOF' or 'schannel', the connection dropped: " +
+              "run it again, or switch git to OpenSSL once: git config --global http.sslBackend openssl. " +
+              "If git reported 'not found' or asked for a password: a private repository needs git access " +
+              "(gh auth login or Git Credential Manager).")
+    }
     & $Py (Join-Path $Tmp 'tf\core\factory\tf.py') --install-launcher --repo $Repo --bin $Bin
     if ($LASTEXITCODE -ne 0) { Fail 'Installing the launcher failed.' }
 } finally {

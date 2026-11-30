@@ -64,6 +64,23 @@ def main() -> int:
                            timeout=60)
         check(r.returncode != 0 and "git" in (r.stdout + r.stderr).lower(), f"S-5: no git → an error with a hint: "
                                                                             f"{r.stdout}{r.stderr}")
+        # S-8: a dropped connection on the first clone (curl 56 / early EOF on Windows) → retried, the launcher installed
+        flaky = t / "flaky-git"
+        flaky.write_text("#!/bin/sh\nif [ ! -f \"$FLAKY_MARK\" ]; then : > \"$FLAKY_MARK\"; "
+                         "echo 'error: RPC failed; curl 56' >&2; echo 'fatal: early EOF' >&2; exit 128; fi\n"
+                         "exec git \"$@\"\n")
+        flaky.chmod(0o755)
+        launcher.unlink(missing_ok=True)
+        r = subprocess.run(["sh", str(SH)], env={**env, "TF_GIT": str(flaky), "FLAKY_MARK": str(t / "flaky.mark")},
+                           capture_output=True, text=True, timeout=300)
+        check(r.returncode == 0 and launcher.is_file() and "retrying" in r.stdout,
+              f"S-8: an interrupted download is retried: {r.stdout[-400:]}{r.stderr[-400:]}")
+        # S-9: a download that always fails → the message names both causes (a dropped connection, no access)
+        r = subprocess.run(["sh", str(SH)], env={**env, "TF_REPO": str(t / "nie-ma.git")}, capture_output=True,
+                           text=True, timeout=300)
+        out = r.stdout + r.stderr
+        check(r.returncode != 0 and "early EOF" in out and "private repository" in out,
+              f"S-9: a failed download names a dropped connection and missing access: {out[-500:]}")
         pwsh = shutil.which("pwsh")
         if pwsh:
             (t / "bin2").mkdir()

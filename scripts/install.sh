@@ -36,7 +36,14 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/tf-install.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
 printf '> Downloading the factory from %s\n' "$REPO"
-"$GIT" clone -q --depth 1 "$REPO" "$TMP/tf" || fail "Could not download $REPO. A private repository needs git access (gh auth login, or an SSH key with TF_REPO=git@github.com:dbqm45/tf.git)."
+# a dropped connection (RPC failed, early EOF) is retried; a missing access fails the same way every time
+ok=""
+for try in 1 2 3; do
+  if "$GIT" clone -q --depth 1 "$REPO" "$TMP/tf"; then ok=1; break; fi
+  rm -rf "$TMP/tf"
+  [ "$try" -lt 3 ] && { echo "> Download interrupted, retrying ($((try + 1))/3)"; sleep $((3 * try)); }
+done
+[ -n "$ok" ] || fail "Could not download $REPO. If git reported 'RPC failed' or 'early EOF', the connection dropped: run it again. If git reported 'not found' or asked for a password: a private repository needs git access (gh auth login, or an SSH key with TF_REPO=git@github.com:dbqm45/tf.git)."
 
 PYTHONIOENCODING=utf-8 "$PY" "$TMP/tf/core/factory/tf.py" --install-launcher --repo "$REPO" --bin "$BIN" || fail "Installing the launcher failed."
 
