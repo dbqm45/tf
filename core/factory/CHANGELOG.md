@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [24.24.9] — 2026-11-30
+### Fixed
+- **core:** tf update and tf doctor --fix restore missing factory files (#469)
+
 ## [24.24.8] — 2026-11-30
 ### Fixed
 - **core:** one git worktree add at a time in tf work --drain (#468)
