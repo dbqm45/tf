@@ -6,8 +6,10 @@ caller would — and keep the result as evidence.
 
 1. Pick the acceptance criteria a user can see and take their example values.
 2. Reach the real entry:
-   - an HTTP API → start the application in the background (the Bash tool's `run_in_background`; `guard_bash` refuses a
-     development server in the foreground — it never ends) and call it with `curl`;
+   - an HTTP API → let `try` start it: `run_state.py try <katalog> --serve "PORT=3917 node src/server.js" "AC-n: …" --
+     curl -s http://localhost:3917/api/…` — it starts the application in the background, waits until the URL answers,
+     runs the try and stops the application (not `PORT=… node …` by hand: in the foreground it never ends and an
+     unattended run refuses it);
    - a command-line tool → run it with the example input;
    - a library → a few lines that call the public entry (`node`, `python3`);
    - a screen → the visual check (`references/visual-check.md`) covers it.
@@ -16,7 +18,7 @@ caller would — and keep the result as evidence.
    of the output in `evidence/manual.json` (secret-like values masked), and the PR description shows it under
    "Tried as a user".
 4. Wrong behaviour when tried → it is a missing test: first a red test for it (the next round), then the fix.
-5. Stop what you started (the application in the background).
+5. Stop what you started by hand (`--serve` stops its application itself).
 
 Without a way to run the application here (no start script, a missing service): say so in the report; the PR description
 shows "not recorded", and `close` warns.

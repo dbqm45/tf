@@ -107,6 +107,31 @@ def main() -> int:
               and "token=[masked]" in entry.get("output", ""),
               f"C-9: try runs the change through its entry and keeps the output as evidence, secrets masked: "
               f"{r.returncode} {entry} {r.stdout[-300:]} {r.stderr[-300:]}")
+        # --serve: the application started for the try and stopped after it (tf stress r11: 4 runs started
+        # `PORT=… node src/server.js` by hand in the foreground — refused, a lost turn each)
+        import socket
+        with socket.socket() as so:
+            so.bind(("127.0.0.1", 0))
+            port = so.getsockname()[1]
+        (p / "server.py").write_text(
+            "import http.server, os\n"
+            "class H(http.server.BaseHTTPRequestHandler):\n"
+            "    def do_GET(self):\n"
+            "        self.send_response(200); self.end_headers(); self.wfile.write(b'open 3')\n"
+            "    def log_message(self, *a):\n"
+            "        pass\n"
+            "http.server.HTTPServer(('127.0.0.1', int(os.environ['PORT'])), H).serve_forever()\n")
+        url = f"http://127.0.0.1:{port}/api/stats"
+        r = run(STATE, "try", rel, "--serve", f"PORT={port} {sys.executable} server.py", "AC-1: the counter", "--",
+                sys.executable, "-c", f"import urllib.request; print(urllib.request.urlopen('{url}').read().decode())")
+        with socket.socket() as so:
+            still = so.connect_ex(("127.0.0.1", port)) == 0
+        entry = (json.loads(manual.read_text()) or [{}])[-1] if manual.is_file() else {}
+        check(r.returncode == 0 and "open 3" in entry.get("output", "") and not still
+              and "served by" in entry.get("command", ""),
+              f"C-9b: try --serve starts the application, waits for it, tries it and stops it: {r.returncode} {entry} "
+              f"still listening: {still} {r.stdout[-400:]}")
+        (p / "server.py").unlink()
         bare = run(STATE, "try", rel)
         nodesc = run(STATE, "try", rel, "--", "node", "-e", "1")
         check(bare.returncode == 2 and nodesc.returncode == 2 and all(
