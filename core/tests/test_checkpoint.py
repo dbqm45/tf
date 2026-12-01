@@ -147,6 +147,31 @@ def main() -> int:
         r = run(SCRIPT, ["brief", rd], proj, cfg)
         check("factory changed" in r.stdout, f"CP-7c: the brief shows it among the risks: {r.stdout}")
 
+        # CP-8: standard candidates — recorded per task, proposed once seen in two tasks
+        rule = "Services return Result objects instead of throwing"
+        r = run(SCRIPT, ["convention", rd, rule], proj, cfg)
+        check(r.returncode == 2 and "file:line" in r.stdout, f"CP-8a: a candidate needs evidence: {r.stdout}")
+        r = run(SCRIPT, ["convention", rd, rule, "--evidence", "src/orders.py:12"], proj, cfg)
+        check(r.returncode == 0 and "seen in 1 task" in r.stdout, f"CP-8b: {r.stdout}")
+        r = run(SCRIPT, ["convention", rd, rule.lower() + ".", "--evidence", "src/users.py:3"], proj, cfg)
+        check(r.returncode == 0 and "already recorded" in r.stdout, f"CP-8c: the same rule once per task: {r.stdout}")
+        r = run(SCRIPT, ["conventions"], proj, cfg)
+        check("No standard candidates seen in 2+" in r.stdout, f"CP-8d: one task is not enough: {r.stdout}")
+        other = proj / CHANGES / "T-20260101-older"
+        other.mkdir(parents=True)
+        (other / "conventions.jsonl").write_text(
+            json.dumps({"at": "2026-11-20T10:00:00+00:00", "text": "services return result objects instead of throwing",
+                        "evidence": "src/pay.py:7"}) + "\n"
+            + json.dumps({"at": "2020-01-01T10:00:00+00:00", "text": "an expired one", "evidence": "a.py:1"}) + "\n",
+            encoding="utf-8")
+        r = run(SCRIPT, ["conventions"], proj, cfg)
+        check("seen in 2 task(s)" in r.stdout and rule.lower() in r.stdout.lower() and "the human decides" in r.stdout,
+              f"CP-8e: seen in two tasks → ready for the human: {r.stdout}")
+        r = run(SCRIPT, ["conventions", "--all"], proj, cfg)
+        check("expired" not in r.stdout, f"CP-8f: old sightings expire: {r.stdout}")
+        cands = checkpoint.candidates(proj / CHANGES, "2026-12-01")
+        check(cands and cands[0]["ready"] and len(cands[0]["tasks"]) == 2, f"CP-8g: candidates(): {cands}")
+
     if fails:
         print("\n".join(f"✗ {f}" for f in fails))
         return 1

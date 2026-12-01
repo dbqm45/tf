@@ -320,6 +320,32 @@ def test_project_record_non_ascii(tmp: Path) -> None:
     check(r.returncode == 0 and not r.stdout.strip(), f"project_record PreCompact: no stdout, exit 0: {r.stdout[:80]!r}")
 
 
+# --- project_record: after a compaction the state comes from the files -------------------------------------------------
+
+def test_project_record_compact(tmp: Path) -> None:
+    repo = new_repo(tmp, "compact-proj")
+    r = run("project_record.py", {"hook_event_name": "SessionStart", "source": "compact"}, repo, "--hook-compact")
+    check(r.returncode == 0 and not r.stdout.strip(), f"project_record --hook-compact: nothing active → silent: {r.stdout[:80]!r}")
+    docs = repo / "docs" / "project" / "changes" / "T-1"
+    docs.mkdir(parents=True)
+    (docs / "plan.md").write_text("- [x] S1 — a · files: a.py\n- [ ] S2 — b · files: b.py\n", encoding="utf-8")
+    for key, meta in (("T-1", {"stage": "slices", "updated_at": "2026-12-01T10:00:00+00:00"}),
+                      ("T-2", {"stage": "needs", "needs": "plan", "updated_at": "2026-12-01T11:00:00+00:00"}),
+                      ("T-3", {"stage": "done", "updated_at": "2026-12-01T12:00:00+00:00"})):
+        d = repo / ".tf" / "runs" / key
+        d.mkdir(parents=True)
+        (d / "run.json").write_text(json.dumps({"key": key, "task_dir": f"docs/project/changes/{key}", **meta}),
+                                    encoding="utf-8")
+    (repo / ".tf" / "runs" / "broken").mkdir()
+    (repo / ".tf" / "runs" / "broken" / "run.json").write_text("[", encoding="utf-8")
+    r = run("project_record.py", {"hook_event_name": "SessionStart", "source": "compact"}, repo, "--hook-compact")
+    out = r.stdout
+    check(r.returncode == 0 and "/tf-task T-1: stage slices · next slice S2" in out
+          and "/tf-task T-2: stage needs — waits for the human (plan)" in out and "T-3" not in out
+          and out.index("T-2") < out.index("T-1") and "tf-task/SKILL.md" in out and "run_state.py brief" in out,
+          f"project_record --hook-compact: active runs, newest first, the next slice, the rules and the gate: {out!r} {r.stderr[-200:]!r}")
+
+
 # --- start-of-session hooks: bad environment values ---------------------------------------------------------------------
 
 def test_session_start_env(tmp: Path) -> None:
@@ -361,6 +387,7 @@ def main() -> int:
         test_guard_paths(tmp)
         test_guard_bash_edges(tmp)
         test_project_record_non_ascii(tmp)
+        test_project_record_compact(tmp)
         test_session_start_env(tmp)
     test_registration()
     if FAILS:

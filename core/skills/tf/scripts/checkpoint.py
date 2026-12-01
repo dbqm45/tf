@@ -266,3 +266,42 @@ def compose(*, run_dir: str, meta: dict, task: dict, spec_md: str, plan_md: str,
 def revision_notes(meta: dict, target: str | None = None) -> list[str]:
     return [one_line(r.get("note"), 400) for r in meta.get("revisions") or []
             if isinstance(r, dict) and (target is None or r.get("target") == target)]
+
+
+# ---- standard candidates: a convention seen in several tasks ---------------------------------------------------------
+# A run never edits the project's standards. A convention the code follows and no standard names is recorded as a
+# candidate in the task's directory (`conventions.jsonl`, committed with the task files, so it reaches other branches
+# through merges). It is proposed to the human only once seen in CANDIDATE_TASKS different tasks within CANDIDATE_DAYS.
+CANDIDATE_TASKS = 2
+CANDIDATE_DAYS = 180
+CONVENTIONS = "conventions.jsonl"
+
+
+def rule_id(text: str) -> str:
+    """The same rule written a little differently is one candidate: lower case, letters and digits only."""
+    return " ".join(re.findall(r"[0-9a-ząćęłńóśźż]+", str(text or "").lower()))[:160]
+
+
+def candidates(changes_dir: Path, today: str) -> list[dict]:
+    """Candidates across the tasks in docs/project/changes/*/conventions.jsonl: [{rule, tasks, evidence, ready}],
+    the most seen first. `today` (YYYY-MM-DD) is passed in, so the result does not depend on the clock."""
+    from datetime import date, timedelta
+    try:
+        cutoff = (date.fromisoformat(today) - timedelta(days=CANDIDATE_DAYS)).isoformat()
+    except ValueError:
+        cutoff = ""
+    found: dict[str, dict] = {}
+    for f in sorted(changes_dir.glob(f"*/{CONVENTIONS}")):
+        for e in events(read(f)):
+            rid = rule_id(e.get("text"))
+            if not rid or str(e.get("at", ""))[:10] < cutoff:
+                continue
+            c = found.setdefault(rid, {"rule": one_line(e.get("text"), 300), "tasks": [], "evidence": []})
+            if f.parent.name not in c["tasks"]:
+                c["tasks"].append(f.parent.name)
+            if e.get("evidence") and len(c["evidence"]) < 4:
+                c["evidence"].append(one_line(e["evidence"], 120))
+    out = sorted(found.values(), key=lambda c: (-len(c["tasks"]), c["rule"]))
+    for c in out:
+        c["ready"] = len(c["tasks"]) >= CANDIDATE_TASKS
+    return out

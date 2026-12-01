@@ -40,6 +40,9 @@ and the dashboard generator. The state is written by the script, not the model �
   python3 .claude/skills/tf/scripts/run_state.py push <run-directory> --by human:<id> [--remote <name>]   # after "Yes, push"
   python3 .claude/skills/tf/scripts/run_state.py revert <run-directory> --by human:<id>   # back to before /tf-task
   python3 .claude/skills/tf/scripts/run_state.py next <katalog-przebiegu>
+  python3 .claude/skills/tf/scripts/run_state.py convention <run-directory> "<rule>" --evidence <file:line>   # a standard candidate
+  python3 .claude/skills/tf/scripts/run_state.py conventions [--all]        # candidates seen in 2+ tasks (--all: every one)
+  python3 .claude/skills/tf/scripts/run_state.py profile                    # the project profile for reviewers (config `project`)
   python3 .claude/skills/tf/scripts/run_state.py brief <run-directory>       # the checkpoint for the human, composed from files
   python3 .claude/skills/tf/scripts/run_state.py revise <run-directory> spec|plan --note "<the human's note>" --by human:<id>
   python3 .claude/skills/tf/scripts/run_state.py dashboard [--no-cost] [--out FILE] [--open]
@@ -138,6 +141,12 @@ Next, Review (the files to read), Open risks (parked.md, the spec's open questio
 green evidence, a red whole suite, a factory changed under the run), Fixed by the run (important review findings),
 Decided by the run (the approach, the flag, the human's answers, revisions — each with who decided), then the question
 with the recommended answer first. `plan` prints it at the plan gate (without --auto), `close` before the PR question.
+
+`convention` records a standard candidate: a convention the code follows (with `file:line` evidence) that no standard or
+add-on decision names. A run never edits the standards; the candidate goes to the task's `conventions.jsonl` (committed
+with the task files). `conventions` counts them across the tasks of docs/project/changes/: one seen in
+`checkpoint.CANDIDATE_TASKS` different tasks (within `CANDIDATE_DAYS`) is ready to propose to the human, and the brief
+before the PR lists it.
 
 `revise` is the human's "change it" at the plan gate: the note (verbatim, with `--by human:<id>`) goes to events.jsonl and
 run.json `revisions`, the run goes back to the step that wrote the document (`spec` → intake, `plan` → plan); the
@@ -930,6 +939,7 @@ def cmd_panel(run_dir: Path, record: list[str] | None, note: str, base: str | No
         state = f"{done.get('verdict')}" + (f" — {as_data(done['note'], 200)}" if done.get("note") else "") if done else "no verdict"
         print(f"- {name}: {state}\n  commission: {brief.format(spec=spec, base=found)}\n  record: run_state.py panel {run_dir} "
               f"--record {name} pass|fail --note \"<the most important finding>\"")
+    print(profile_line(project) + " (give it to each reviewer)")
     print("Verdict FAIL → a fix in a new commit, then the review again (the verdict concerns a commit).")
     return 0
 
@@ -1245,6 +1255,83 @@ def loop_setting(project: Path, name: str) -> bool:
     """The `loop.<name>` switch after composing the configuration layers (engine ← company ← project ← person, packs.work_style);
     an older installation without work_style — engine and project; without configuration — off."""
     return loop_value(project, name) is True
+
+
+PROFILE_KEYS = ("kind", "exposure", "data", "deploy", "scale", "ui")
+
+
+def project_profile(project: Path) -> dict:
+    """The `project` key after the configuration layers (factory ← company ← team ← project): what the project is."""
+    for base in (next((p for p in Path(__file__).resolve().parents if (p / ".tf" / "factory" / "packs.py").is_file()),
+                      project), project):
+        try:
+            spec = importlib.util.spec_from_file_location("tf_packs_profile", base / ".tf" / "factory" / "packs.py")
+            packs = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(packs)
+            value = packs.load_config(project).get("project")
+            return {k: v for k, v in value.items() if v not in (None, "", [], {})} if isinstance(value, dict) else {}
+        except Exception:  # noqa: BLE001 — no engine or an unreadable configuration: an unknown profile
+            continue
+    return {}
+
+
+def profile_line(project: Path) -> str:
+    prof = project_profile(project)
+    if not prof:
+        return ("Project profile: not set — reviewers judge as usual. A human sets it in .tf/config/config.yaml, key "
+                "`project` (" + ", ".join(PROFILE_KEYS) + "; examples in .tf/factory/config.yaml).")
+    known = [f"{k}: {checkpoint.one_line(prof[k], 60)}" for k in PROFILE_KEYS if k in prof]
+    other = [f"{k}: {checkpoint.one_line(v, 60)}" for k, v in sorted(prof.items()) if k not in PROFILE_KEYS]
+    return "Project profile: " + " · ".join(known + other) + " — judge risks for this project, not an imagined one."
+
+
+def cmd_convention(run_dir: Path, rule: str, evidence: str, project: Path) -> int:
+    meta = load(run_dir)
+    if meta is None:
+        return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
+    if not meta.get("key"):
+        return no_task(meta)
+    rule = " ".join(rule.split())
+    if not checkpoint.rule_id(rule) or not re.search(r"\S+:\d+", evidence or ""):
+        return fail("give the rule in one sentence and its evidence: --evidence <file:line> (where the code follows it).")
+    docs = run_report.docs_dir(run_dir, meta)
+    known = {checkpoint.rule_id(e.get("text")) for e in checkpoint.events(checkpoint.read(docs / checkpoint.CONVENTIONS))}
+    if checkpoint.rule_id(rule) in known:
+        print("✓ already recorded in this task")
+        return 0
+    with (docs / checkpoint.CONVENTIONS).open("a", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps({"at": now_iso(), "text": rule[:300], "evidence": " ".join(evidence.split())[:200],
+                            "by": "process:tf"}, ensure_ascii=False) + "\n")
+    seen = next((c for c in checkpoint.candidates(project / run_report.CHANGES, now_iso()[:10])
+                 if checkpoint.rule_id(c["rule"]) == checkpoint.rule_id(rule)), None)
+    n = len(seen["tasks"]) if seen else 1
+    print(f"✓ standard candidate recorded (seen in {n} task(s); proposed to the human from {checkpoint.CANDIDATE_TASKS})")
+    return 0
+
+
+def candidate_lines(project: Path, everything: bool = False) -> list[str]:
+    found = checkpoint.candidates(project / run_report.CHANGES, now_iso()[:10])
+    shown = [c for c in found if everything or c["ready"]]
+    return [f"- {c['rule']} — seen in {len(c['tasks'])} task(s): {', '.join(c['tasks'][:4])}"
+            + (f" · e.g. {c['evidence'][0]}" if c["evidence"] else "") for c in shown]
+
+
+def cmd_conventions(project: Path, everything: bool) -> int:
+    lines = candidate_lines(project, everything)
+    if not lines:
+        print(f"No standard candidates seen in {checkpoint.CANDIDATE_TASKS}+ tasks yet." if not everything
+              else "No standard candidates recorded.")
+        return 0
+    print(("Standard candidates" if everything else f"Standard candidates seen in {checkpoint.CANDIDATE_TASKS}+ tasks")
+          + " — the human decides; an accepted one goes to the project's standards (the standards add-on or "
+            "docs/project/00-reconstruction/standards), a rejected one to docs/project/lessons.md:")
+    print("\n".join(lines))
+    return 0
+
+
+def cmd_profile(project: Path) -> int:
+    print(profile_line(project))
+    return 0
 
 
 def loop_value(project: Path, name: str):
@@ -3094,6 +3181,11 @@ def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = Fal
     meta = load(run_dir) or meta
     if meta.get("key"):
         print("\n".join(brief_lines(run_dir, project, meta)))
+        ready = candidate_lines(project)
+        if ready:
+            print(f"Standard candidates seen in {checkpoint.CANDIDATE_TASKS}+ tasks (name them to the human after the PR "
+                  "question; they decide):")
+            print("\n".join(ready))
     print("Next: the push and the PR (git-questions: the human's consent; in Auto `run_state.py push` follows the "
           "policy), then `run_state.py stage <directory> done --pr <number>`")
     return 0
@@ -3208,6 +3300,13 @@ def main(argv: list[str]) -> int:
     qa.add_argument("--by", default=None)
     nx = sub.add_parser("next")
     nx.add_argument("run_dir")
+    cv = sub.add_parser("convention", help="record a standard candidate: a convention the code follows, with evidence")
+    cv.add_argument("run_dir")
+    cv.add_argument("rule")
+    cv.add_argument("--evidence", default="")
+    cvs = sub.add_parser("conventions", help="standard candidates seen in several tasks")
+    cvs.add_argument("--all", action="store_true")
+    sub.add_parser("profile", help="the project profile for reviewers (the `project` configuration key)")
     bf = sub.add_parser("brief", help="the checkpoint for the human, composed from the task's files")
     bf.add_argument("run_dir")
     rvs = sub.add_parser("revise", help="the human's note at the plan gate: back to the step that wrote spec.md or plan.md")
@@ -3327,6 +3426,12 @@ def main(argv: list[str]) -> int:
         return cmd_qa(Path(args.run_dir), args.question, args.answer, args.by, project)
     if args.cmd == "next":
         return cmd_next(Path(args.run_dir), project)
+    if args.cmd == "convention":
+        return cmd_convention(Path(args.run_dir), args.rule, args.evidence, project)
+    if args.cmd == "conventions":
+        return cmd_conventions(project, args.all)
+    if args.cmd == "profile":
+        return cmd_profile(project)
     if args.cmd == "brief":
         return cmd_brief(Path(args.run_dir), project)
     if args.cmd == "revise":

@@ -22,8 +22,8 @@ An idea without `--design` ("let's design…", "no code yet") does not start the
 
 ## An issue from a tracker
 The human does not give the tool's name — `/tf-task EBO-1236` is enough.
-0. **Jira with access data in the environment:** `resolve` then gives a ready command
-   `run_report.py start --key EBO-1236 --from-tracker`. The script reads the issue (one request, read only)
+0. **Jira with access data in the environment, or a GitHub issue with `gh` installed:** `resolve` then gives a ready
+   command `run_report.py start --key EBO-1236 --from-tracker` (GitHub: `--key GH-17 … --source <address>`; `gh`'s own login). The script reads the issue (one request, read only)
    and itself writes `ticket.md` with the title, the source, the date and the content — you add nothing. When the script refuses (missing
    variables, a wrong token, no such issue), you tell the human in one sentence why and go with point 3.
    You do not set, print or read the variables with access data.

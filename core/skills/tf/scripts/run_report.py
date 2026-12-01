@@ -7,7 +7,7 @@ A task run („task → PR”, skill tf): the run directory and the cost report.
         # cooldown, the story branch and the intake stage in the same call (a dirty tree → a recorded STOP, exit 3); a task
         # created by `tf task start` (task.json, no run, no plan) is adopted, not refused
   python3 .claude/skills/tf/scripts/run_report.py start --task TSK-57 [--change CHG-12] ["<title>"]   # a cut from a pdi change plan
-  python3 .claude/skills/tf/scripts/run_report.py start --key EBO-1236 --from-tracker ["<title>"] [--refresh]   # the script fetches the content from Jira
+  python3 .claude/skills/tf/scripts/run_report.py start --key EBO-1236 --from-tracker ["<title>"] [--refresh]   # the script fetches the content from Jira (GH-n: GitHub through gh)
   python3 .claude/skills/tf/scripts/run_report.py status <run-directory> [--session ID]   # one line: cost, time, plan
   python3 .claude/skills/tf/scripts/run_report.py finish <run-directory> [--session ID] [--json]
 
@@ -1258,7 +1258,7 @@ def main(argv: list[str]) -> int:
                 return 2
             began = datetime.now(timezone.utc).isoformat(timespec="seconds")
             try:
-                ticket = intake.fetch_jira(project, args.key)
+                ticket = intake.fetch_issue(project, args.key, args.source)
             except intake.FetchError as e:
                 print(f"✗ {e}. Another way: {intake.fallback(args.key.upper())}; then run start with --story.")
                 return 2
