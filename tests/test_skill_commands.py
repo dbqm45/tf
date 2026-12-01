@@ -376,6 +376,7 @@ TF_ROUTES: dict[str, tuple[str | None, list[str]]] = {
     "code": (".tf/factory/tf.py", []),
     "cloud-setup": (".tf/factory/tf.py", []),
     "work": (".tf/factory/work.py", []),
+    "suite": (".tf/factory/suite_events.py", []),
     "cooldown": (".claude/skills/tf/scripts/security_scan.py", ["cooldown"]),
     "addon": (".tf/factory/addons.py", []),
     "learn": (".tf/factory/addons.py", ["learn"]),
