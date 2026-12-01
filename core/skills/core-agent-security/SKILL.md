@@ -74,8 +74,10 @@ system files, logs that vanished, the agent itself reading keys or sending data 
   A task that cannot be done inside the scope → STOP and report; "not possible within scope" is a valid result.
 
 ### 4a. Skills, plugins and MCP servers from foreign sources
-1. `python3 .tf/factory/skill_audit.py <skill-dir>` — exit 2 = high-severity findings, no install without an
-   explanation; exit 0 does **not** mean safe.
+1. `python3 .tf/factory/skill_audit.py <skill-dir> --level provenance` (standard: `.tf/factory/SKILL_SECURITY.md`) —
+   exit 2 = high-severity findings, no install without an explanation; exit 0 does **not** mean safe. A foreign skill
+   carries `skill-origin.json` (source, sha, license); `--upstream <local copy of the original>` shows what was added.
+   After reading it: `--record --by human:<id>` (class B); `tf doctor` lists foreign skills without a current verdict.
 2. Read every file: SKILL.md, scripts, helpers. Look for fetch-and-execute, file uploads, `eval`, reads of `~/.ssh` or
    `.env`, network calls, operations unrelated to the stated purpose.
 3. The header: `allowed-tools` works without asking, also in an untrusted directory and in `claude -p` (reject
