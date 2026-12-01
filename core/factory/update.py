@@ -140,12 +140,38 @@ def latest_tag(url: str, timeout: float | None = None) -> str | None:
     return max(tags, key=cmp_to_key(newer_than))
 
 
-def auto_target(tags: list[str], current: str, skip=()) -> tuple[str | None, str | None]:
+def version_pin(root: Path = ROOT) -> str | None:
+    """`update.pin` from the configuration layers (the company pins the factory version, decision 5 of the Suite plan):
+    X.Y.Z, or None when empty or not a version."""
+    try:
+        spec = importlib.util.spec_from_file_location("tf_packs_pin", Path(__file__).resolve().parent / "packs.py")
+        packs = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(packs)
+        value = str((packs.load_config(root).get("update") or {}).get("pin") or "").strip()
+    except Exception:  # noqa: BLE001 — an unreadable configuration means: no pin
+        return None
+    return value.lstrip("v") if re.fullmatch(r"v?\d+\.\d+\.\d+", value) else None
+
+
+def release_ref(url: str, timeout: float | None = None, quiet: bool = False) -> str | None:
+    """The release tag to fetch: the pinned version (`update.pin`) or the highest release."""
+    pin = version_pin()
+    if pin:
+        if not quiet:
+            print(f"ℹ Pinned release: v{pin} (update.pin).")
+        return f"v{pin}"
+    return latest_tag(url, timeout)
+
+
+def auto_target(tags: list[str], current: str, skip=(), pin: str | None = None) -> tuple[str | None, str | None]:
     """(the auto-update target, the highest newer MAJOR release): the target is the highest PATCH/MINOR release newer than `current`
-    within the same major version, skipping versions from `skip`; the auto-updater only reports MAJOR."""
+    within the same major version, skipping versions from `skip`; the auto-updater only reports MAJOR. With `pin`
+    (`update.pin`) nothing above the pinned version is a target or reported."""
     from functools import cmp_to_key
     key = cmp_to_key(newer_than)
     versions = [t[1:] for t in tags if re.fullmatch(r"v\d+\.\d+\.\d+", t)]
+    if pin:
+        versions = [v for v in versions if newer_than(v, pin) <= 0]
     newer = [v for v in versions if newer_than(v, current) > 0]
     same = [v for v in newer if vtuple(v)[0] == vtuple(current)[0] and v not in skip]
     major = [v for v in newer if vtuple(v)[0] > vtuple(current)[0]]
@@ -181,9 +207,11 @@ def fetch(src: str, tmp: Path, meta_only: bool = False) -> Path:
     if is_git(src):
         url, _, ref = src.partition("#")
         if not ref:
-            ref = latest_tag(url) or ""
-            print(f"ℹ Latest release: {ref} (unreleased changes: {url}#main)." if ref
-                  else "ℹ The repository has no vX.Y.Z release tags — fetching the default branch.")
+            pinned = version_pin()
+            ref = release_ref(url) or ""
+            if not pinned:
+                print(f"ℹ Latest release: {ref} (unreleased changes: {url}#main)." if ref
+                      else "ℹ The repository has no vX.Y.Z release tags — fetching the default branch.")
         if meta_only and _sparse_clone(url, ref, tmp / "meta"):
             base = tmp / "meta"
         else:
@@ -232,7 +260,7 @@ def available_version(src: str, timeout: float = 5) -> str | None:
         url, _, ref = src.partition("#")
         if ref:
             return None
-        tag = latest_tag(url, timeout=timeout)
+        tag = release_ref(url, timeout=timeout, quiet=True)
         return tag.lstrip("v") if tag else None
     p = Path(src).expanduser()
     try:
@@ -587,7 +615,7 @@ def _auto_run(root: Path, manifest: dict, env, now: float, timeout: float) -> di
         return {"status": "offline"}
     current = manifest.get("version", "0.0.0")
     skip = [e.get("to") for e in _log(root) if e.get("status") in SKIP_STATUSES]
-    target, major = auto_target(tags, current, skip)
+    target, major = auto_target(tags, current, skip, pin=version_pin())
     if not target:
         return {"status": "none", "major": major}
     entry = {"ts": int(now), "from": current, "to": target, "major": major}
@@ -746,7 +774,7 @@ def ci_run(root: Path, src: str, env: dict | None = None) -> int:
     if tags is None:
         print(f"✗ Could not read releases from {src}.")
         return 1
-    target, major = auto_target(tags, current)
+    target, major = auto_target(tags, current, pin=version_pin())
     if major:
         print(f"⚠ MAJOR release {major} available — not installed automatically (run python3 .tf/factory/update.py locally).")
     if not target:
@@ -858,7 +886,7 @@ def start_auto(root: Path, env: dict | None = None, cache_dir: Path | None = Non
             pass
         current = manifest.get("version", "0.0.0")
         skip = [e.get("to") for e in _log(root) if e.get("status") in SKIP_STATUSES]
-        target, _ = auto_target(tags or [], current, skip)
+        target, _ = auto_target(tags or [], current, skip, pin=version_pin())
         if not target:
             return None
         (spawn or _spawn)([sys.executable, str(root / ".tf" / "factory" / "update.py"), "--auto-run"], root)

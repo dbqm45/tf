@@ -790,6 +790,13 @@ def cmd_doctor(fix: bool, repo: str | None) -> int:
                            errors="replace", env={**os.environ, "CLAUDE_PROJECT_DIR": str(Path.cwd())})
         if i.stdout.strip():
             print(i.stdout.strip())
+    try:   # the company's pinned factory version (update.pin, decision 5 of the Suite plan) — a warning only
+        pin = project_module("update").version_pin(Path.cwd())
+        installed = (Path(".tf") / "factory" / "VERSION").read_text(encoding="utf-8").strip()
+        if pin and pin != installed:
+            print(f"⚠ the company pins tf {pin} (update.pin); installed {installed} — tf update brings exactly {pin}")
+    except Exception:  # noqa: BLE001 — an older engine without update.pin
+        pass
     audit = Path(".tf") / "factory" / "skill_audit.py"
     own_skills = Path(".claude") / "skills"
     if audit.is_file() and own_skills.is_dir() and any(own_skills.glob("*/skill-origin.json")):

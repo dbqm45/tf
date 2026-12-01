@@ -17,23 +17,17 @@ title only. Standard library only.
 """
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 import os
 import re
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 HOOK = "run_report"
 CONTRACT_VERSION = "0.27.0"
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 TIMEOUT_S = 4
 STATE_DIR = Path(".tf") / "cache" / "run-report"
 RUN_ID = re.compile(r"[^A-Za-z0-9._-]")
@@ -125,18 +119,22 @@ def build(kind: str, hook: dict, root: Path, env: dict[str, str], state: dict) -
 
 
 def post(event: dict, env: dict[str, str]) -> int:
-    """Signed like phase_run.post_event: `x-pdi-signature: v1=<HMAC-SHA256(secret, "<ts>.<body>")>`."""
-    base = env["PDI_EVENTS_URL"].rstrip("/")
-    url = urllib.parse.urlsplit(base)
-    if not (url.scheme == "https" or (url.scheme == "http" and url.hostname in LOCAL_HOSTS)):
-        raise ValueError("PDI_EVENTS_URL must be https:// (http only for localhost)")
+    """Signed like phase_run.post_event: `x-pdi-signature: v1=<HMAC-SHA256(secret, "<ts>.<body>")>`, by the engine's
+    shared helper (`.tf/factory/event_post.py`, the same scheme as the Suite run events)."""
+    import importlib.util
+    bases = [*Path(__file__).resolve().parents, Path(env.get("CLAUDE_PROJECT_DIR") or ".")]
+    helper = next((b / d / "event_post.py" for b in bases for d in (Path(".tf") / "factory", Path("core") / "factory")
+                   if (b / d / "event_post.py").is_file()), Path(".tf") / "factory" / "event_post.py")
+    spec = importlib.util.spec_from_file_location("tf_event_post_pdi", helper)
+    ep = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ep)   # no engine: FileNotFoundError → recorded by main(), the session goes on
     body = json.dumps(event, ensure_ascii=False).encode()
-    ts = str(int(time.time()))
-    sig = "v1=" + hmac.new(env["PDI_TF_SIGNING_SECRET"].encode(), ts.encode() + b"." + body, hashlib.sha256).hexdigest()
-    req = urllib.request.Request(f"{base}/events/tf", data=body, method="POST", headers={
-        "content-type": "application/json", "x-pdi-timestamp": ts, "x-pdi-event": event["type"], "x-pdi-signature": sig})
-    with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:  # noqa: S310 — address checked above
-        return resp.status
+    url = env["PDI_EVENTS_URL"].rstrip("/")
+    try:
+        ep.check_url(url)
+    except ValueError:
+        raise ValueError("PDI_EVENTS_URL must be https:// (http only for localhost)") from None
+    return ep.post_signed(f"{url}/events/tf", body, env["PDI_TF_SIGNING_SECRET"], "pdi", event["type"], TIMEOUT_S)
 
 
 KINDS = {"SessionStart": "run.started", "Stop": "run.progress", "SessionEnd": "run.finished"}
