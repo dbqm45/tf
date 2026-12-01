@@ -119,15 +119,17 @@ fabryki działają w milisekundach. Jedyny odczuwalny koszt Pythona to start pro
 Na jedno wywołanie narzędzia uruchamia się kilka procesów: Edit/Write 6 (przed: `guard_paths`, `tdd_guard`; po:
 `scan_secrets`, `project_record`, `skill_change_guard`, `tdd_guard`), Bash 4, Read 3. Zysk jest rzędu kilku procent czasu
 przebiegu, więc niski priorytet.
-- [ ] **Pomiar, zanim cokolwiek zmienimy:** czy Claude Code uruchamia pasujące hooki jednego zdarzenia równolegle
+- [x] (2026-12-01, `docs/evals/2026-12-01-pomiar-hookow.md`: hooki biegną równolegle także między grupami; narzut ~1,3–1,4%
+  przebiegu; dyspozytor byłby wolniejszy w czasie ściany — nie budujemy) **Pomiar, zanim cokolwiek zmienimy:** czy Claude Code uruchamia pasujące hooki jednego zdarzenia równolegle
   [niezweryfikowane dla obecnej wersji] — wtedy czas ściany to najwolniejszy hook, a dyspozytor oszczędza głównie CPU;
   narzut hooków na prawdziwym przebiegu (`tools/stress.py`, przebieg z hookami i z `TF_*`/ustawieniem wyłączającym
   hooki, ten sam scenariusz).
-- [ ] Jeśli narzut > ~3% czasu przebiegu: **jeden proces-dyspozytor na zdarzenie** (`core/hooks/dispatch.py <zdarzenie>`)
+- [x] (2026-12-01: odrzucone po pomiarze — narzut ~1,4% < 3%, a równoległe hooki są szybsze niż jeden proces po kolei) Jeśli narzut > ~3% czasu przebiegu: **jeden proces-dyspozytor na zdarzenie** (`core/hooks/dispatch.py <zdarzenie>`)
   importuje potrzebne hooki jako moduły i wywołuje je po kolei w jednym procesie; zachowuje kolejność, `onFailure`
   strażników bezpieczeństwa (`guard_bash`, `guard_paths`, `cleanroom_guard` — błąd jednego nie może otworzyć innym)
   i osobne limity czasu; testy hooków (`test_hooks*.py`) działają bez zmian na obu drogach.
-- [ ] Tańsze niezależnie od dyspozytora: leniwe importy w najwolniejszych hookach (najpierw `read_gate.py`).
+- [ ] Przy okazji zmian w tych hookach: leniwe importy w najwolniejszych (`read_gate.py`, `agents_pause.py`, ~45 ms);
+  zysk ~0,3% przebiegu, więc bez osobnej pracy.
 
 ## Audyt bezpieczeństwa skilli (prośba właściciela 2026-12-01)
 Ocena skilla nie tylko „czy działa”, ale „czy nie czyta, czego nie powinien, nie włącza się, gdzie nie powinien, nie jest
