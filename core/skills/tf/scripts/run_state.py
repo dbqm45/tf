@@ -1952,6 +1952,7 @@ def pr_body(run_dir: Path, meta: dict, project: Path, base: str | None) -> tuple
     out += visual_section(visual_check(run_dir, docs, project, found or None), project, run_dir)
     out += tried_section(docs, task.get("weight"))
     out += full_suite_section(docs)
+    out += regression_section(docs)
 
     sysdiff = (engine_md(project, "system_diff.py", "--md", *base_args) or "").splitlines()
     out += ["", "## System diff", ""]
@@ -2915,6 +2916,98 @@ def plan_file_refusal(run_dir: Path, project: Path) -> int:
                    f"; move it to {rel} (the task's plan lives in git, next to spec.md)" if stray else ""))
 
 
+FIX_TITLE = re.compile(r"^fix(\([^)]*\))?!?:", re.I)
+REGRESSION = "regression.json"
+
+
+def prove_fixes(project: Path, key: str, base: str) -> list[dict]:
+    """A fix slice's test is proven to catch the bug: its code files go back to before the slice's commit, the slice's
+    tests run with the project's gate command (never a command from the evidence) and must FAIL; then the files come back
+    byte for byte (superpowers verification-before-completion). A slice is a fix by its commit title (`fix…:`). Files with
+    uncommitted changes are never touched — the slice is skipped. proven: True (red without the fix), False (still green
+    — the test does not catch the bug), None (not checked, see note)."""
+    api, rows = task_api(project), []
+    for sid, commit in sorted(slice_commits(project, base).items()):
+        sha, _, title = commit.partition(" ")
+        if not FIX_TITLE.match(title):
+            continue
+        files = slice_files(project, key, sid)
+        code = [f for f in files if not TEST_FILE.search(f)]
+        row = {"slice": sid, "commit": sha, "proven": None, "note": ""}
+        rows.append(row)
+        dirty = subprocess.run(["git", "-C", str(project), "status", "--porcelain", "--", *code],
+                               capture_output=True, text=True).stdout.strip() if code else ""
+        tests = len(files) - len(code)
+        command = api.gate_command(project, files, False)[0] if api and code and tests else None
+        if dirty or not command:
+            row["note"] = ("uncommitted changes in its files" if dirty else "no evidence of the slice" if not files else
+                           "no test file in the slice" if not tests else "no code file in the slice" if not code else
+                           "no gate command (.claude/quality-gate.json)")
+            continue
+        saved: dict[str, bytes | None] = {}
+        try:
+            for f in code:
+                target = project / f
+                saved[f] = target.read_bytes() if target.is_file() else None
+                old = subprocess.run(["git", "-C", str(project), "show", f"{sha}^:{f}"], capture_output=True)
+                if old.returncode == 0:
+                    target.write_bytes(old.stdout)
+                elif target.is_file():
+                    target.unlink()                     # new in the fix: without the fix it is not there
+            rc, out = api.run_command(project, command, 600)
+        finally:
+            for f, data in saved.items():
+                target = project / f
+                if data is None:
+                    target.unlink(missing_ok=True)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(data)
+        row.update(proven=rc != 0, command=scrub(command)[:400], exit_code=rc,
+                   output=scrub("\n".join(out.strip().splitlines()[-6:]))[-600:])
+    return rows
+
+
+def record_fix_proof(run_dir: Path, project: Path, base: str | None) -> None:
+    """close: prove_fixes → evidence/regression.json and one line per fix slice. It does not block: a test that passes
+    without the fix is the model's to strengthen (a test that reproduces the bug) and the PR description says so."""
+    meta = load(run_dir) or {}
+    if not meta.get("key"):
+        return
+    b = pick_base(project, base)
+    rows = prove_fixes(project, meta["key"], b) if b else []
+    if not rows:
+        return
+    target = run_report.docs_dir(run_dir, meta) / "evidence" / REGRESSION
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes((json.dumps(rows, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+    for r in rows:
+        if r["proven"]:
+            print(f"✓ {r['slice']}: the regression test fails without the fix (exit {r['exit_code']}) — it catches the bug")
+        elif r["proven"] is False:
+            print(f"⚠ {r['slice']}: the tests still pass with the fix taken out — they do not catch the bug; write a test "
+                  f"that reproduces it (red without the fix), then `close` again")
+        else:
+            print(f"⚠ {r['slice']}: regression proof skipped — {r['note']}")
+
+
+def regression_section(docs: Path) -> list[str]:
+    try:
+        rows = json.loads((docs / "evidence" / REGRESSION).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    out = ["", "## Regression proof", "", "The fix's code taken out (the files before the slice's commit), the slice's "
+           "tests run, the code put back:"]
+    for r in rows if isinstance(rows, list) else []:
+        if not isinstance(r, dict):
+            continue
+        state = ("red without the fix — the test catches the bug" if r.get("proven") else
+                 "**still green without the fix — the test does not catch the bug**" if r.get("proven") is False else
+                 f"not checked: {r.get('note', '')}")
+        out.append(f"- {r.get('slice', '?')} ({code_span(str(r.get('commit', '')))}): {state}")
+    return out
+
+
 def refresh_stale_slices(run_dir: Path, project: Path) -> None:
     """A slice whose files changed after its evidence (a later slice added tests to the same file — tf stress r9: 4 runs
     refused at the pr stage, then the model re-ran verify by hand): `tf task verify` runs again on the final tree with the
@@ -2953,6 +3046,7 @@ def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = Fal
         print("⚠ close: the change was not tried as a user would (`run_state.py try`) — the PR description says so")
     refresh_stale_slices(run_dir, project)
     run_full_suite(run_dir, project)
+    record_fix_proof(run_dir, project, base)
     rc = cmd_trace(run_dir, base, project)
     if rc not in (0, None):
         print("✗ close: the criteria trace has an error — fix the test (a criterion without a test or a foreign AC-n), "
