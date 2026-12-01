@@ -165,7 +165,9 @@ przez `gh` (`intake.py fetch GH-n`), `run_state.py update-branch`. Pominięte ś
 ## Fabryka w DI Suite — etap 1 (decyzja właściciela 2026-12-01)
 Terminal u developera, podgląd i raporty w Suite (dashboard w wyglądzie Suite), retencja danych ustawiana przez firmę.
 Plan: `docs/plans/2026-12-01-suite-etap-1.md`.
-- [ ] S1 kontrakt danych przebiegu `suite-run` 1.0 · [ ] S2 kolejka zdarzeń `.tf/outbox/` · [ ] S3 wysyłka (makieta)
+- [x] S1 kontrakt danych przebiegu `suite-run` 1.0 · [x] S2 kolejka zdarzeń `.tf/outbox/` · [x] S3 wysyłka (makieta)
+  (2026-12-01: `core/factory/suite_events.py`, hook `suite_flush.py`, `tf suite outbox|flush|status`, domyślnie `suite.level: off`;
+  wspólny kod podpisu z hookiem mode-pdi jeszcze nie — ten sam schemat HMAC, osobna implementacja)
 - [ ] S4 `tf login` · [ ] S5 ustawienia firmy z Suite · [ ] S6 wersja fabryki z Suite · [ ] S7 dashboard w Suite
   (S4–S7 czekają na API i tożsamość w Suite)
 - [ ] Decyzje 1–5 z planu (kto rysuje dashboard, domyślny poziom wysyłki, retencje, wspólny kanał z pdi, dystrybucja)

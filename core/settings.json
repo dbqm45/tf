@@ -341,6 +341,14 @@
               "session end"
             ],
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/suite_flush.py"
+            ],
+            "timeout": 10
           }
         ]
       }
@@ -452,6 +460,14 @@
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/quality_gate.py"
             ],
             "timeout": 900
+          },
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/suite_flush.py"
+            ],
+            "timeout": 10
           }
         ]
       }

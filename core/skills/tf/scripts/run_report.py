@@ -948,6 +948,7 @@ def cmd_start(title: str | None, story: str | None, project: Path, task: str | N
     # change spent three turns on it, 99 s against 43 s before)
     for line in start_warnings(project, skip_related=head.split(" ")[0] == "light"):
         print(line, file=sys.stderr)
+    suite_emit(project, "task.started", key, title=title)
     if busy_session(project):
         print("Tip: this session already holds another task — suggest /clear before this one (the run resumes from its "
               "files; old attempts in the context distract the agent and cost tokens).", file=sys.stderr)
@@ -959,6 +960,32 @@ def cmd_start(title: str | None, story: str | None, project: Path, task: str | N
     except Exception:  # noqa: BLE001 — the preview never breaks the run start
         pass
     return 0
+
+
+def suite_emit(project: Path, kind: str, key: str, **fields) -> None:
+    """A run event for DI Suite (`.tf/factory/suite_events.py`); queued only when the project sends at all. Never raises."""
+    try:
+        import importlib.util
+        engine = next((b / ".tf" / "factory" / "suite_events.py" for b in (ROOT, project)
+                       if (b / ".tf" / "factory" / "suite_events.py").is_file()), None)
+        if engine is None:
+            return
+        spec = importlib.util.spec_from_file_location("tf_suite_events", engine)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        if mod.level(project) == "off":
+            return
+        try:
+            task = json.loads((project / CHANGES / key / "task.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            task = {}
+        version = next((b / ".tf" / "factory" / "VERSION" for b in (ROOT, project)
+                        if (b / ".tf" / "factory" / "VERSION").is_file()), None)
+        base = {"key": key, "repo": mod.repo_name(project), "weight": task.get("weight"), "mode": task.get("mode"),
+                "factory_version": version.read_text(encoding="utf-8").strip() if version else None}
+        mod.emit(project, kind, {**base, **fields})
+    except Exception:  # noqa: BLE001 — the view never breaks the loop
+        pass
 
 
 def process_fingerprint() -> dict | None:

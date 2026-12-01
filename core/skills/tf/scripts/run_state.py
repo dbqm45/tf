@@ -806,6 +806,7 @@ def cmd_stage(run_dir: Path, stage: str, needs: str | None, reason: str | None, 
     stamp(meta, stage=stage)
     write_run(run_dir, meta)
     refresh(project)
+    suite_stage(project, run_dir, meta)
     print(f"✓ stage: {stage}" + (f" ({needs})" if needs else ""))
     if meta.get("key") and (stage == "plan" or needs == "plan"):   # the human sees the approach in the plan question
         print(approach_text(run_dir, meta) + (" — show it in the plan question; the human may override it in the answer"
@@ -1628,6 +1629,36 @@ def brief_lines(run_dir: Path, project: Path, meta: dict) -> list[str]:
         parked_md=checkpoint.read(run_dir / "parked.md"), events_list=checkpoint.events(checkpoint.read(docs / "events.jsonl")),
         review=review, slice_states=(view or {}).get("slices"), full_suite=suite,
         drift_line=checkpoint.drift(meta.get("factory")))
+
+
+def suite_stage(project: Path, run_dir: Path, meta: dict) -> None:
+    """The Suite event of a stage change: task.stop, task.finished or task.stage (only when the project sends)."""
+    if not meta.get("key"):
+        return
+    rows = checkpoint.slice_rows(checkpoint.read(run_report.docs_dir(run_dir, meta) / "plan.md"))
+    usage = meta.get("usage") if isinstance(meta.get("usage"), dict) else {}
+    common = {"stage": meta.get("stage"), "slices_total": len(rows), "slices_done": sum(1 for _, ok, _ in rows if ok)}
+    if meta.get("stage") == "needs" and meta.get("needs") == "stop":
+        run_report.suite_emit(project, "task.stop", meta["key"], stop_code=meta.get("stop_code"),
+                              stop_text=meta.get("stop_text"), **common)
+    elif meta.get("stage") == "done":
+        run_report.suite_emit(project, "task.finished", meta["key"], pr=meta.get("pr"), cost_usd=usage.get("cost_usd"),
+                              **common)
+    else:
+        run_report.suite_emit(project, "task.stage", meta["key"], needs=meta.get("needs"), **common)
+
+
+def suite_checkpoint(project: Path, meta: dict, lines: list[str]) -> None:
+    """The Suite event of a checkpoint: counts at the metadata level, the lines from the summary level."""
+    if not meta.get("key"):
+        return
+    def count(title: str) -> int:
+        return next((int(ln.split(": ", 1)[1]) for ln in lines if ln.startswith(title + ": ")
+                     and ln.split(": ", 1)[1].isdigit()), 0)
+    run_report.suite_emit(project, "task.checkpoint", meta["key"], gate=checkpoint.gate_of(meta),
+                          risks=count("Open risks"), decided=count("Decided by the run"), fixed=count("Fixed by the run"),
+                          revisions=len([r for r in meta.get("revisions") or [] if isinstance(r, dict)]),
+                          checkpoint=lines)
 
 
 def cmd_brief(run_dir: Path, project: Path) -> int:
@@ -3031,7 +3062,9 @@ def cmd_plan(run_dir: Path, project: Path, weight: str | None, rationale: str, f
         print(hint)
     meta = load(run_dir) or {}
     if not auto and meta.get("key") and checkpoint.gate_of(meta) == "plan":
-        print("\n".join(brief_lines(run_dir, project, meta)))
+        lines = brief_lines(run_dir, project, meta)
+        print("\n".join(lines))
+        suite_checkpoint(project, meta, lines)
     return 0
 
 
@@ -3259,7 +3292,9 @@ def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = Fal
         return 3
     meta = load(run_dir) or meta
     if meta.get("key"):
-        print("\n".join(brief_lines(run_dir, project, meta)))
+        lines = brief_lines(run_dir, project, meta)
+        print("\n".join(lines))
+        suite_checkpoint(project, meta, lines)
         ready = candidate_lines(project)
         if ready:
             print(f"Standard candidates seen in {checkpoint.CANDIDATE_TASKS}+ tasks (name them to the human after the PR "

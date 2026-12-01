@@ -530,6 +530,15 @@ loop:
   # (median 192 s vs 145 s, $1.05 vs $0.97 — the handoff to the Agent costs more than it saves); `work.model: sonnet` is the faster lever.
   implementer: ""
 
+# DI Suite, stage 1 (.tf/factory/suite_events.py, plan docs/plans/2026-12-01-suite-etap-1.md): the /tf-task loop queues
+# run events in .tf/outbox/ and a Stop hook sends them to Suite. level: off (nothing is queued) | metadata (keys, stages,
+# numbers, codes, times, costs — no text) | summary (+ the title, the checkpoint, the stop reason) | full (+ spec, report).
+# url: the Suite address (or TF_SUITE_URL); the signing secret only from TF_SUITE_SECRET. outbox_max: the queue limit.
+suite:
+  level: off
+  url: ""
+  outbox_max: 500
+
 # The project profile: what the project is, so reviewers (scope-reviewer, security-reviewer, the panel) judge risks for
 # this project, not an imagined one — a local CLI is not asked for rate limiting. Set it in .tf/config/config.yaml
 # (a company overlay may give defaults); free words, the usual ones in brackets. Empty = unknown: reviewers judge as before.

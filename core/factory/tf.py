@@ -28,6 +28,7 @@ tf — the team factory command: install, update, packs, health check (standard 
                               # your own skill from the template, with a scenario file (.tf/factory/build.py new-skill)
   tf skill check <name>       # quality gate of a skill: structure, scenarios, audit (.tf/factory/skill_gate.py)
   tf skill audit <directory>  # security audit of a skill, before you use a foreign one (.tf/factory/skill_audit.py)
+  tf suite outbox|flush|status  # run events for DI Suite: the queue, sending it, the settings (.tf/factory/suite_events.py)
   tf uninstall [--dry-run] [--yes] [--force]   # remove the factory from this project (keeps your files; --force removes
                               # them too); backup in ~/.tf/backups/
   tf style [<name>] [--here]  # your work style: autonomous | step-by-step | conversation; no name — show the current one;
@@ -900,6 +901,11 @@ def main(argv: list[str]) -> int:
                   '  e.g. tf new skill app-invoices "Use for corrective invoices — numbering, tax rates. Not for payments."')
             return 2
         return engine("build.py", ["new-skill", *rest[1:]])
+    if cmd == "suite":
+        if not rest or rest[0] not in ("outbox", "flush", "status"):
+            print("✗ Usage: tf suite outbox [--json] | tf suite flush | tf suite status")
+            return 2
+        return engine("suite_events.py", rest)
     if cmd == "skill":
         scripts = {"check": "skill_gate.py", "audit": "skill_audit.py"}
         if len(rest) < 2 or rest[0] not in scripts:
