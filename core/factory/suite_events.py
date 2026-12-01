@@ -41,6 +41,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+os.environ.setdefault("PYTHONUTF8", "1")  # child processes (git) also write and read UTF-8
 
 CONTRACT = "suite-run/1.0"
 LEVELS = ("off", "metadata", "summary", "full")
