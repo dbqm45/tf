@@ -112,6 +112,26 @@ rozszerza fabrykę i niczego w niej nie zmienia, dopóki ktoś tego nie włączy
 - [ ] **Pola opisu modelu** (`provider`, `regions`, `data`, `contract`) są dziś tylko dla ludzi. Gdy powstanie
   rejestr AI (pdi: DI AI Registry), uzgodnić z nim format, zamiast rozwijać własny.
 
+## Inspiracje z Maister (SkillPanel/maister 3.0.0) — porównanie 2026-12-01
+Zrobione na gałęzi `claude/bold-goldberg-crvmu5`: raport punktu kontrolnego ze skryptu (`run_state.py brief`), poprawka
+w bramce planu (`revise`, limit 3), odcisk procesu i ostrzeżenie przy wznowieniu, soczewka prostoty w `scope-reviewer`,
+profil projektu dla recenzentów (`project`, `run_state.py profile`), kandydaci na standardy z wielu zadań
+(`convention`/`conventions`), przypomnienie po kompaktowaniu (`project_record.py --hook-compact`), zgłoszenia z GitHuba
+przez `gh` (`intake.py fetch GH-n`), `run_state.py update-branch`. Pominięte świadomie: sprawdzanie pochodzenia liczb
+(liczby w `pr-body.md` i `report.md` i tak składa skrypt). Odłożone (decyzja właściciela 2026-12-01):
+- [ ] **Płatny pomiar zmienionych promptów recenzentów** (`scope-reviewer`: soczewka prostoty; `scope-reviewer`
+  i `security-reviewer`: profil projektu) — ewaluacje przepływu (`tools/workspace.py flow-evals`) albo
+  `tools/stress.py --engine model`; czy prostota nie dokłada fałszywych `[important]` i nie wydłuża rund; za zgodą
+  właściciela na koszt.
+- [ ] **Workflow jako deklaratywny graf z nakładkami** (wzorzec: definicje YAML Maistera z węzłami, bramkami,
+  `when:` i nakładkami `extends`/`disable`/`add before:`). Najpierw lekka wersja dla nakładek firmy: „dodaj krok przed
+  bramką X”; pełny silnik grafu dopiero po decyzji.
+- [ ] **Wiele środowisk agenta z jednego źródła** (Copilot CLI, Codex CLI, Gemini CLI; wzorzec: bloki per środowisko
+  w markdownie i skrypt budujący wariant w Maisterze). Łączy się z „dowolnym modelem” z planu Suite
+  (`docs/plans/2026-12-01-suite-etap-1.md`) i z celami Codex/Gemini w `build.py`.
+- [ ] **Ponowny benchmark z Maister 3.0** — cały przebieg od zgłoszenia do PR na tych samych zgłoszeniach
+  (`tools/flow_compare.py`), nie tylko rekonstrukcja z kodu (poprzedni: 2.2.6, `docs/evals/2026-10-24-f4-benchmark-maister.md`); płatny.
+
 ## Fabryka w DI Suite — etap 1 (decyzja właściciela 2026-12-01)
 Terminal u developera, podgląd i raporty w Suite (dashboard w wyglądzie Suite), retencja danych ustawiana przez firmę.
 Plan: `docs/plans/2026-12-01-suite-etap-1.md`.

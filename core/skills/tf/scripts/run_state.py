@@ -42,6 +42,7 @@ and the dashboard generator. The state is written by the script, not the model �
   python3 .claude/skills/tf/scripts/run_state.py next <katalog-przebiegu>
   python3 .claude/skills/tf/scripts/run_state.py convention <run-directory> "<rule>" --evidence <file:line>   # a standard candidate
   python3 .claude/skills/tf/scripts/run_state.py conventions [--all]        # candidates seen in 2+ tasks (--all: every one)
+  python3 .claude/skills/tf/scripts/run_state.py update-branch <run-directory> [--base <branch>]   # merge the default branch in
   python3 .claude/skills/tf/scripts/run_state.py profile                    # the project profile for reviewers (config `project`)
   python3 .claude/skills/tf/scripts/run_state.py brief <run-directory>       # the checkpoint for the human, composed from files
   python3 .claude/skills/tf/scripts/run_state.py revise <run-directory> spec|plan --note "<the human's note>" --by human:<id>
@@ -147,6 +148,14 @@ add-on decision names. A run never edits the standards; the candidate goes to th
 with the task files). `conventions` counts them across the tasks of docs/project/changes/: one seen in
 `checkpoint.CANDIDATE_TASKS` different tasks (within `CANDIDATE_DAYS`) is ready to propose to the human, and the brief
 before the PR lists it.
+
+`update-branch` brings the task branch up to date with the default branch: it fetches it from `origin` (also moving
+the local default branch forward, only fast-forward), then merges it into the task branch — a merge commit, never a
+rebase or a force push, so pushed slice commits stay. The loop's diffs are three-dot (`<base>...HEAD`), so after the
+merge plan_drift, trace, the panel and the budget count only the task's own work. A conflict is aborted at once (the
+tree as before) and ends with a STOP block for the human: the script does not resolve it. A dirty tree (outside the
+task's own files) and the default branch itself are refused. The update is recorded in run.json `base_updates`; slice
+evidence from before the merge is stale, so `close` verifies again.
 
 `revise` is the human's "change it" at the plan gate: the note (verbatim, with `--by human:<id>`) goes to events.jsonl and
 run.json `revisions`, the run goes back to the step that wrote the document (`spec` → intake, `plan` → plan); the
@@ -1326,6 +1335,72 @@ def cmd_conventions(project: Path, everything: bool) -> int:
           + " — the human decides; an accepted one goes to the project's standards (the standards add-on or "
             "docs/project/00-reconstruction/standards), a rejected one to docs/project/lessons.md:")
     print("\n".join(lines))
+    return 0
+
+
+def base_moved(project: Path, base: str | None) -> str | None:
+    """`<base> moved by N commit(s) since the task branch left it` from local refs only (no fetch); None when it did not."""
+    ref = pick_base(project, base)
+    if not ref:
+        return None
+    n = git_out(project, "rev-list", "--count", f"HEAD..{ref}").stdout.strip()
+    return f"{ref} moved by {n} commit(s) since the task branch left it" if n.isdigit() and n != "0" else None
+
+
+def cmd_update_branch(run_dir: Path, base: str | None, project: Path) -> int:
+    meta = load(run_dir)
+    if meta is None:
+        return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
+    if not meta.get("key"):
+        return no_task(meta)
+    target = base or ((meta.get("base") or {}).get("branch") if isinstance(meta.get("base"), dict) else None) \
+        or run_report.default_branch(project)
+    if not target:
+        return fail("I do not know the default branch — give it: --base <branch>.")
+    target = target.removeprefix("origin/")
+    current = git_out(project, "branch", "--show-current").stdout.strip()
+    if not current or current == target:
+        return fail(f"run it on the task branch (now: {current or 'a detached HEAD'}), not on {target}.")
+    own = (str(meta.get("task_dir") or "").rstrip("/") + "/", ".tf-story.md")
+    dirty = [x for x in (run_report.dirty_paths(project) or []) if not x.startswith(own)]
+    if dirty:
+        return fail(f"uncommitted changes ({', '.join(dirty[:5])}) — finish the slice (or commit) first, then update.")
+    has_origin = "origin" in git_out(project, "remote").stdout.split()
+    if has_origin:
+        f = git_out(project, "fetch", "--quiet", "origin", f"{target}:{target}")
+        if f.returncode != 0:
+            f2 = git_out(project, "fetch", "--quiet", "origin", target)
+            if f2.returncode != 0:
+                return fail(f"git fetch origin {target}: {(f2.stderr or f2.stdout).strip()[-300:]}")
+            print(f"⚠ the local {target} is not a fast-forward of origin/{target} — merging origin/{target}; the human "
+                  f"looks at the local {target} (the loop's diffs use it)")
+            target = f"origin/{target}"
+    new = git_out(project, "rev-list", "--count", f"HEAD..{target}").stdout.strip()
+    if not new.isdigit():
+        return fail(f"git does not know {target}.")
+    if new == "0":
+        print(f"✓ the task branch is up to date with {target}")
+        return 0
+    before = git_out(project, "rev-parse", "HEAD").stdout.strip()
+    m = git_out(project, "merge", "--no-edit", "--no-ff", target)
+    if m.returncode != 0:
+        conflicts = git_out(project, "diff", "--name-only", "--diff-filter=U").stdout.split()
+        git_out(project, "merge", "--abort")
+        files = ", ".join(conflicts[:10]) or (m.stderr or m.stdout).strip()[-200:]
+        print(f"STOP — update-branch\nReason: merging {target} conflicts in {files}; the merge is aborted, the branch "
+              f"is as before ({before[:12]})\nNeeded from the human: resolve the conflict (or say which side wins), "
+              f"then run update-branch again\nRecord it: run_state.py stage {run_dir} needs --needs stop --code question "
+              f"--reason \"a conflict with {target}: {files}\"")
+        return 3
+    meta = load(run_dir) or meta
+    entry = {"at": now_iso(), "branch": target.removeprefix("origin/"), "from": before,
+             "to": git_out(project, "rev-parse", "HEAD").stdout.strip(), "commits": int(new)}
+    meta["base_updates"] = [u for u in meta.get("base_updates") or [] if isinstance(u, dict)] + [entry]
+    stamp(meta, update_branch=entry["branch"])
+    write_run(run_dir, meta)
+    refresh(project)
+    print(f"✓ merged {target} into {current}: {new} commit(s) — the loop's diffs now count only this task's work; "
+          "slice evidence from before the merge is stale: `close` verifies again (or `verify` a slice now)")
     return 0
 
 
@@ -3134,6 +3209,10 @@ def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = Fal
     if task_weight(run_dir, meta0) in ("normal", "full") and \
             not (run_report.docs_dir(run_dir, meta0) / "evidence" / MANUAL).is_file():
         print("⚠ close: the change was not tried as a user would (`run_state.py try`) — the PR description says so")
+    behind = base_moved(project, base)
+    if behind:
+        print(f"ℹ {behind} — to bring the task branch up to date before the PR: run_state.py update-branch {run_dir}"
+              " (a merge; a conflict is the human's)")
     refresh_stale_slices(run_dir, project)
     run_full_suite(run_dir, project)
     rc = cmd_trace(run_dir, base, project)
@@ -3306,6 +3385,9 @@ def main(argv: list[str]) -> int:
     cv.add_argument("--evidence", default="")
     cvs = sub.add_parser("conventions", help="standard candidates seen in several tasks")
     cvs.add_argument("--all", action="store_true")
+    ub = sub.add_parser("update-branch", help="merge the default branch into the task branch (never a rebase)")
+    ub.add_argument("run_dir")
+    ub.add_argument("--base", default=None)
     sub.add_parser("profile", help="the project profile for reviewers (the `project` configuration key)")
     bf = sub.add_parser("brief", help="the checkpoint for the human, composed from the task's files")
     bf.add_argument("run_dir")
@@ -3430,6 +3512,8 @@ def main(argv: list[str]) -> int:
         return cmd_convention(Path(args.run_dir), args.rule, args.evidence, project)
     if args.cmd == "conventions":
         return cmd_conventions(project, args.all)
+    if args.cmd == "update-branch":
+        return cmd_update_branch(Path(args.run_dir), args.base, project)
     if args.cmd == "profile":
         return cmd_profile(project)
     if args.cmd == "brief":
