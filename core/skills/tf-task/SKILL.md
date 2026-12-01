@@ -103,8 +103,8 @@ Every `AC-n` goes into a slice. `spec.md` changed after the plan → repeat `sta
   [--slices N] [--flag <klucz> | --flag none --flag-reason "…"] [--park "<sprawa>"]… --base <gałąź domyślna> [--auto]`
   records the approach, checks the spec (not light/quick), the flag, the parked items, the plan stage, whether a visual
   check is worth it (`yes` → `references/visual-check.md`, `--visual`/`--no-visual`) and, without `--auto`, the wait
-  for consent. It stops at the first refusal and names the step. **Without `--auto`:** show the
-  plan with the `Approach:` line and wait; after consent `run_state.py approve <katalog>`. With `--plan` you end here.
+  for consent. It stops at the first refusal, naming the step. **Without `--auto`:** show its `Checkpoint`
+  and question (`references/checkpoint.md`); consent → `run_state.py approve <katalog>`. `--plan`: end here.
   **With `--auto`:** you go on; the plan goes into the PR description. Modes: `references/modes-and-stops.md`.
 
 ## 3. The slice loop

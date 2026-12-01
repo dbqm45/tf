@@ -176,6 +176,17 @@ def load_task(root: Path, key: str) -> dict | None:
     return task if isinstance(task, dict) else None
 
 
+def process_drift(root: Path, key: str) -> str | None:
+    """One sentence when the /tf-task process changed since the task's run started (checkpoint.drift); None otherwise."""
+    try:
+        meta = json.loads((root / ".tf" / "runs" / key / "run.json").read_text(encoding="utf-8"))
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import checkpoint
+        return checkpoint.drift(meta.get("factory")) if isinstance(meta, dict) else None
+    except Exception:  # noqa: BLE001 — no run, an old run, an unreadable file: nothing to compare
+        return None
+
+
 def open_tasks(root: Path) -> list[dict]:
     rows = []
     for f in sorted((root / CHANGES).glob("*/task.json")):
@@ -472,6 +483,9 @@ def resolve(root: Path, raw: str) -> tuple[int, dict]:
                                 "plan.md and spec.md" if options["refresh"] else
                                 f"; the story is cached in {ticket.as_posix()} — read that file, do not read the tracker again "
                                 "(only --refresh or the human's request does)")
+            changed = process_drift(root, key)
+            if changed:
+                out["next"] += f"; ⚠ {changed}"
             if task.get("mode") == "plan" and not options["plan"]:   # implementation after the Plan mode: the mode from the command
                 mode = "auto" if options["auto"] else "normal"
                 out["next"] += (f"; the task was in the Plan mode — set the mode from the human's command: "
