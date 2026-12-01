@@ -532,12 +532,20 @@ loop:
 
 # DI Suite, stage 1 (.tf/factory/suite_events.py, plan docs/plans/2026-12-01-suite-etap-1.md): the /tf-task loop queues
 # run events in .tf/outbox/ and a Stop hook sends them to Suite. level: off (nothing is queued) | metadata (keys, stages,
-# numbers, codes, times, costs — no text) | summary (+ the title, the checkpoint, the stop reason) | full (+ spec, report).
-# url: the Suite address (or TF_SUITE_URL); the signing secret only from TF_SUITE_SECRET. outbox_max: the queue limit.
+# numbers, codes, times, costs — no text) | summary (+ the title, the checkpoint, the stop reason) | full (+ spec, report);
+# empty: metadata once a Suite address is set, off without one (the owner's decision 2, 2026-12-01).
+# url: the Suite address (or TF_SUITE_URL); the signing secret only from TF_SUITE_SECRET; without them the mode-pdi
+# channel (PDI_EVENTS_URL, PDI_TF_SIGNING_SECRET) is used, but it alone never turns sending on. outbox_max: the queue limit.
 suite:
-  level: off
+  level: ""
   url: ""
   outbox_max: 500
+
+# The factory version this project uses, pinned by the company (decision 5 of the Suite plan; later from the company's
+# settings in Suite): `tf update` fetches exactly vX.Y.Z and the auto-update never goes above it; `tf doctor` warns when
+# the installed version differs. Empty: the newest release, as before.
+update:
+  pin: ""
 
 # The project profile: what the project is, so reviewers (scope-reviewer, security-reviewer, the panel) judge risks for
 # this project, not an imagined one — a local CLI is not asked for rate limiting. Set it in .tf/config/config.yaml

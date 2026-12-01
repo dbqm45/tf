@@ -7,6 +7,7 @@ them. Nothing leaves the machine unless the project turned it on. Standard libra
   python3 .tf/factory/suite_events.py outbox [--json]   # the queued events
   python3 .tf/factory/suite_events.py flush             # send them (exit 0 sent or nothing to send, 1 refused, 2 setup)
   python3 .tf/factory/suite_events.py status            # level, address, queue
+  python3 .tf/factory/suite_events.py contract          # the contract suite-run/1.0 as JSON (for the Suite team)
 
 The contract `suite-run/1.0`: an envelope {id, type, occurred_at, source: "tf", contract, level, payload}, types
 task.started, task.stage, task.checkpoint, task.stop, task.finished. Every payload field has the lowest send level
@@ -17,17 +18,19 @@ that carries it (FIELDS):
 - `full`: adds the spec and the report.
 
 Configuration (`.tf/config/config.yaml`, later the company's settings in Suite): `suite.level`
-off|metadata|summary|full (default off), `suite.url`, `suite.outbox_max` (default 500). The address can also come
-from TF_SUITE_URL. The signing secret comes only from TF_SUITE_SECRET, never a file. The request is
-`POST <url>/events/tf-runs` with `x-tf-timestamp` and `x-tf-signature: v1=<HMAC-SHA256(secret, "<ts>.<body>")>`, the
-same scheme as the mode-pdi run report. It is HTTPS only (http only for localhost) and sends in queue order. A refused
+off|metadata|summary|full, `suite.url`, `suite.outbox_max` (default 500). Without a level, sending is `metadata` once a
+Suite address is set (`suite.url` or TF_SUITE_URL) and `off` without one (decision 2); an explicit `off` stays off.
+The signing secret comes only from TF_SUITE_SECRET, never a file. One channel with the mode-pdi run report (decision 4):
+without a Suite address and secret, PDI_EVENTS_URL and PDI_TF_SIGNING_SECRET are used, though they alone never turn
+sending on. The request is `POST <url>/events/tf-runs` signed by `event_post.py` (`x-tf-timestamp`, `x-tf-event`,
+`x-tf-signature: v1=<HMAC-SHA256(secret, "<ts>.<body>")>`, the same scheme as the pdi channel). It is HTTPS only
+(http only for localhost) and sends in queue order. `contract` prints the contract as JSON for the Suite team, who
+draw the dashboard from it (decision 1). The model is sent by name only, never its provider or gateway (decision 6). A refused
 event stops the send, so the order is kept; delivered events leave the queue. Over `outbox_max` the oldest progress
 events go first; started and finished events stay.
 """
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 import os
 import re
@@ -35,8 +38,6 @@ import subprocess
 import sys
 import time
 import urllib.error
-import urllib.parse
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -61,7 +62,6 @@ OUTBOX_MAX = 500
 KEEP = ("task.started", "task.finished")
 TIMEOUT_S = 4
 FLUSH_MAX = 100
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 SAFE_ID = re.compile(r"[^A-Za-z0-9._-]")
 
 
@@ -83,9 +83,25 @@ def settings(root: Path) -> dict:
         return {}
 
 
+def suite_address(root: Path, env: dict | None = None) -> str | None:
+    env = os.environ if env is None else env
+    return (env.get("TF_SUITE_URL") or str(settings(root).get("url") or "")).strip().rstrip("/") or None
+
+
 def level(root: Path) -> str:
-    v = str(settings(root).get("level") or "off").strip().lower()
-    return v if v in LEVELS else "off"
+    """The send level: the configured one; without it metadata when a Suite address is set, else off."""
+    raw = settings(root).get("level")
+    v = "off" if raw is False else str(raw or "").strip().lower()   # YAML reads a bare `off` as false
+    if v in LEVELS:
+        return v
+    return "metadata" if suite_address(root) else "off"
+
+
+def channel(root: Path, env: dict) -> tuple[str | None, str]:
+    """(address, secret): the Suite channel, else the mode-pdi one (the same Suite ingress, decision 4)."""
+    url = suite_address(root, env) or (env.get("PDI_EVENTS_URL") or "").strip().rstrip("/") or None
+    secret = env.get("TF_SUITE_SECRET") or env.get("PDI_TF_SIGNING_SECRET") or ""
+    return url, secret
 
 
 def build(kind: str, fields: dict, lvl: str, seq: int) -> dict | None:
@@ -175,17 +191,12 @@ def cap(root: Path) -> None:
         f.unlink(missing_ok=True)
 
 
-def endpoint(root: Path, env: dict) -> str | None:
-    return (env.get("TF_SUITE_URL") or str(settings(root).get("url") or "")).strip().rstrip("/") or None
-
-
-def post(url: str, event_bytes: bytes, kind: str, secret: str) -> int:
-    ts = str(int(time.time()))
-    sig = "v1=" + hmac.new(secret.encode(), ts.encode() + b"." + event_bytes, hashlib.sha256).hexdigest()
-    req = urllib.request.Request(f"{url}/events/tf-runs", data=event_bytes, method="POST", headers={
-        "content-type": "application/json", "x-tf-timestamp": ts, "x-tf-event": kind, "x-tf-signature": sig})
-    with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:  # noqa: S310 — the address is checked in flush()
-        return resp.status
+def event_post():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("tf_event_post", Path(__file__).resolve().parent / "event_post.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def flush(root: Path, env: dict) -> tuple[int, str]:
@@ -193,18 +204,20 @@ def flush(root: Path, env: dict) -> tuple[int, str]:
     files = queued(root)
     if not files:
         return 0, "nothing to send"
-    url, secret = endpoint(root, env), env.get("TF_SUITE_SECRET", "")
+    url, secret = channel(root, env)
     if not url or not secret:
         return 2, "not configured — suite.url (or TF_SUITE_URL) and TF_SUITE_SECRET"
-    parts = urllib.parse.urlsplit(url)
-    if not (parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in LOCAL_HOSTS)):
+    ep = event_post()
+    try:
+        ep.check_url(url)
+    except ValueError:
         return 2, "the Suite address must be https:// (http only for localhost)"
     sent = 0
     for f in files[:FLUSH_MAX]:
         try:
             data = f.read_bytes()
             kind = json.loads(data).get("type", "")
-            status = post(url, data, kind, secret)
+            status = ep.post_signed(f"{url}/events/tf-runs", data, secret, "tf", kind, TIMEOUT_S)
         except urllib.error.HTTPError as e:
             return 1, f"sent {sent}; Suite refused {f.name} with {e.code} — the queue is kept"
         except (OSError, ValueError) as e:
@@ -215,6 +228,21 @@ def flush(root: Path, env: dict) -> tuple[int, str]:
         sent += 1
     left = len(queued(root))
     return 0, f"sent {sent}" + (f", {left} left for the next flush" if left else "")
+
+
+def contract() -> dict:
+    """The contract as data, for the Suite team (decision 1): types, fields with their level and type, the endpoint."""
+    names = {str: "string", int: "integer", float: "number", list: "array of strings"}
+    return {"contract": CONTRACT, "types": list(TYPES), "levels": list(LEVELS[1:]),
+            "envelope": {"id": "string", "type": "one of types", "occurred_at": "RFC 3339 UTC", "source": "tf",
+                         "contract": CONTRACT, "level": "one of levels", "payload": "object of fields"},
+            "fields": {k: {"level": lvl, "type": names[t]} for k, (lvl, t) in FIELDS.items()},
+            "endpoint": "POST <suite url>/events/tf-runs",
+            "signature": {"headers": ["x-tf-timestamp", "x-tf-event", "x-tf-signature"],
+                          "x-tf-signature": "v1=<hex HMAC-SHA256(secret, '<x-tf-timestamp>.<body>')>"},
+            "order": "events arrive in the order they happened; a refused event is sent again with the same id",
+            "retention": {"live events": "30 days after the task ends", "task summaries": "24 months",
+                          "content (level full)": "12 months", "note": "Suite's policy; the full report stays in git"}}
 
 
 def repo_name(root: Path) -> str | None:
@@ -251,8 +279,11 @@ def main(argv: list[str]) -> int:
         code, msg = flush(root, dict(os.environ))
         print(("✓ " if code == 0 else "✗ ") + msg)
         return code
+    if cmd == "contract":
+        print(json.dumps(contract(), ensure_ascii=False, indent=1))
+        return 0
     if cmd == "status":
-        url = endpoint(root, dict(os.environ))
+        url = channel(root, dict(os.environ))[0]
         print(f"level: {level(root)} · address: {url or 'not set'} · secret: "
               f"{'set' if os.environ.get('TF_SUITE_SECRET') else 'not set'} · queued: {len(queued(root))}")
         return 0

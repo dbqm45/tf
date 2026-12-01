@@ -1642,8 +1642,13 @@ def suite_stage(project: Path, run_dir: Path, meta: dict) -> None:
         run_report.suite_emit(project, "task.stop", meta["key"], stop_code=meta.get("stop_code"),
                               stop_text=meta.get("stop_text"), **common)
     elif meta.get("stage") == "done":
+        try:
+            begun = datetime.fromisoformat(str(meta.get("started_at")))
+            duration = max(0, int((datetime.now(timezone.utc) - begun).total_seconds()))
+        except (TypeError, ValueError):
+            duration = None
         run_report.suite_emit(project, "task.finished", meta["key"], pr=meta.get("pr"), cost_usd=usage.get("cost_usd"),
-                              **common)
+                              model=usage.get("main_model"), duration_s=duration, **common)
     else:
         run_report.suite_emit(project, "task.stage", meta["key"], needs=meta.get("needs"), **common)
 
@@ -2527,7 +2532,8 @@ def update_usage(run_dir: Path, meta: dict, project: Path) -> None:
     meta["usage"] = {"cost_usd": round(sum(t.get("_cost", 0.0) for t in models.values()), 4),
                      "minutes": max(0, round((data["last"] - since).total_seconds() / 60)),
                      "tokens": run_report.token_totals(models), "requests": data["requests"],
-                     "models": sorted(models), "at": now_iso()}
+                     "models": sorted(models), "at": now_iso(),
+                     "main_model": max(models, key=lambda m: models[m].get("_cost", 0.0)) if models else None}
     write_run(run_dir, meta)
 
 
