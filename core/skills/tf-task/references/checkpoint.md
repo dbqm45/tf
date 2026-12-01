@@ -1,6 +1,6 @@
 # The checkpoint and a revision
 
-`run_state.py plan` (without `--auto`) and `close` end with a `Checkpoint` block composed by `checkpoint.py` from the
+`run_state.py plan` (without `--auto`) and `close` end with a `Checkpoint` block composed by a script from the
 task's files, not from the conversation: Done, Next, Review (the files to read), Open risks (parked.md, the spec's open
 questions, `[assumption]` lines, slices without green evidence, a red whole suite, a factory changed under the run),
 Fixed by the run (important review findings), Decided by the run (each decision with who made it: the run or the
