@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [24.30.0] — 2026-12-01
+### Added
+- **skills:** add plan checkpoints, revisions and review aids inspired by Maister (#479)
+
 ## [24.29.0] — 2026-11-30
 ### Added
 - **mode-quorum:** pre-check a task with Quorum before the plan (#478)
