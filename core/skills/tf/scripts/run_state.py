@@ -43,6 +43,7 @@ and the dashboard generator. The state is written by the script, not the model �
   python3 .claude/skills/tf/scripts/run_state.py convention <run-directory> "<rule>" --evidence <file:line>   # a standard candidate
   python3 .claude/skills/tf/scripts/run_state.py conventions [--all]        # candidates seen in 2+ tasks (--all: every one)
   python3 .claude/skills/tf/scripts/run_state.py update-branch <run-directory> [--base <branch>]   # merge the default branch in
+  python3 .claude/skills/tf/scripts/run_state.py extra <run-directory> <step> pass|fail --note "<the agent's main finding>"
   python3 .claude/skills/tf/scripts/run_state.py profile                    # the project profile for reviewers (config `project`)
   python3 .claude/skills/tf/scripts/run_state.py brief <run-directory>       # the checkpoint for the human, composed from files
   python3 .claude/skills/tf/scripts/run_state.py revise <run-directory> spec|plan --note "<the human's note>" --by human:<id>
@@ -156,6 +157,14 @@ merge plan_drift, trace, the panel and the budget count only the task's own work
 tree as before) and ends with a STOP block for the human: the script does not resolve it. A dirty tree (outside the
 task's own files) and the default branch itself are refused. The update is recorded in run.json `base_updates`; slice
 evidence from before the merge is stale, so `close` verifies again.
+
+`loop.extra_steps` (company, team or project configuration) adds steps before a gate of the loop — the light version of
+"add a step before a gate": `{<id>: {before: plan|pr, run: "<command>" | agent: "<agent>", brief: "…", label: "…",
+required: true, when_paths: ["<glob>", …], timeout: 600}}`. A `run` step is a command the script runs (no shell; `{base}`
+and `{task_dir}` are filled in), its output goes to `evidence/extra-<id>.json`; an `agent` step prints the assignment and
+waits for the verdict the loop records with `extra <directory> <id> pass|fail --note "…"` (for the current commit). A
+required step that fails blocks the gate (`plan` before the plan question, `close` before the PR stage); an optional
+one only warns. `when_paths` runs it only when the plan's files or the branch diff match a glob. Layers merge by id.
 
 `revise` is the human's "change it" at the plan gate: the note (verbatim, with `--by human:<id>`) goes to events.jsonl and
 run.json `revisions`, the run goes back to the step that wrote the document (`spec` → intake, `plan` → plan); the
@@ -1402,6 +1411,125 @@ def cmd_update_branch(run_dir: Path, base: str | None, project: Path) -> int:
     refresh(project)
     print(f"✓ merged {target} into {current}: {new} commit(s) — the loop's diffs now count only this task's work; "
           "slice evidence from before the merge is stale: `close` verifies again (or `verify` a slice now)")
+    return 0
+
+
+EXTRA_GATES = ("plan", "pr")
+EXTRA_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")
+
+
+def extra_steps_config(raw) -> tuple[list[dict], list[str]]:
+    """`loop.extra_steps` → (valid steps in order, errors); a broken step is reported and never run."""
+    steps, errors = [], []
+    for sid, st in (raw.items() if isinstance(raw, dict) else []):
+        sid = str(sid)
+        if not EXTRA_ID.fullmatch(sid):
+            errors.append(f"{sid!r}: the id is lowercase letters, digits and hyphens")
+            continue
+        if not isinstance(st, dict):
+            errors.append(f"{sid}: not a mapping")
+            continue
+        if st.get("before") not in EXTRA_GATES:
+            errors.append(f"{sid}: before must be one of {', '.join(EXTRA_GATES)}")
+            continue
+        if bool(st.get("run")) == bool(st.get("agent")):
+            errors.append(f"{sid}: give exactly one of run (a command) or agent (a reviewer)")
+            continue
+        paths = st.get("when_paths") or []
+        steps.append({"id": sid, "before": st["before"], "run": str(st.get("run") or ""), "agent": str(st.get("agent") or ""),
+                      "brief": str(st.get("brief") or ""), "label": str(st.get("label") or sid),
+                      "required": st.get("required", True) is not False,
+                      "when_paths": [str(x) for x in paths] if isinstance(paths, list) else [str(paths)],
+                      "timeout": float(st.get("timeout") or 600)})
+    return steps, errors
+
+
+def extra_changed_paths(project: Path, run_dir: Path, meta: dict, base: str | None) -> set[str]:
+    """The plan's files and, when a base is known, the branch diff — what `when_paths` is matched against."""
+    plan = checkpoint.read(run_report.docs_dir(run_dir, meta) / "plan.md")
+    out = {f.strip().strip("`") for m in re.finditer(r"files:\s*([^·\n]+)", plan) for f in m.group(1).split(",") if f.strip()}
+    ref = pick_base(project, base)
+    if ref:
+        out |= set(git_out(project, "diff", "--name-only", f"{ref}...HEAD").stdout.split())
+    return out
+
+
+def run_extra_steps(project: Path, run_dir: Path, meta: dict, gate: str, base: str | None) -> tuple[bool, list[str]]:
+    """The configured extra steps before `gate`: (the gate may go on, report lines)."""
+    import fnmatch
+    import shlex
+    import time
+    steps, errors = extra_steps_config(loop_value(project, "extra_steps"))
+    lines = [f"⚠ loop.extra_steps: {e}" for e in errors]
+    mine = [st for st in steps if st["before"] == gate]
+    if not mine:
+        return True, lines
+    ok = True
+    docs = run_report.docs_dir(run_dir, meta)
+    head = git_out(project, "rev-parse", "HEAD").stdout.strip()
+    changed = extra_changed_paths(project, run_dir, meta, base) if any(st["when_paths"] for st in mine) else set()
+    verdicts = meta.get("extra_verdicts") if isinstance(meta.get("extra_verdicts"), dict) else {}
+    for st in mine:
+        sid, label = st["id"], st["label"]
+        if st["when_paths"] and not any(fnmatch.fnmatch(f, g) for f in changed for g in st["when_paths"]):
+            lines.append(f"· extra step {sid} skipped — nothing matches when_paths ({', '.join(st['when_paths'])})")
+            continue
+        mark_fail = "✗" if st["required"] else "⚠"
+        if st["run"]:
+            cmd = st["run"].replace("{base}", pick_base(project, base) or "HEAD").replace("{task_dir}", str(docs))
+            t0 = time.monotonic()
+            try:
+                r = subprocess.run(shlex.split(cmd), cwd=project, capture_output=True, text=True, encoding="utf-8",
+                                   errors="replace", timeout=st["timeout"])
+                code, out = r.returncode, (r.stdout + r.stderr)
+            except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+                code, out = 127, f"{type(e).__name__}: {e}"
+            tail = scrub("\n".join(out.strip().splitlines()[-12:]))[-1500:]
+            (docs / "evidence").mkdir(parents=True, exist_ok=True)
+            (docs / "evidence" / f"extra-{sid}.json").write_bytes((json.dumps(
+                {"step": sid, "gate": gate, "command": scrub(cmd)[:400], "exit_code": code, "seconds": round(time.monotonic() - t0, 1),
+                 "output": tail, "sha": head, "at": now_iso()}, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+            if code == 0:
+                lines.append(f"✓ extra step {sid} ({label})")
+            else:
+                lines.append(f"{mark_fail} extra step {sid} ({label}): `{cmd}` exit code {code}\n{tail}")
+                ok = ok and not st["required"]
+            continue
+        v = verdicts.get(sid) if isinstance(verdicts.get(sid), dict) else None
+        how = f"run_state.py extra {run_dir.as_posix()} {sid} pass|fail --note \"<the main finding>\""
+        if v and v.get("verdict") == "pass" and v.get("sha") == head:
+            lines.append(f"✓ extra step {sid} ({label}): {st['agent']} — {v.get('note', '')}")
+            continue
+        if v and v.get("sha") != head:
+            why = f"the verdict is for commit {str(v.get('sha'))[:12]}, not the current one — review again"
+        elif v:
+            why = f"fail — {v.get('note', '')}; fix it in a new commit, then review again"
+        else:
+            why = "no verdict yet"
+        lines.append(f"{mark_fail} extra step {sid} ({label}): {why}. Commission it in a separate context: the Agent tool, "
+                     f"subagent {st['agent']}, assignment: {st['brief'] or label} (the diff: git diff {pick_base(project, base) or '<base>'}...HEAD). "
+                     f"Record: {how}")
+        ok = ok and not st["required"]
+    return ok, lines
+
+
+def cmd_extra(run_dir: Path, step_id: str, verdict: str, note: str, project: Path) -> int:
+    meta = load(run_dir)
+    if meta is None:
+        return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
+    steps, _ = extra_steps_config(loop_value(project, "extra_steps"))
+    agents = {st["id"]: st for st in steps if st["agent"]}
+    if step_id not in agents:
+        return fail(f"no agent step {step_id!r} in loop.extra_steps (there are: {', '.join(agents) or 'none'}).")
+    if verdict not in ("pass", "fail") or not note.strip():
+        return fail("record the verdict and its main finding: pass|fail --note \"…\".")
+    meta = load(run_dir) or meta
+    verdicts = meta.get("extra_verdicts") if isinstance(meta.get("extra_verdicts"), dict) else {}
+    verdicts[step_id] = {"verdict": verdict, "note": " ".join(note.split())[:400], "by": f"agent:{agents[step_id]['agent']}",
+                         "sha": git_out(project, "rev-parse", "HEAD").stdout.strip(), "at": now_iso()}
+    meta["extra_verdicts"] = verdicts
+    write_run(run_dir, meta)
+    print(f"✓ extra step {step_id}: {verdict} recorded for the current commit")
     return 0
 
 
@@ -3049,6 +3177,7 @@ def cmd_plan(run_dir: Path, project: Path, weight: str | None, rationale: str, f
     for item in parks or []:
         steps.append(("park", lambda item=item: cmd_park(run_dir, item, project)))
     steps.append(("plan.md", lambda: plan_file_refusal(run_dir, project)))
+    steps.append(("extra steps", lambda: extra_gate(run_dir, project, "plan", base)))
     steps.append(("stage plan", lambda: cmd_stage(run_dir, "plan", None, None, None, auto, None, project,
                                                    plan_mode=plan_mode, visual=visual)))
     if not auto:
@@ -3072,6 +3201,14 @@ def cmd_plan(run_dir: Path, project: Path, weight: str | None, rationale: str, f
         print("\n".join(lines))
         suite_checkpoint(project, meta, lines)
     return 0
+
+
+def extra_gate(run_dir: Path, project: Path, gate: str, base: str | None) -> int:
+    """The configured extra steps before `gate`; 2 when a required one fails or waits for a verdict."""
+    ok, lines = run_extra_steps(project, run_dir, load(run_dir) or {}, gate, base)
+    if lines:
+        print("\n".join(lines))
+    return 0 if ok else 2
 
 
 IMPLEMENTER = re.compile(r"[A-Za-z][A-Za-z0-9.\[\]_-]{1,63}")
@@ -3259,6 +3396,10 @@ def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = Fal
         print("✗ close: the criteria trace has an error — fix the test (a criterion without a test or a foreign AC-n), "
               "then run `run_state.py close` again")
         return rc
+    if extra_gate(run_dir, project, "pr", base) != 0:
+        print("✗ close: an extra step before the PR gate (loop.extra_steps) did not pass — fix it, then run `run_state.py "
+              "close` again")
+        return 2
     for name, fn in (("stage pr", lambda: cmd_stage(run_dir, "pr", None, None, None, False, None, project)),
                      ("plan_drift", lambda: cmd_step(run_dir, "PR", ["plan_drift", "pass" if drift == 0 else "fail"],
                                                      project)),
@@ -3429,6 +3570,11 @@ def main(argv: list[str]) -> int:
     ub = sub.add_parser("update-branch", help="merge the default branch into the task branch (never a rebase)")
     ub.add_argument("run_dir")
     ub.add_argument("--base", default=None)
+    ex = sub.add_parser("extra", help="record an agent's verdict for an extra step before a gate (loop.extra_steps)")
+    ex.add_argument("run_dir")
+    ex.add_argument("step")
+    ex.add_argument("verdict")
+    ex.add_argument("--note", default="")
     sub.add_parser("profile", help="the project profile for reviewers (the `project` configuration key)")
     bf = sub.add_parser("brief", help="the checkpoint for the human, composed from the task's files")
     bf.add_argument("run_dir")
@@ -3555,6 +3701,8 @@ def main(argv: list[str]) -> int:
         return cmd_conventions(project, args.all)
     if args.cmd == "update-branch":
         return cmd_update_branch(Path(args.run_dir), args.base, project)
+    if args.cmd == "extra":
+        return cmd_extra(Path(args.run_dir), args.step, args.verdict, args.note, project)
     if args.cmd == "profile":
         return cmd_profile(project)
     if args.cmd == "brief":
