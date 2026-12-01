@@ -112,6 +112,19 @@ rozszerza fabrykę i niczego w niej nie zmienia, dopóki ktoś tego nie włączy
 - [ ] **Pola opisu modelu** (`provider`, `regions`, `data`, `contract`) są dziś tylko dla ludzi. Gdy powstanie
   rejestr AI (pdi: DI AI Registry), uzgodnić z nim format, zamiast rozwijać własny.
 
+## Audyt bezpieczeństwa skilli (prośba właściciela 2026-12-01)
+Ocena skilla nie tylko „czy działa”, ale „czy nie czyta, czego nie powinien, nie włącza się, gdzie nie powinien, nie jest
+skopiowany i przerobiony”, według spisanego standardu. Plan: `docs/plans/2026-12-01-audyt-bezpieczenstwa-skilli.md`
+(standard SSS 1.0, klasy zaufania A/B/C, poziomy `tf skill audit --level static|provenance|semantic|dynamic|full`;
+silnik jako program w Pythonie rozszerzający `skill_audit.py`, procedura jako skill).
+- [ ] SA1 standard SSS 1.0 w repo + identyfikator SSS w ustaleniach `skill_audit.py`
+- [ ] SA2 poziom provenance (pochodzenie, diff do oryginału, sygnały z `git log`, podobieństwo do znanych skilli)
+- [ ] SA3 werdykt z odciskiem treści, egzekwowany przez instalator i `tf update` dla skilli obcych
+- [ ] SA4 poziom dynamic (kontener bez sieci, kanarki, dziennik dostępu i egress) — płatny, za zgodą
+- [ ] SA5 poziom semantic (przegląd modelem bez narzędzi, cytaty sprawdzane skryptem) — płatny, za zgodą
+- [ ] SA6 zakres włączania na modelu (scenariusze „poza celem” w `skill_gate --model`) — płatny, za zgodą
+- [ ] SA7 klasy zaufania z warstwy firmy, później z ustawień firmy w Suite
+
 ## Inspiracje z Maister (SkillPanel/maister 3.0.0) — porównanie 2026-12-01
 Zrobione na gałęzi `claude/bold-goldberg-crvmu5`: raport punktu kontrolnego ze skryptu (`run_state.py brief`), poprawka
 w bramce planu (`revise`, limit 3), odcisk procesu i ostrzeżenie przy wznowieniu, soczewka prostoty w `scope-reviewer`,
