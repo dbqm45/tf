@@ -155,7 +155,8 @@ przez `gh` (`intake.py fetch GH-n`), `run_state.py update-branch`. Pominięte ś
   i `security-reviewer`: profil projektu) — ewaluacje przepływu (`tools/workspace.py flow-evals`) albo
   `tools/stress.py --engine model`; czy prostota nie dokłada fałszywych `[important]` i nie wydłuża rund; za zgodą
   właściciela na koszt.
-- [ ] **Workflow jako deklaratywny graf z nakładkami** (wzorzec: definicje YAML Maistera z węzłami, bramkami,
+- [x] (2026-12-01, lekka wersja: `loop.extra_steps` — polecenie albo agent przed bramką `plan` lub `pr`, wymagany albo
+  ostrzegawczy, `when_paths`, warstwy łączone po id; pełny graf dalej odłożony) **Workflow jako deklaratywny graf z nakładkami** (wzorzec: definicje YAML Maistera z węzłami, bramkami,
   `when:` i nakładkami `extends`/`disable`/`add before:`). Najpierw lekka wersja dla nakładek firmy: „dodaj krok przed
   bramką X”; pełny silnik grafu dopiero po decyzji.
 - [ ] **Wiele środowisk agenta z jednego źródła** (Copilot CLI, Codex CLI, Gemini CLI; wzorzec: bloki per środowisko

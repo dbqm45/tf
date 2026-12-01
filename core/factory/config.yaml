@@ -529,6 +529,15 @@ loop:
   # Measured (tf stress --suite hybrid, S/M tasks): Opus + a Sonnet implementer was slower and costlier than Opus alone
   # (median 192 s vs 145 s, $1.05 vs $0.97 — the handoff to the Agent costs more than it saves); `work.model: sonnet` is the faster lever.
   implementer: ""
+  # extra_steps: steps a company, team or project adds before a gate of the loop (`run_state.py`), merged by id across
+  # the layers. before: plan (before the plan question) | pr (in `close`, before the PR stage). Exactly one of
+  # run: a command the script runs without a shell ({base}, {task_dir} filled in; output to evidence/extra-<id>.json) or
+  # agent: a reviewer the loop commissions with `brief`, whose verdict it records (`run_state.py extra <dir> <id> pass|fail
+  # --note`, valid for the current commit). required: true (default) blocks the gate on failure; false only warns.
+  # when_paths: run only when the plan's files or the branch diff match a glob. timeout: seconds (default 600). E.g.:
+  #   licenses: {before: pr, run: "python3 scripts/license_check.py --base {base}", label: "License check"}
+  #   a11y: {before: pr, agent: ux-reviewer, brief: "WCAG 2.2 AA of the changed screens", when_paths: ["src/ui/**"]}
+  extra_steps: {}
 
 # DI Suite, stage 1 (.tf/factory/suite_events.py, plan docs/plans/2026-12-01-suite-etap-1.md): the /tf-task loop queues
 # run events in .tf/outbox/ and a Stop hook sends them to Suite. level: off (nothing is queued) | metadata (keys, stages,
