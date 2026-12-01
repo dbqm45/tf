@@ -7,7 +7,7 @@ A task run („task → PR”, skill tf): the run directory and the cost report.
         # cooldown, the story branch and the intake stage in the same call (a dirty tree → a recorded STOP, exit 3); a task
         # created by `tf task start` (task.json, no run, no plan) is adopted, not refused
   python3 .claude/skills/tf/scripts/run_report.py start --task TSK-57 [--change CHG-12] ["<title>"]   # a cut from a pdi change plan
-  python3 .claude/skills/tf/scripts/run_report.py start --key EBO-1236 --from-tracker ["<title>"] [--refresh]   # the script fetches the content from Jira
+  python3 .claude/skills/tf/scripts/run_report.py start --key EBO-1236 --from-tracker ["<title>"] [--refresh]   # the script fetches the content from Jira (GH-n: GitHub through gh)
   python3 .claude/skills/tf/scripts/run_report.py status <run-directory> [--session ID]   # one line: cost, time, plan
   python3 .claude/skills/tf/scripts/run_report.py finish <run-directory> [--session ID] [--json]
 
@@ -898,6 +898,7 @@ def cmd_start(title: str | None, story: str | None, project: Path, task: str | N
               + ((r.stdout + r.stderr).strip() if r else "no .tf/factory/task_state.py — update the factory (tf update)"))
         return 2
     meta = {"key": key, "task_dir": (CHANGES / key).as_posix(), **({"base": base} if base else {})}
+    meta["factory"] = process_fingerprint()   # the process the run starts under: a resume warns when an update changed it
     if cut:
         meta.update(change=cut["change"], task=task, flag=cut["flag"])
     run_dir.mkdir(parents=True)
@@ -958,6 +959,16 @@ def cmd_start(title: str | None, story: str | None, project: Path, task: str | N
     except Exception:  # noqa: BLE001 — the preview never breaks the run start
         pass
     return 0
+
+
+def process_fingerprint() -> dict | None:
+    """The factory version and the hash of the /tf-task process files (checkpoint.py); None when it cannot be computed."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import checkpoint
+        return checkpoint.fingerprint()
+    except Exception:  # noqa: BLE001 — a missing fingerprint only turns off the drift warning
+        return None
 
 
 def default_branch(project: Path) -> str | None:
@@ -1247,7 +1258,7 @@ def main(argv: list[str]) -> int:
                 return 2
             began = datetime.now(timezone.utc).isoformat(timespec="seconds")
             try:
-                ticket = intake.fetch_jira(project, args.key)
+                ticket = intake.fetch_issue(project, args.key, args.source)
             except intake.FetchError as e:
                 print(f"✗ {e}. Another way: {intake.fallback(args.key.upper())}; then run start with --story.")
                 return 2

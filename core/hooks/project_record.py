@@ -13,6 +13,7 @@ Project record (docs/project/): structure, index, validation, event log, report.
   python3 .claude/hooks/project_record.py wip list | show [name] | done <name> | pause <name> | snapshot
   --hook-session / --hook-index                                 # hook modes (SessionStart / PostToolUse)
   --hook-snapshot <event> / --hook-stop                         # state snapshot (PreCompact, SessionEnd) / reminder (Stop)
+  --hook-compact                                                # after a compaction (SessionStart compact): the state from files
 
 Standard library only. Project directory: $CLAUDE_PROJECT_DIR or the current one.
 """
@@ -693,6 +694,53 @@ def evidence(root: Path) -> tuple[list[str], list[str], dict]:
     return errors, warnings, {"quotes": len(entries), "sources": len({e["path"] for e in entries.values()})}
 
 
+RUNS_SHOWN = 3
+
+
+def active_runs(root: Path) -> list[dict]:
+    """/tf-task runs that are not done (.tf/runs/<KEY>/run.json), the most recently updated first."""
+    out = []
+    for f in (root / ".tf" / "runs").glob("*/run.json"):
+        try:
+            meta = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(meta, dict) and meta.get("key") and meta.get("stage") not in ("done", None):
+            out.append(meta)
+    return sorted(out, key=lambda m: str(m.get("updated_at") or ""), reverse=True)[:RUNS_SHOWN]
+
+
+def first_open_slice(root: Path, meta: dict) -> str | None:
+    try:
+        plan = (root / str(meta.get("task_dir") or "") / "plan.md").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    m = re.search(r"^\s*- \[ \]\s+(S\d+)", plan, re.M)
+    return m.group(1) if m else None
+
+
+def compact_text(root: Path) -> str:
+    """After a compaction the summary may have lost the rules and the state: name them from the files, briefly."""
+    lines = []
+    for meta in active_runs(root):
+        key, stage = meta["key"], meta.get("stage")
+        waits = f" — waits for the human ({meta.get('needs')}{': ' + meta['stop_code'] if meta.get('stop_code') else ''})" \
+            if stage == "needs" else ""
+        nxt = first_open_slice(root, meta)
+        lines.append(f"- /tf-task {key}: stage {stage}{waits}" + (f" · next slice {nxt}" if nxt and stage == "slices" else "")
+                     + f" · the plan: {meta.get('task_dir')}/plan.md")
+    wip = wip_lines(root, compact=True)
+    if not lines and not wip:
+        return ""
+    out = ["After the context compaction — the state from the files, not from the summary:"]
+    if lines:
+        out += ["Active /tf-task runs:", *lines,
+                "Before the next step read .claude/skills/tf-task/SKILL.md again (the summary keeps no rules); at a gate "
+                "`run_state.py brief .tf/runs/<KEY>` gives the checkpoint, and the human answers it (AskUserQuestion) — "
+                "the summary is not their consent."]
+    return "\n".join(out + wip)
+
+
 def main(argv: list[str]) -> int:
     args = argv[1:]
     if any(a.startswith("--hook-") for a in args):
@@ -701,6 +749,14 @@ def main(argv: list[str]) -> int:
     if "--hook-session" in args:
         try:
             print(status_text(root, compact=True))
+        except Exception as e:  # the hook does not interrupt the session; the error goes to the log
+            record_error("project_record", e)
+        return 0
+    if "--hook-compact" in args:
+        try:
+            text = compact_text(root)
+            if text:
+                print(text)
         except Exception as e:  # the hook does not interrupt the session; the error goes to the log
             record_error("project_record", e)
         return 0

@@ -103,8 +103,8 @@ Every `AC-n` goes into a slice. `spec.md` changed after the plan → repeat `sta
   [--slices N] [--flag <klucz> | --flag none --flag-reason "…"] [--park "<sprawa>"]… --base <gałąź domyślna> [--auto]`
   records the approach, checks the spec (not light/quick), the flag, the parked items, the plan stage, whether a visual
   check is worth it (`yes` → `references/visual-check.md`, `--visual`/`--no-visual`) and, without `--auto`, the wait
-  for consent. It stops at the first refusal and names the step. **Without `--auto`:** show the
-  plan with the `Approach:` line and wait; after consent `run_state.py approve <katalog>`. With `--plan` you end here.
+  for consent. It stops at the first refusal. **Without `--auto`:** show its `Checkpoint`
+  and question (`references/checkpoint.md`); consent → `run_state.py approve <katalog>`. `--plan`: end here.
   **With `--auto`:** you go on; the plan goes into the PR description. Modes: `references/modes-and-stops.md`.
 
 ## 3. The slice loop
@@ -138,8 +138,8 @@ after a failed gate the next one (at most two).
    Then push (asked first) and one PR: `gh pr create --body-file <plik>`; you add only deviations and the `pr_budget`
    exception. You do not merge. After the PR: `run_state.py stage <katalog> done --pr <numer>`.
 5. **The task's files — one commit** on `story/<slug>` (unless `close` did), also after a STOP. Show time, cost.
-6. **Lessons:** observation → evidence → rule; project: `tf task close … --evidence`; factory: `tf proposals add`
-   (core-agent-retro); a before/after contrast is the strongest evidence.
+6. **Lessons:** observation → evidence → rule; project: `tf task close … --evidence`; a new convention:
+   `run_state.py convention` (references/addons.md); factory: `tf proposals add` (core-agent-retro).
 
 ## Who does what
 | Step | Who | Tier |

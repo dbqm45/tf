@@ -66,3 +66,9 @@ AskUserQuestion (two questions):
   "PR title? The body: 2 slices with evidence, trace AC-1..AC-2, how to roll back."
      · feat(pay): card payment for long stays (Recommended) · feat(parking): pay by card
 ```
+
+## The default branch moved
+`close` says `ℹ <base> moved by N commit(s)` when the default branch went on since the task branch left it. Before the
+PR (or when the PR shows a conflict): `run_state.py update-branch <katalog>` — one merge of the default branch into the
+task branch, never a rebase or a force push. A conflict is aborted at once and ends with a STOP for the human. After the
+merge the loop's diffs count only this task's work; `close` verifies the slices again.

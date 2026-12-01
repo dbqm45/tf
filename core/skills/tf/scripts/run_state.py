@@ -40,6 +40,12 @@ and the dashboard generator. The state is written by the script, not the model �
   python3 .claude/skills/tf/scripts/run_state.py push <run-directory> --by human:<id> [--remote <name>]   # after "Yes, push"
   python3 .claude/skills/tf/scripts/run_state.py revert <run-directory> --by human:<id>   # back to before /tf-task
   python3 .claude/skills/tf/scripts/run_state.py next <katalog-przebiegu>
+  python3 .claude/skills/tf/scripts/run_state.py convention <run-directory> "<rule>" --evidence <file:line>   # a standard candidate
+  python3 .claude/skills/tf/scripts/run_state.py conventions [--all]        # candidates seen in 2+ tasks (--all: every one)
+  python3 .claude/skills/tf/scripts/run_state.py update-branch <run-directory> [--base <branch>]   # merge the default branch in
+  python3 .claude/skills/tf/scripts/run_state.py profile                    # the project profile for reviewers (config `project`)
+  python3 .claude/skills/tf/scripts/run_state.py brief <run-directory>       # the checkpoint for the human, composed from files
+  python3 .claude/skills/tf/scripts/run_state.py revise <run-directory> spec|plan --note "<the human's note>" --by human:<id>
   python3 .claude/skills/tf/scripts/run_state.py dashboard [--no-cost] [--out FILE] [--open]
   python3 .claude/skills/tf/scripts/run_state.py dashboard --live [--open] | --live --stop    # the live server
 
@@ -131,6 +137,31 @@ is rejected when an independent slice remains; a question about the whole task g
 after `done` the run waits for the human's consent (`Next: STOP`), and `verify` and `step` of the next slice refuse until
 `proceed` records the consent. In Auto mode the switch does not work — there is no human to give it.
 
+`brief` composes the checkpoint at a gate from the task's files (`checkpoint.py`), not from the model's memory: Done,
+Next, Review (the files to read), Open risks (parked.md, the spec's open questions, `[assumption]` lines, slices without
+green evidence, a red whole suite, a factory changed under the run), Fixed by the run (important review findings),
+Decided by the run (the approach, the flag, the human's answers, revisions — each with who decided), then the question
+with the recommended answer first. `plan` prints it at the plan gate (without --auto), `close` before the PR question.
+
+`convention` records a standard candidate: a convention the code follows (with `file:line` evidence) that no standard or
+add-on decision names. A run never edits the standards; the candidate goes to the task's `conventions.jsonl` (committed
+with the task files). `conventions` counts them across the tasks of docs/project/changes/: one seen in
+`checkpoint.CANDIDATE_TASKS` different tasks (within `CANDIDATE_DAYS`) is ready to propose to the human, and the brief
+before the PR lists it.
+
+`update-branch` brings the task branch up to date with the default branch: it fetches it from `origin` (also moving
+the local default branch forward, only fast-forward), then merges it into the task branch — a merge commit, never a
+rebase or a force push, so pushed slice commits stay. The loop's diffs are three-dot (`<base>...HEAD`), so after the
+merge plan_drift, trace, the panel and the budget count only the task's own work. A conflict is aborted at once (the
+tree as before) and ends with a STOP block for the human: the script does not resolve it. A dirty tree (outside the
+task's own files) and the default branch itself are refused. The update is recorded in run.json `base_updates`; slice
+evidence from before the merge is stale, so `close` verifies again.
+
+`revise` is the human's "change it" at the plan gate: the note (verbatim, with `--by human:<id>`) goes to events.jsonl and
+run.json `revisions`, the run goes back to the step that wrote the document (`spec` → intake, `plan` → plan); the
+model rewrites it with the note in mind, and `plan` asks the question again. At most `checkpoint.MAX_REVISIONS` per run;
+then a STOP (split or question), not another round.
+
 `launch` (called by `run_report.py start`) builds the dashboard and opens it in the browser; you turn this off in
 `.claude/tf.json`: {"dashboard": false} (entirely) or {"dashboard_open": false} (builds, but does not open);
 both on by default. The variables TF_DASHBOARD=0 and TF_DASHBOARD_OPEN=0 do the same without the file.
@@ -169,6 +200,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import run_report  # noqa: E402
+import checkpoint  # noqa: E402  (the checkpoint brief, the revisions and the process fingerprint)
 import ui_snap  # noqa: E402  (UI file patterns live there, in one place)
 
 STAGES = ("intake", "plan", "slices", "pr", "needs", "done")
@@ -916,6 +948,7 @@ def cmd_panel(run_dir: Path, record: list[str] | None, note: str, base: str | No
         state = f"{done.get('verdict')}" + (f" — {as_data(done['note'], 200)}" if done.get("note") else "") if done else "no verdict"
         print(f"- {name}: {state}\n  commission: {brief.format(spec=spec, base=found)}\n  record: run_state.py panel {run_dir} "
               f"--record {name} pass|fail --note \"<the most important finding>\"")
+    print(profile_line(project) + " (give it to each reviewer)")
     print("Verdict FAIL → a fix in a new commit, then the review again (the verdict concerns a commit).")
     return 0
 
@@ -1233,6 +1266,149 @@ def loop_setting(project: Path, name: str) -> bool:
     return loop_value(project, name) is True
 
 
+PROFILE_KEYS = ("kind", "exposure", "data", "deploy", "scale", "ui")
+
+
+def project_profile(project: Path) -> dict:
+    """The `project` key after the configuration layers (factory ← company ← team ← project): what the project is."""
+    for base in (next((p for p in Path(__file__).resolve().parents if (p / ".tf" / "factory" / "packs.py").is_file()),
+                      project), project):
+        try:
+            spec = importlib.util.spec_from_file_location("tf_packs_profile", base / ".tf" / "factory" / "packs.py")
+            packs = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(packs)
+            value = packs.load_config(project).get("project")
+            return {k: v for k, v in value.items() if v not in (None, "", [], {})} if isinstance(value, dict) else {}
+        except Exception:  # noqa: BLE001 — no engine or an unreadable configuration: an unknown profile
+            continue
+    return {}
+
+
+def profile_line(project: Path) -> str:
+    prof = project_profile(project)
+    if not prof:
+        return ("Project profile: not set — reviewers judge as usual. A human sets it in .tf/config/config.yaml, key "
+                "`project` (" + ", ".join(PROFILE_KEYS) + "; examples in .tf/factory/config.yaml).")
+    known = [f"{k}: {checkpoint.one_line(prof[k], 60)}" for k in PROFILE_KEYS if k in prof]
+    other = [f"{k}: {checkpoint.one_line(v, 60)}" for k, v in sorted(prof.items()) if k not in PROFILE_KEYS]
+    return "Project profile: " + " · ".join(known + other) + " — judge risks for this project, not an imagined one."
+
+
+def cmd_convention(run_dir: Path, rule: str, evidence: str, project: Path) -> int:
+    meta = load(run_dir)
+    if meta is None:
+        return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
+    if not meta.get("key"):
+        return no_task(meta)
+    rule = " ".join(rule.split())
+    if not checkpoint.rule_id(rule) or not re.search(r"\S+:\d+", evidence or ""):
+        return fail("give the rule in one sentence and its evidence: --evidence <file:line> (where the code follows it).")
+    docs = run_report.docs_dir(run_dir, meta)
+    known = {checkpoint.rule_id(e.get("text")) for e in checkpoint.events(checkpoint.read(docs / checkpoint.CONVENTIONS))}
+    if checkpoint.rule_id(rule) in known:
+        print("✓ already recorded in this task")
+        return 0
+    with (docs / checkpoint.CONVENTIONS).open("a", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps({"at": now_iso(), "text": rule[:300], "evidence": " ".join(evidence.split())[:200],
+                            "by": "process:tf"}, ensure_ascii=False) + "\n")
+    seen = next((c for c in checkpoint.candidates(project / run_report.CHANGES, now_iso()[:10])
+                 if checkpoint.rule_id(c["rule"]) == checkpoint.rule_id(rule)), None)
+    n = len(seen["tasks"]) if seen else 1
+    print(f"✓ standard candidate recorded (seen in {n} task(s); proposed to the human from {checkpoint.CANDIDATE_TASKS})")
+    return 0
+
+
+def candidate_lines(project: Path, everything: bool = False) -> list[str]:
+    found = checkpoint.candidates(project / run_report.CHANGES, now_iso()[:10])
+    shown = [c for c in found if everything or c["ready"]]
+    return [f"- {c['rule']} — seen in {len(c['tasks'])} task(s): {', '.join(c['tasks'][:4])}"
+            + (f" · e.g. {c['evidence'][0]}" if c["evidence"] else "") for c in shown]
+
+
+def cmd_conventions(project: Path, everything: bool) -> int:
+    lines = candidate_lines(project, everything)
+    if not lines:
+        print(f"No standard candidates seen in {checkpoint.CANDIDATE_TASKS}+ tasks yet." if not everything
+              else "No standard candidates recorded.")
+        return 0
+    print(("Standard candidates" if everything else f"Standard candidates seen in {checkpoint.CANDIDATE_TASKS}+ tasks")
+          + " — the human decides; an accepted one goes to the project's standards (the standards add-on or "
+            "docs/project/00-reconstruction/standards), a rejected one to docs/project/lessons.md:")
+    print("\n".join(lines))
+    return 0
+
+
+def base_moved(project: Path, base: str | None) -> str | None:
+    """`<base> moved by N commit(s) since the task branch left it` from local refs only (no fetch); None when it did not."""
+    ref = pick_base(project, base)
+    if not ref:
+        return None
+    n = git_out(project, "rev-list", "--count", f"HEAD..{ref}").stdout.strip()
+    return f"{ref} moved by {n} commit(s) since the task branch left it" if n.isdigit() and n != "0" else None
+
+
+def cmd_update_branch(run_dir: Path, base: str | None, project: Path) -> int:
+    meta = load(run_dir)
+    if meta is None:
+        return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
+    if not meta.get("key"):
+        return no_task(meta)
+    target = base or ((meta.get("base") or {}).get("branch") if isinstance(meta.get("base"), dict) else None) \
+        or run_report.default_branch(project)
+    if not target:
+        return fail("I do not know the default branch — give it: --base <branch>.")
+    target = target.removeprefix("origin/")
+    current = git_out(project, "branch", "--show-current").stdout.strip()
+    if not current or current == target:
+        return fail(f"run it on the task branch (now: {current or 'a detached HEAD'}), not on {target}.")
+    own = (str(meta.get("task_dir") or "").rstrip("/") + "/", ".tf-story.md")
+    dirty = [x for x in (run_report.dirty_paths(project) or []) if not x.startswith(own)]
+    if dirty:
+        return fail(f"uncommitted changes ({', '.join(dirty[:5])}) — finish the slice (or commit) first, then update.")
+    has_origin = "origin" in git_out(project, "remote").stdout.split()
+    if has_origin:
+        f = git_out(project, "fetch", "--quiet", "origin", f"{target}:{target}")
+        if f.returncode != 0:
+            f2 = git_out(project, "fetch", "--quiet", "origin", target)
+            if f2.returncode != 0:
+                return fail(f"git fetch origin {target}: {(f2.stderr or f2.stdout).strip()[-300:]}")
+            print(f"⚠ the local {target} is not a fast-forward of origin/{target} — merging origin/{target}; the human "
+                  f"looks at the local {target} (the loop's diffs use it)")
+            target = f"origin/{target}"
+    new = git_out(project, "rev-list", "--count", f"HEAD..{target}").stdout.strip()
+    if not new.isdigit():
+        return fail(f"git does not know {target}.")
+    if new == "0":
+        print(f"✓ the task branch is up to date with {target}")
+        return 0
+    before = git_out(project, "rev-parse", "HEAD").stdout.strip()
+    m = git_out(project, "merge", "--no-edit", "--no-ff", target)
+    if m.returncode != 0:
+        conflicts = git_out(project, "diff", "--name-only", "--diff-filter=U").stdout.split()
+        git_out(project, "merge", "--abort")
+        files = ", ".join(conflicts[:10]) or (m.stderr or m.stdout).strip()[-200:]
+        print(f"STOP — update-branch\nReason: merging {target} conflicts in {files}; the merge is aborted, the branch "
+              f"is as before ({before[:12]})\nNeeded from the human: resolve the conflict (or say which side wins), "
+              f"then run update-branch again\nRecord it: run_state.py stage {run_dir} needs --needs stop --code question "
+              f"--reason \"a conflict with {target}: {files}\"")
+        return 3
+    meta = load(run_dir) or meta
+    entry = {"at": now_iso(), "branch": target.removeprefix("origin/"), "from": before,
+             "to": git_out(project, "rev-parse", "HEAD").stdout.strip(), "commits": int(new)}
+    meta["base_updates"] = [u for u in meta.get("base_updates") or [] if isinstance(u, dict)] + [entry]
+    stamp(meta, update_branch=entry["branch"])
+    write_run(run_dir, meta)
+    refresh(project)
+    print(f"✓ merged {target} into {current}: {new} commit(s) — the loop's diffs now count only this task's work; "
+          "slice evidence from before the merge is stale: `close` verifies again (or `verify` a slice now)")
+    return 0
+
+
+def cmd_profile(project: Path) -> int:
+    print(profile_line(project))
+    return 0
+
+
 def loop_value(project: Path, name: str):
     """The `loop.<name>` value after composing the configuration layers; None without configuration."""
     for base in (next((p for p in Path(__file__).resolve().parents if (p / ".tf" / "factory" / "packs.py").is_file()),
@@ -1426,6 +1602,85 @@ def cmd_qa(run_dir: Path, question: str, answer: str, by: str | None, project: P
     append_event(docs, "question", "task", question, "process:tf", verbatim=True)
     append_event(docs, "answer", "task", answer, by, verbatim=True)
     print(f"✓ the question and the answer are recorded verbatim in {docs.relative_to(project) if docs.is_relative_to(project) else docs}/events.jsonl ({by}).")
+    return 0
+
+
+def brief_lines(run_dir: Path, project: Path, meta: dict) -> list[str]:
+    """The checkpoint brief of the run (checkpoint.compose) from the task's files."""
+    docs = run_report.docs_dir(run_dir, meta)
+    try:
+        task = json.loads((docs / "task.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        task = {}
+    view = task_view(project, meta["key"]) if meta.get("key") else None
+    try:
+        suite = json.loads((docs / "evidence" / FULL_SUITE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        suite = None
+    rel = lambda p: (p.relative_to(project) if p.is_relative_to(project) else p).as_posix()
+    review = [rel(p) for p in (docs / "spec.md", docs / "plan.md", run_dir / "pr-body.md") if p.is_file()]
+    if checkpoint.parked_items(checkpoint.read(run_dir / "parked.md")):
+        review.append(rel(run_dir / "parked.md"))
+    run_arg = rel(run_dir) if run_dir.is_absolute() else run_dir.as_posix()
+    return checkpoint.compose(
+        run_dir=run_arg, meta=meta, task=task if isinstance(task, dict) else {},
+        spec_md=checkpoint.read(docs / "spec.md"), plan_md=checkpoint.read(docs / "plan.md"),
+        parked_md=checkpoint.read(run_dir / "parked.md"), events_list=checkpoint.events(checkpoint.read(docs / "events.jsonl")),
+        review=review, slice_states=(view or {}).get("slices"), full_suite=suite,
+        drift_line=checkpoint.drift(meta.get("factory")))
+
+
+def cmd_brief(run_dir: Path, project: Path) -> int:
+    meta = load(run_dir)
+    if meta is None:
+        return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
+    if not meta.get("key"):
+        return no_task(meta)
+    print("\n".join(brief_lines(run_dir, project, meta)))
+    return 0
+
+
+def cmd_revise(run_dir: Path, target: str, note: str, by: str | None, project: Path) -> int:
+    """The human's "change it" at the plan gate: the note is recorded and the run goes back to the step that wrote the
+    document. The model rewrites it; `plan` checks it and asks the question again."""
+    meta = load(run_dir)
+    if meta is None:
+        return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
+    if not meta.get("key"):
+        return no_task(meta)
+    if target not in checkpoint.REVISE_TARGETS:
+        return fail(f"revise what: {' or '.join(checkpoint.REVISE_TARGETS)}.")
+    if not by or not HUMAN.fullmatch(by):
+        return fail("a revision is the human's decision: --by human:<id> (their note, verbatim, in --note).")
+    note = note.strip()
+    if not note:
+        return fail("give the human's note: --note \"<what to change, in their words>\".")
+    if checkpoint.gate_of(meta) != "plan":
+        return fail(f"a revision is an answer at the plan gate; the run is at the stage {meta.get('stage')} — after the "
+                    "plan's consent a change of the criteria is an escalation (approach) or a new task.")
+    done = [r for r in meta.get("revisions") or [] if isinstance(r, dict)]
+    if len(done) >= checkpoint.MAX_REVISIONS:
+        return fail(f"{len(done)} revisions already — the task is unclear or too big: a STOP block, "
+                    f"run_state.py stage {run_dir} needs --needs stop --code split (or question) --reason \"…\".")
+    entry = {"target": target, "note": note, "by": by, "at": now_iso()}
+    docs = run_report.docs_dir(run_dir, meta)
+    with (docs / "events.jsonl").open("a", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps({"at": entry["at"], "type": "revise", "slice": "task", "target": target, "text": note,
+                            "by": by}, ensure_ascii=False) + "\n")
+    close_wait(meta)
+    meta["revisions"] = done + [entry]
+    meta["stage"] = "intake" if target == "spec" else "plan"
+    for name in ("needs", "stop_text", "stop_code", "needs_at"):
+        meta.pop(name, None)
+    stamp(meta, stage=meta["stage"], revise=target)
+    write_run(run_dir, meta)
+    refresh(project)
+    doc = "spec.md" if target == "spec" else "plan.md"
+    print(f"✓ revision {len(done) + 1} of {checkpoint.MAX_REVISIONS} ({target}) recorded ({by}): {checkpoint.one_line(note, 300)}")
+    print(f"Next: rewrite {(docs / doc).relative_to(project).as_posix() if docs.is_relative_to(project) else docs / doc} "
+          "with the note in mind (only what it asks; the rest stays)"
+          + (", then plan.md where the criteria changed; the check: run_state.py spec <directory>" if target == "spec" else "")
+          + " — then `run_state.py plan …` again: it checks the documents and asks the plan question again.")
     return 0
 
 
@@ -2774,6 +3029,9 @@ def cmd_plan(run_dir: Path, project: Path, weight: str | None, rationale: str, f
     hint = implementer_hint(project, task_weight(run_dir, load(run_dir) or {}) or weight)
     if hint:
         print(hint)
+    meta = load(run_dir) or {}
+    if not auto and meta.get("key") and checkpoint.gate_of(meta) == "plan":
+        print("\n".join(brief_lines(run_dir, project, meta)))
     return 0
 
 
@@ -2951,6 +3209,10 @@ def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = Fal
     if task_weight(run_dir, meta0) in ("normal", "full") and \
             not (run_report.docs_dir(run_dir, meta0) / "evidence" / MANUAL).is_file():
         print("⚠ close: the change was not tried as a user would (`run_state.py try`) — the PR description says so")
+    behind = base_moved(project, base)
+    if behind:
+        print(f"ℹ {behind} — to bring the task branch up to date before the PR: run_state.py update-branch {run_dir}"
+              " (a merge; a conflict is the human's)")
     refresh_stale_slices(run_dir, project)
     run_full_suite(run_dir, project)
     rc = cmd_trace(run_dir, base, project)
@@ -2995,6 +3257,14 @@ def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = Fal
         print(f"STOP — PR\nReason: {stopped} · Resume: from PR (push + gh pr create --body-file "
               f"{run_dir.as_posix()}/pr-body.md) — do not call `run_state.py push`")
         return 3
+    meta = load(run_dir) or meta
+    if meta.get("key"):
+        print("\n".join(brief_lines(run_dir, project, meta)))
+        ready = candidate_lines(project)
+        if ready:
+            print(f"Standard candidates seen in {checkpoint.CANDIDATE_TASKS}+ tasks (name them to the human after the PR "
+                  "question; they decide):")
+            print("\n".join(ready))
     print("Next: the push and the PR (git-questions: the human's consent; in Auto `run_state.py push` follows the "
           "policy), then `run_state.py stage <directory> done --pr <number>`")
     return 0
@@ -3109,6 +3379,23 @@ def main(argv: list[str]) -> int:
     qa.add_argument("--by", default=None)
     nx = sub.add_parser("next")
     nx.add_argument("run_dir")
+    cv = sub.add_parser("convention", help="record a standard candidate: a convention the code follows, with evidence")
+    cv.add_argument("run_dir")
+    cv.add_argument("rule")
+    cv.add_argument("--evidence", default="")
+    cvs = sub.add_parser("conventions", help="standard candidates seen in several tasks")
+    cvs.add_argument("--all", action="store_true")
+    ub = sub.add_parser("update-branch", help="merge the default branch into the task branch (never a rebase)")
+    ub.add_argument("run_dir")
+    ub.add_argument("--base", default=None)
+    sub.add_parser("profile", help="the project profile for reviewers (the `project` configuration key)")
+    bf = sub.add_parser("brief", help="the checkpoint for the human, composed from the task's files")
+    bf.add_argument("run_dir")
+    rvs = sub.add_parser("revise", help="the human's note at the plan gate: back to the step that wrote spec.md or plan.md")
+    rvs.add_argument("run_dir")
+    rvs.add_argument("target", choices=checkpoint.REVISE_TARGETS)
+    rvs.add_argument("--note", default="")
+    rvs.add_argument("--by", default=None)
     pc = sub.add_parser("proceed")
     pc.add_argument("run_dir")
     pn = sub.add_parser("panel")
@@ -3221,6 +3508,18 @@ def main(argv: list[str]) -> int:
         return cmd_qa(Path(args.run_dir), args.question, args.answer, args.by, project)
     if args.cmd == "next":
         return cmd_next(Path(args.run_dir), project)
+    if args.cmd == "convention":
+        return cmd_convention(Path(args.run_dir), args.rule, args.evidence, project)
+    if args.cmd == "conventions":
+        return cmd_conventions(project, args.all)
+    if args.cmd == "update-branch":
+        return cmd_update_branch(Path(args.run_dir), args.base, project)
+    if args.cmd == "profile":
+        return cmd_profile(project)
+    if args.cmd == "brief":
+        return cmd_brief(Path(args.run_dir), project)
+    if args.cmd == "revise":
+        return cmd_revise(Path(args.run_dir), args.target, args.note, args.by, project)
     if args.cmd == "proceed":
         return cmd_proceed(Path(args.run_dir), project)
     if args.cmd == "panel":

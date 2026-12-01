@@ -17,6 +17,10 @@ knows no add-on by name. List: `python3 .tf/factory/addons.py list --json`.
   new files and gives way to the style of the surrounding code in an existing file; with no decision, follow the
   exemplar. Code outside the task's scope you do not adapt; you note it in the PR description.
 - The add-on's facts (versions) beat the model's memory: use the API of the version listed.
+- **A standard candidate:** a convention the code clearly follows (seen in the exemplar and the files you read) that no
+  standard or decision names → `run_state.py convention <katalog> "<the rule in one sentence>" --evidence <file:line>`.
+  You do not write it into the standards and do not enforce it beyond the exemplar. The factory counts candidates across
+  tasks (`run_state.py conventions`); one seen in 2 tasks is listed by `close` for the human to accept or reject.
 
 ## Agreed rules win over the code's conventions
 An add-on with `decisions` (e.g. the project's standards) states what the code must be; an add-on with code
