@@ -112,6 +112,14 @@ rozszerza fabrykę i niczego w niej nie zmienia, dopóki ktoś tego nie włączy
 - [ ] **Pola opisu modelu** (`provider`, `regions`, `data`, `contract`) są dziś tylko dla ludzi. Gdy powstanie
   rejestr AI (pdi: DI AI Registry), uzgodnić z nim format, zamiast rozwijać własny.
 
+## Fabryka w DI Suite — etap 1 (decyzja właściciela 2026-12-01)
+Terminal u developera, podgląd i raporty w Suite (dashboard w wyglądzie Suite), retencja danych ustawiana przez firmę.
+Plan: `docs/plans/2026-12-01-suite-etap-1.md`.
+- [ ] S1 kontrakt danych przebiegu `suite-run` 1.0 · [ ] S2 kolejka zdarzeń `.tf/outbox/` · [ ] S3 wysyłka (makieta)
+- [ ] S4 `tf login` · [ ] S5 ustawienia firmy z Suite · [ ] S6 wersja fabryki z Suite · [ ] S7 dashboard w Suite
+  (S4–S7 czekają na API i tożsamość w Suite)
+- [ ] Decyzje 1–5 z planu (kto rysuje dashboard, domyślny poziom wysyłki, retencje, wspólny kanał z pdi, dystrybucja)
+
 ## Ustawienia firmy (nakładka firmowa) — na później, zapisane 2026-11-16
 Stan: nakładka firmowa działa (`org_defaults`, zestaw w `org/`: generator, szablon, przewodnik `org/README.md`).
 Decyzja człowieka z 2026-11-16: miejsce ustawień zostaje jak jest, wrócić później.
