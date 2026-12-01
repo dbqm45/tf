@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [24.31.0] — 2026-12-01
+### Added
+- **skills:** add the skill security standard with provenance checks and verdicts (#480)
+
 ## [24.30.0] — 2026-12-01
 ### Added
 - **skills:** add plan checkpoints, revisions and review aids inspired by Maister (#479)
