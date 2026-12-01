@@ -112,6 +112,23 @@ rozszerza fabrykę i niczego w niej nie zmienia, dopóki ktoś tego nie włączy
 - [ ] **Pola opisu modelu** (`provider`, `regions`, `data`, `contract`) są dziś tylko dla ludzi. Gdy powstanie
   rejestr AI (pdi: DI AI Registry), uzgodnić z nim format, zamiast rozwijać własny.
 
+## Dyspozytor hooków — najpierw pomiar (zapisane 2026-12-01)
+Pytanie właściciela „czy przepisać fabrykę na Rust” → nie: czas przebiegu to tury modelu i testy projektu, skrypty
+fabryki działają w milisekundach. Jedyny odczuwalny koszt Pythona to start procesu w hookach. Pomiar 2026-12-01
+(najlepszy z 5, kontener): sam `python3` 11 ms, hooki 27–51 ms (`read_gate.py` 51, `tdd_guard.py` 39, `guard_bash.py` 35).
+Na jedno wywołanie narzędzia uruchamia się kilka procesów: Edit/Write 6 (przed: `guard_paths`, `tdd_guard`; po:
+`scan_secrets`, `project_record`, `skill_change_guard`, `tdd_guard`), Bash 4, Read 3. Zysk jest rzędu kilku procent czasu
+przebiegu, więc niski priorytet.
+- [ ] **Pomiar, zanim cokolwiek zmienimy:** czy Claude Code uruchamia pasujące hooki jednego zdarzenia równolegle
+  [niezweryfikowane dla obecnej wersji] — wtedy czas ściany to najwolniejszy hook, a dyspozytor oszczędza głównie CPU;
+  narzut hooków na prawdziwym przebiegu (`tools/stress.py`, przebieg z hookami i z `TF_*`/ustawieniem wyłączającym
+  hooki, ten sam scenariusz).
+- [ ] Jeśli narzut > ~3% czasu przebiegu: **jeden proces-dyspozytor na zdarzenie** (`core/hooks/dispatch.py <zdarzenie>`)
+  importuje potrzebne hooki jako moduły i wywołuje je po kolei w jednym procesie; zachowuje kolejność, `onFailure`
+  strażników bezpieczeństwa (`guard_bash`, `guard_paths`, `cleanroom_guard` — błąd jednego nie może otworzyć innym)
+  i osobne limity czasu; testy hooków (`test_hooks*.py`) działają bez zmian na obu drogach.
+- [ ] Tańsze niezależnie od dyspozytora: leniwe importy w najwolniejszych hookach (najpierw `read_gate.py`).
+
 ## Audyt bezpieczeństwa skilli (prośba właściciela 2026-12-01)
 Ocena skilla nie tylko „czy działa”, ale „czy nie czyta, czego nie powinien, nie włącza się, gdzie nie powinien, nie jest
 skopiowany i przerobiony”, według spisanego standardu. Plan: `docs/plans/2026-12-01-audyt-bezpieczenstwa-skilli.md`
