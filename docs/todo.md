@@ -2592,6 +2592,92 @@ Liczby [niezweryfikowane]; artykułu z Medium nie dało się otworzyć (403). Br
   - **z człowiekiem**: sprzeczności z `docs/` i ADR. Poprawka zastępuje starą notatkę. Ustalenie, które ma
     obowiązywać zespół, przenieść do pliku instrukcji albo ADR; nie zostawiać go tylko w pamięci maszyny.
 
+## Walidacja ustaleń audytu, rozstrzyganie przeglądu i drabinka „czy pisać ten kod” (transkrypcje filmów „Claude Code Security Audit: Cloudflare's Free AI Skill Has a Catch”, „Google Engineers Review The Plan Before Claude Code Builds”, „I Built a Self-Improving Software Factory”, „I Open-Sourced My Own AFK Software Factory”, „Inside Kikimora: We Built a Dark Software Factory”; zapisane 2026-12-04)
+Przegląd 2026-12-04 na podstawie transkrypcji (bez uruchamiania opisanych narzędzi; autorzy filmu o skillu Cloudflare
+też go nie uruchamiali, liczby z README i bloga Cloudflare [niezweryfikowane]). Fabryka ma już większość opisanych
+elementów:
+- recenzentów bez pamięci rozmowy, równolegle, i pomijanie przeglądu przy małej zmianie (Google EGM ↔ `spec-review.md`
+  w `core-delivery-lifecycle`, `tf risk`);
+- budowę w świeżej sesji według planu i kontrolę dryfu (`tf-task`, `qa-change-review`);
+- agentów AFK w piaskownicy (Sandcastle ↔ poziomy izolacji I1–I4, obraz `tf-sandbox`);
+- zgłoszenie → agent → PR → poprawki po komentarzach (Kikimora ↔ `tf-task`, `core-async-delegation`, pętla PR N2 w pdi);
+- samodoskonalenie z logów z decyzją człowieka (`core-agent-retro`, granica pętli w `core-async-delegation` §5);
+- zakres i budżet audytu zatwierdzane na starcie (`eng-code-audit`).
+
+Świadomie nie przenosimy: agenta scalającego konflikty gałęzi (Sandcastle; `update-branch` zatrzymuje się na
+konflikcie i to zostaje), zbierania zgłoszeń z Sentry/PostHog (sygnał z produkcji to poziom suity: `metric.breached`
+i incydenty AN2 w pdi) ani skilli wskazanych w filmach bez kontroli pochodzenia (standard bezpieczeństwa skilli, #480).
+
+Brak:
+- [ ] **`eng-code-audit`: niezależna walidacja ustaleń** (skill Cloudflare, adversarial validation). Dziś ustalenie
+  wymaga dowodu (plik:linia), ale potwierdza je ta sama sesja, która je znalazła. Do dodania:
+  - faza walidacji: każde ustalenie bezpieczeństwa dostaje świeży subagent z zadaniem **obalenia** go; agent, który
+    znalazł, nigdy nie potwierdza;
+  - trzy werdykty: *potwierdzone* (pełna ścieżka przez kod od wejścia do skutku), *do weryfikacji* (z nazwanym
+    brakującym faktem), *odrzucone* (z powodem); w raporcie tylko potwierdzone jako ustalenia, reszta osobno;
+  - próg: brak dobrej praktyki to nie podatność; gdy jedna warstwa już blokuje atak, brak drugiej to „uwaga
+    hardeningowa”, nie ustalenie;
+  - kompletność: według README skilla jeden przebieg znajduje około połowy tego, co powtórzenia [niezweryfikowane] —
+    raport mówi wprost, ile było przebiegów; profil głęboki może robić kilka przebiegów wyszukiwania z deduplikacją;
+  - kod celu uruchamiany tylko przy izolacji `sandbox` albo `container`; bez niej ustalenie zostaje „do weryfikacji”;
+  - katalog wyników wybiera człowiek albo konfiguracja, nigdy nazwa z audytowanego repo (w skillu Cloudflare otwarte
+    zgłoszenie: wrogie repo steruje miejscem zapisu przez własną nazwę).
+- [ ] **`sec-llm-security`: reguła granicy przy ocenie ustaleń.** Samo wstrzyknięcie promptu to nie ustalenie;
+  ustaleniem jest dopiero przekroczenie realnej granicy w kodzie (wyciek danych, do których atakujący nie ma dostępu,
+  albo użycie uprawnienia, którego nie ma). Do tego wprost: prompt ochronny nie jest granicą bezpieczeństwa. Skill
+  mówi już, że granicę wyznacza kod wokół modelu; brakuje zastosowania tego przy klasyfikacji ustaleń.
+- [ ] **`spec-review.md`: krok „rozstrzygnij” po panelu** (Google EGM, polecenie resolve):
+  - ustalenia recenzentów sprawdzone z kodem, zanim zobaczy je człowiek (w EGM recenzent uznał plik za nieużywany,
+    a usunięcie zepsułoby logowanie); błędne oznaczone, nie usunięte;
+  - ustalenie, którego poprawka osłabia cel albo kryterium akceptacji, nigdy nie jest przyjmowane automatycznie,
+    tylko eskalowane do człowieka (w EGM recenzja proponowała „ograniczyć duplikaty” zamiast „zapobiec im”);
+  - poprawki zrobione po panelu nie przeszły przez recenzentów: przy wysokim ryzyku krótki przegląd tylko zmienionych
+    fragmentów, inaczej adnotacja w raporcie;
+  - opcjonalnie: recenzent „czy to rozwiązuje właściwy problem” (zoom out) obok przeciwnika, operatora i wykonawcy.
+- [ ] **`eng-testing`: wroga atrapa usługi zewnętrznej** (Google EGM). Obok „fake za własnym portem”: atrapa ma być
+  tak wroga jak prawdziwa usługa (brak operacji atomowych, losowe opóźnienia, wyścigi), a ryzykowną ścieżkę przed
+  wydaniem sprawdza się raz na kopii prawdziwej usługi; zielone testy na grzecznej atrapie dają fałszywą pewność.
+- [ ] **`tf-task` / `qa-change-review`: drabinka „czy ten kod w ogóle trzeba pisać”** (film o fabryce
+  samodoskonalącej się). Przed kodem cięcia, po kolei: czy funkcja jest potrzebna; czy jest już w repo do ponownego
+  użycia; czy daje to biblioteka standardowa albo platforma; czy rozwiązuje to zależność już zainstalowana; czy
+  wystarczy jedna linia. Tani krok przeciw duplikacji i kosztowi tokenów; pasuje do planu cięć albo do sprawdzenia
+  „nadmiaru” w przeglądzie zakresu. Najpierw sprawdzić, czy `eng-design-principles` (YAGNI, DRY) już tego nie pokrywa
+  w miejscu, które `tf-task` czyta.
+- [ ] **`tf risk`: bramka według rodzaju zmiany, nie osoby** (Kikimora: prezes wdrożył migrację bazy na produkcję
+  przez fabrykę i nikt z inżynierów o tym nie wiedział). Sprawdzić, że migracja schematu albo zmiana uprawnień
+  wymaga zgody właściciela obszaru także wtedy, gdy zadanie zleca osoba spoza zespołu; jeśli nie — dopisać.
+
+Dalsze transkrypcje (zapisane 2026-12-04): „How I Make Claude Code Build Apps Autonomously”, „How to Build a
+Self-Improving AI Software Factory That Actually Ships”, „I Built a Coding Agent That Builds Itself”, „My Super Simple
+Software Factory For Agentic Engineers”, „No, That's Not a Software Factory” (WorkOS). Większość ich treści fabryka już
+ma: etapy plan → budowa → testy → przegląd z powrotem do budującego, wynik agenta jako JSON sprawdzany schematem,
+bramki uruchamiane przez kod, a nie agenta (`quality_gate`, `tdd_guard`, `run_state.py verify`), przegląd zestarzałych
+skilli (daty `review`, `inactive-skills.md`). Mierzenie wyniku zamiast produkcji (tempo dowożenia, defekty, czas
+przywracania zamiast liczby PR) to poziom suity (DI Release, DI Decision) i pozycja o kokpicie fabryki wyżej.
+
+Brak:
+- [ ] **`tf-task`: przegląd planu po każdym zakończonym kawałku** (WorkOS). Reguła 7 w `core-delivery-lifecycle`
+  każe przeplanować, gdy rzeczywistość przeczy planowi, ale tylko wtedy, gdy agent na to trafi. Do dodania krótkie
+  pytanie na końcu pętli kawałka: czy to, co powstało, ujawniło brakujący kawałek albo kryterium (obsługa błędu,
+  migracja, uprawnienie)? Nowy kawałek w zakresie zadania trafia do `plan.md` jako nowy wiersz; poza zakresem —
+  do Odchyleń i pytania do człowieka, nigdy cicho do kodu (reguła 6).
+- [ ] **`core-agent-security` / `tf-task`: zaufani autorzy zgłoszeń przy pracy bez nadzoru.** Zgłoszenie z trackera
+  podejmowane automatycznie (Kikimora, filmy o fabrykach podejmujących issues same) tylko od autorów z listy
+  zespołu albo po etykiecie nadanej przez członka zespołu; od innych — tylko z nadzorem. Treść zgłoszenia jest już
+  traktowana jako dane, nie polecenia (`tf-task`); brakuje filtra *czyje* zgłoszenie w ogóle trafia do kolejki.
+- [ ] **`core-async-delegation`: sprawdzenie partii przed przebiegiem bez nadzoru.** Lista z §1 („czy zadanie się
+  nadaje”) dotyczy jednego zadania. Przy kolejce kilku zadań na noc: ta sama lista dla każdego przed startem,
+  odrzucone wracają do człowieka z powodem, a raport przebiegu mówi, ile zadań odpadło i dlaczego.
+- [ ] **`spec-review.md` / `qa-change-review`: recenzent innego dostawcy przy wysokim ryzyku** (opcjonalnie).
+  Recenzenci z tej samej rodziny modeli mają wspólne ślepe plamy; przy zmianie wysokiego ryzyka (`tf risk`) jeden
+  recenzent na modelu innego dostawcy, jeśli projekt go ma. Bez zależności: gdy go nie ma, raport to mówi.
+  `ddd-facilitation` już zaleca porównanie z modelem innego dostawcy, ale tylko przy modelu domeny.
+- [ ] **`eng-testing`: nieprzyjazne dane testowe.** Obok wrogiej atrapy wyżej: dane w testach mają przypominać
+  produkcyjne, nie „foo”/„test” (długie i puste napisy, znaki spoza ASCII i emoji, strefy czasowe i daty graniczne,
+  duplikaty, wartości z sąsiednich klas równoważności); w filmach agenci zaliczali testy na grzecznych danych,
+  a psuli się na prawdziwych. Najpierw sprawdzić, czy `qa-test-design` (klasy równoważności, brzegi) już tego nie
+  pokrywa w miejscu, które czyta `eng-testing`.
+
 ## Linki, których nie udało się otworzyć (przeglądy artykułów od 2026-10-29)
 Host niedostępny z sieci sesji (`ENOTFOUND` albo proxy 403). Fakty zależne od nich są w pozycjach wyżej oznaczone
 [niezweryfikowane]; po dodaniu hostów do dozwolonych w ustawieniach sieci środowiska można je sprawdzić.
