@@ -2647,6 +2647,37 @@ Brak:
   przez fabrykę i nikt z inżynierów o tym nie wiedział). Sprawdzić, że migracja schematu albo zmiana uprawnień
   wymaga zgody właściciela obszaru także wtedy, gdy zadanie zleca osoba spoza zespołu; jeśli nie — dopisać.
 
+Dalsze transkrypcje (zapisane 2026-12-04): „How I Make Claude Code Build Apps Autonomously”, „How to Build a
+Self-Improving AI Software Factory That Actually Ships”, „I Built a Coding Agent That Builds Itself”, „My Super Simple
+Software Factory For Agentic Engineers”, „No, That's Not a Software Factory” (WorkOS). Większość ich treści fabryka już
+ma: etapy plan → budowa → testy → przegląd z powrotem do budującego, wynik agenta jako JSON sprawdzany schematem,
+bramki uruchamiane przez kod, a nie agenta (`quality_gate`, `tdd_guard`, `run_state.py verify`), przegląd zestarzałych
+skilli (daty `review`, `inactive-skills.md`). Mierzenie wyniku zamiast produkcji (tempo dowożenia, defekty, czas
+przywracania zamiast liczby PR) to poziom suity (DI Release, DI Decision) i pozycja o kokpicie fabryki wyżej.
+
+Brak:
+- [ ] **`tf-task`: przegląd planu po każdym zakończonym kawałku** (WorkOS). Reguła 7 w `core-delivery-lifecycle`
+  każe przeplanować, gdy rzeczywistość przeczy planowi, ale tylko wtedy, gdy agent na to trafi. Do dodania krótkie
+  pytanie na końcu pętli kawałka: czy to, co powstało, ujawniło brakujący kawałek albo kryterium (obsługa błędu,
+  migracja, uprawnienie)? Nowy kawałek w zakresie zadania trafia do `plan.md` jako nowy wiersz; poza zakresem —
+  do Odchyleń i pytania do człowieka, nigdy cicho do kodu (reguła 6).
+- [ ] **`core-agent-security` / `tf-task`: zaufani autorzy zgłoszeń przy pracy bez nadzoru.** Zgłoszenie z trackera
+  podejmowane automatycznie (Kikimora, filmy o fabrykach podejmujących issues same) tylko od autorów z listy
+  zespołu albo po etykiecie nadanej przez członka zespołu; od innych — tylko z nadzorem. Treść zgłoszenia jest już
+  traktowana jako dane, nie polecenia (`tf-task`); brakuje filtra *czyje* zgłoszenie w ogóle trafia do kolejki.
+- [ ] **`core-async-delegation`: sprawdzenie partii przed przebiegiem bez nadzoru.** Lista z §1 („czy zadanie się
+  nadaje”) dotyczy jednego zadania. Przy kolejce kilku zadań na noc: ta sama lista dla każdego przed startem,
+  odrzucone wracają do człowieka z powodem, a raport przebiegu mówi, ile zadań odpadło i dlaczego.
+- [ ] **`spec-review.md` / `qa-change-review`: recenzent innego dostawcy przy wysokim ryzyku** (opcjonalnie).
+  Recenzenci z tej samej rodziny modeli mają wspólne ślepe plamy; przy zmianie wysokiego ryzyka (`tf risk`) jeden
+  recenzent na modelu innego dostawcy, jeśli projekt go ma. Bez zależności: gdy go nie ma, raport to mówi.
+  `ddd-facilitation` już zaleca porównanie z modelem innego dostawcy, ale tylko przy modelu domeny.
+- [ ] **`eng-testing`: nieprzyjazne dane testowe.** Obok wrogiej atrapy wyżej: dane w testach mają przypominać
+  produkcyjne, nie „foo”/„test” (długie i puste napisy, znaki spoza ASCII i emoji, strefy czasowe i daty graniczne,
+  duplikaty, wartości z sąsiednich klas równoważności); w filmach agenci zaliczali testy na grzecznych danych,
+  a psuli się na prawdziwych. Najpierw sprawdzić, czy `qa-test-design` (klasy równoważności, brzegi) już tego nie
+  pokrywa w miejscu, które czyta `eng-testing`.
+
 ## Linki, których nie udało się otworzyć (przeglądy artykułów od 2026-10-29)
 Host niedostępny z sieci sesji (`ENOTFOUND` albo proxy 403). Fakty zależne od nich są w pozycjach wyżej oznaczone
 [niezweryfikowane]; po dodaniu hostów do dozwolonych w ustawieniach sieci środowiska można je sprawdzić.
