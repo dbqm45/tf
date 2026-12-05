@@ -2765,7 +2765,7 @@ pliki i PR), wyzwalaczy ze Slacka czy Lineara (poziom suity: DI Channels, pdi) a
 kilku agentach (drogie; porównanie konfiguracji daje `tf stress`).
 
 Brak:
-- [ ] **Izolacja zasobów równoległych przebiegów** (Paradev: zakres portów i skrypt setup/teardown na workspace;
+- [x] **Izolacja zasobów równoległych przebiegów** (zrobione 2026-12-05: sloty w `work.py`, `work.port_base`/`port_step`, `work.setup`/`teardown`, `core/tests/test_work_slots.py`) (Paradev: zakres portów i skrypt setup/teardown na workspace;
   cmux: porty przy workspace). `tf work --drain --parallel` puszcza do 8 zadań naraz, ale nie rozdziela portów, baz
   ani projektów `docker compose` i nie przygotowuje worktree (zależności); dwa zadania z testami na tym samym porcie
   albo bazie dają losowe porażki i fałszywe STOP. Po naszemu: numer slotu przebiegu, a z niego `TF_SLOT`,

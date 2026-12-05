@@ -7,9 +7,18 @@ the result is a `story/<key>` branch with a PR or a STOP block in the task's wor
   tf work --drain --budget <USD> [--parallel N] [--max-total-usd <USD>] [--base <branch>] [--dry-run]
 
 `--drain` takes the queue until it is empty: up to N tasks at a time (`--parallel`, default 1, at most 8), each run exactly
-as `--once --key <KEY>` (its own worktree, lock, limits and journal entries). It stops starting runs when the spend of this
+as `--once --key <KEY>` (its own worktree, lock, limits and journal entries) on its own slot. It stops starting runs when the spend of this
 drain plus the next run's limit would pass `--max-total-usd`, when a run reports the account's usage limit, or after 3
 failed runs in a row; runs already going finish. At the end: one summary (done, STOPs, failures, cost, time).
+
+Slots: each run has a slot (0 for `--once`, 0…N-1 in a drain, given back when the run ends). The agent, `work.setup` and
+`work.teardown` get `TF_SLOT`, `TF_PORT_BASE` (= `work.port_base` + slot × `work.port_step`, default 20000 and 100: the
+run's ports are TF_PORT_BASE…TF_PORT_BASE+port_step-1) and `COMPOSE_PROJECT_NAME=tf-<key>`, so parallel runs do not share
+a port, a database or a compose project. `work.setup` (an argv list, or a string split like a shell line, without a
+shell) runs in the worktree before the agent, after the control files check: dependencies, ports, a database; it must be
+idempotent (it runs again on a resumed task). A failed setup stops the run (exit code 2) before the agent. `work.teardown`
+runs after the agent, also after a failed setup, and before a run that takes over a dead run's lock (with that run's
+slot, recorded in the lock); a failed teardown is only a warning. Both get `work.setup_timeout_minutes` (default 15).
 
 A task that can be taken: Auto mode, light or normal weight, stage before PR, not waiting for a human, no worktree yet
 (resuming in an existing worktree only via `--key`) and not taken by another run (`.tf/locks/<KEY>.json`).
@@ -59,7 +68,8 @@ LOG = Path(".tf") / "logs" / "work.jsonl"
 MANIFEST = Path(".claude") / "factory-manifest.json"
 OWN_CONFIG = Path(".tf") / "config"
 OPEN_STAGES = ("intake", "spec", "plan", "implementation", "review")
-DEFAULTS = {"budget_usd": 0, "task_budget_usd": 20, "permission_mode": "acceptEdits", "lock_hours": 6, "timeout_minutes": 180, "model": "", "model_by_weight": {}}
+DEFAULTS = {"budget_usd": 0, "task_budget_usd": 20, "permission_mode": "acceptEdits", "lock_hours": 6, "timeout_minutes": 180, "model": "", "model_by_weight": {},
+            "port_base": 20000, "port_step": 100, "setup": "", "teardown": "", "setup_timeout_minutes": 15}
 # unattended, nobody answers a permission question: in -p mode a tool outside the allowed list is rejected.
 # acceptEdits (default) accepts file edits in the working directory (worktree) — without it the loop cannot write code, because
 # the factory settings do not allow Edit/Write (pilot 2026-11-15); dontAsk rejects edits too; broader modes are out
@@ -185,12 +195,13 @@ def alive(pid) -> bool:
     return True
 
 
-def claim(root: Path, key: str, hours: float) -> tuple[bool, str]:
-    """Takes the task atomically (`O_CREAT|O_EXCL`). Takes over a dead lock of this host older than `hours`."""
+def claim(root: Path, key: str, hours: float, slot: int = 0) -> tuple[bool, str, dict | None]:
+    """Takes the task atomically (`O_CREAT|O_EXCL`), recording the run's slot. Takes over a dead lock of this host older
+    than `hours`; returns (taken, note, the dead lock's content or None)."""
     folder = root / LOCKS
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{key}.json"
-    note = ""
+    note, dead = "", None
     for _ in range(2):
         try:
             fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
@@ -204,15 +215,16 @@ def claim(root: Path, key: str, hours: float) -> tuple[bool, str]:
             stale = (time.time() - at > hours * 3600 and held.get("host") == socket.gethostname()
                      and not alive(held.get("pid")))
             if not stale:
-                return False, ""
+                return False, "", None
             note = (f"⚠ took over the lock on {key} held by dead process {held.get('pid')} since {datetime.fromtimestamp(at).isoformat(timespec='minutes')}")
             if not take_over(path, held, hours):
-                return False, ""
+                return False, "", None
+            dead = held
             continue
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"pid": os.getpid(), "host": socket.gethostname(), "at": time.time()}, f)
-        return True, note
-    return False, ""
+            json.dump({"pid": os.getpid(), "host": socket.gethostname(), "at": time.time(), "slot": slot}, f)
+        return True, note, dead
+    return False, "", None
 
 
 def take_over(path: Path, seen: dict, hours: float) -> bool:
@@ -407,6 +419,58 @@ def agent_env() -> dict:
     return {k: v for k, v in os.environ.items() if k in allow or k.startswith(ENV_PREFIXES)}
 
 
+def slot_settings(cfg: dict) -> tuple[dict | None, str]:
+    """Ports and setup/teardown commands from the `work` section, checked; (settings, "") or (None, the reason)."""
+    base, step = cfg.get("port_base"), cfg.get("port_step")
+    if isinstance(step, bool) or not isinstance(step, int) or step < 1:
+        return None, f"work.port_step \"{clean(step, 20)}\": a whole number of ports per slot, at least 1"
+    if isinstance(base, bool) or not isinstance(base, int) or base < 1024 or base + MAX_PARALLEL * step - 1 > 65535:
+        return None, (f"work.port_base \"{clean(base, 20)}\": a whole number from 1024, with room for {MAX_PARALLEL} slots "
+                      f"of work.port_step = {step} ports below 65536")
+    out = {"port_base": base, "port_step": step}
+    for name in ("setup", "teardown"):
+        value = cfg.get(name)
+        if value in (None, "", []):
+            out[name] = []
+            continue
+        try:
+            argv = shlex.split(value) if isinstance(value, str) else value
+        except ValueError as e:
+            return None, f"work.{name}: {clean(e, 80)}"
+        if not isinstance(argv, list) or not argv or not all(isinstance(a, str) and a and not CONTROL.search(a)
+                                                              for a in argv):
+            return None, (f"work.{name}: a command as a list of words ([\"./scripts/dev-setup.sh\", \"--quiet\"]) or one "
+                          "line (\"npm ci\"), run without a shell")
+        out[name] = argv
+    try:
+        minutes = float(cfg.get("setup_timeout_minutes"))
+    except (TypeError, ValueError):
+        minutes = float(DEFAULTS["setup_timeout_minutes"])
+    out["timeout_s"] = (minutes if minutes > 0 else float(DEFAULTS["setup_timeout_minutes"])) * 60
+    return out, ""
+
+
+def slot_env(settings: dict, key: str, slot: int) -> dict:
+    """The run's own resources: its slot, the first of its ports and a compose project named after the task."""
+    return {"TF_SLOT": str(slot), "TF_PORT_BASE": str(settings["port_base"] + slot * settings["port_step"]),
+            "COMPOSE_PROJECT_NAME": "tf-" + re.sub(r"[^a-z0-9_-]", "-", key.lower())}
+
+
+def run_hook(name: str, argv: list[str], wt: Path, env: dict, timeout_s: float) -> tuple[bool, str]:
+    """`work.setup` / `work.teardown` in the worktree with the agent's environment; (ok, the last lines of its output)."""
+    try:
+        proc = subprocess.run(argv, cwd=wt, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout_s)
+    except FileNotFoundError:
+        return False, f"work.{name}: command not found: {clean(argv[0], 80)}"
+    except subprocess.TimeoutExpired:
+        return False, f"work.{name}: stopped after {timeout_s / 60:g} min (work.setup_timeout_minutes)"
+    tail = "\n".join((proc.stdout or "").strip().splitlines()[-5:])
+    if proc.returncode != 0:
+        return False, f"work.{name}: exit code {proc.returncode}" + (f"\n{tail}" if tail else "")
+    return True, tail
+
+
 def files_of(base: Path, rel: str) -> dict[str, str]:
     """Files of a control path (a file or directory) with their hash; a symlink gets a marker, not content."""
     import hashlib
@@ -557,8 +621,15 @@ def write_log(root: Path, entry: dict) -> None:
         h.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
-def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | None, dry: bool) -> int:
+def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | None, dry: bool, slot: int = 0) -> int:
     cfg = config(root)
+    if not 0 <= slot < MAX_PARALLEL:
+        print(f"✗ --slot: from 0 to {MAX_PARALLEL - 1}")
+        return 2
+    slots, why_not = slot_settings(cfg)
+    if slots is None:
+        print(f"✗ {why_not}")
+        return 2
     budget = budget_text(budget_arg if budget_arg is not None else cfg.get("budget_usd"))
     if budget is None:
         print(f"✗ give a spending limit above 0 and up to {MAX_RUN_USD} USD: tf work --once --budget <USD> (or work.budget_usd "
@@ -611,19 +682,30 @@ def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | No
             print(f"• {msg}")
             continue
         run_model, why = task_model(root, task, by_weight, model)
+        own = slot_env(slots, k, slot)
         if dry:
             print(f"• task: {k} — {clean(task.get('title'))}")
             if why:
                 print(f"• model: {run_model} ({why})")
             print(f"• worktree: {(root / WORKTREES / k).as_posix()} (branch story/{k.lower()} from {base or 'HEAD'})")
+            print(f"• slot {slot}: " + " ".join(f"{n}={v}" for n, v in own.items() if n != "TF_SLOT")
+                  + (f"; setup: {shlex.join(slots['setup'])}" if slots["setup"] else "")
+                  + (f"; teardown: {shlex.join(slots['teardown'])}" if slots["teardown"] else ""))
             print(f"• command: {shlex.join(agent_command(k, budget, mode, root / WORKTREES / k, has_plugin(root), run_model))}")
             return 0
-        ok, note = claim(root, k, float(cfg.get("lock_hours") or 6))
+        ok, note, dead = claim(root, k, float(cfg.get("lock_hours") or 6), slot)
         if not ok:
             continue
         if note:
             print(note)
+        old = dead.get("slot") if isinstance(dead, dict) else None
+        if slots["teardown"] and dead is not None and (root / WORKTREES / k).is_dir() and isinstance(old, int) \
+                and not isinstance(old, bool) and 0 <= old < MAX_PARALLEL:
+            ok_td, msg = run_hook("teardown", slots["teardown"], root / WORKTREES / k,
+                                  {**agent_env(), **slot_env(slots, k, old)}, slots["timeout_s"])
+            print(f"• {k}: teardown of the dead run (slot {old})" if ok_td else f"⚠ {k}: {msg}")
         started, run_id = now(), uuid.uuid4().hex[:12]
+        wt_ready: dict = {}
         try:
             wt, info = prepare_worktree(root, k, base or "HEAD")
             if wt is None:
@@ -641,15 +723,26 @@ def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | No
                 write_log(root, {"key": k, "event": "refused", "started": started, "ended": now(), "exit": 2,
                                  "drift": drift[:50]})
                 return 2
+            run_env = {**agent_env(), **own}
+            wt_ready["wt"] = wt                      # from here on, teardown cleans up whatever happens
+            if slots["setup"]:
+                ok_su, msg = run_hook("setup", slots["setup"], wt, run_env, slots["timeout_s"])
+                if not ok_su:
+                    print(f"✗ {k}: {msg}\n  The agent did not start. Fix the command (work.setup in .tf/config/config.yaml) "
+                          f"or the project, then run again: tf work --once --key {k}")
+                    write_log(root, {"key": k, "event": "setup_failed", "started": started, "ended": now(), "exit": 2,
+                                     "slot": slot, "error": msg[:500]})
+                    return 2
             watched = control_set(root, wt)
             before = snapshot(root, [*watched, ".git/hooks", ".git/config"])
             print(f"• {k}: /tf-task loop in {wt.as_posix()}, limit {budget} USD"
                   + (f", model {run_model} ({why})" if why else ""))
             write_log(root, {"key": k, "event": "start", "run": run_id, "started": started, "budget_usd": float(budget),
-                             "worktree": wt.relative_to(root).as_posix()})   # before the agent: an interruption counts too
+                             "worktree": wt.relative_to(root).as_posix(), "slot": slot,
+                             "port_base": int(own["TF_PORT_BASE"])})   # before the agent: an interruption counts too
             out = ""
             try:
-                proc = subprocess.run(agent_command(k, budget, mode, wt, has_plugin(wt), run_model), cwd=wt, env=agent_env(),
+                proc = subprocess.run(agent_command(k, budget, mode, wt, has_plugin(wt), run_model), cwd=wt, env=run_env,
                                       stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
                                       timeout=float(cfg.get("timeout_minutes") or 180) * 60)
                 code, out = proc.returncode, proc.stdout or ""
@@ -684,6 +777,12 @@ def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | No
                   f"{entry['worktree']} (tf status in the worktree). A human does the merge")
             return code
         finally:
+            if wt_ready.get("wt") is not None and slots["teardown"]:
+                ok_td, msg = run_hook("teardown", slots["teardown"], wt_ready["wt"], {**agent_env(), **own},
+                                      slots["timeout_s"])
+                if not ok_td:
+                    print(f"⚠ {k}: {msg}\n  The run's resources (ports, containers, database) may still be in use: "
+                          f"clean them by hand (COMPOSE_PROJECT_NAME={own['COMPOSE_PROJECT_NAME']})")
             release(root, k)
     print("• no task to take. A task needs mode Auto (tf task mode <KEY> auto), weight light or normal, no worktree, "
           "and no lock" + (". All matching tasks are locked" if queue else ""))
@@ -743,22 +842,23 @@ def run_drain(root: Path, budget_arg: str | None, base: str | None, parallel: in
     logdir.mkdir(parents=True, exist_ok=True)
     lock = threading.Lock()
     state = {"spent": 0.0, "reserved": 0.0, "fails": 0, "stop": ""}
+    free_slots = list(range(parallel))       # a run takes the lowest free slot and gives it back when it ends
     done: list[dict] = []
     tried: set[str] = set()
 
-    def one(key: str) -> dict:
+    def one(key: str, slot: int) -> dict:
         cmd = [sys.executable, str(Path(__file__).resolve()), "--once", "--key", key, "--budget", budget,
-               *(["--base", base] if base else [])]
+               "--slot", str(slot), *(["--base", base] if base else [])]
         t = time.monotonic()
         proc = subprocess.run(cmd, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                               encoding="utf-8", errors="replace")
         out = proc.stdout or ""
         (logdir / f"{key}.log").write_bytes(out.encode("utf-8"))
         last = next((ln for ln in reversed(out.splitlines()) if ln.startswith(("✓", "✗", "•"))), "")
-        return {"key": key, "exit": proc.returncode, "s": round(time.monotonic() - t), "line": last,
+        return {"key": key, "slot": slot, "exit": proc.returncode, "s": round(time.monotonic() - t), "line": last,
                 "cost": run_cost(root, key, started), "limit": bool(USAGE_LIMIT.search(out))}
 
-    def next_key() -> str | None:
+    def next_key() -> tuple[str, int] | None:
         with lock:
             if state["stop"]:
                 return None
@@ -772,7 +872,7 @@ def run_drain(root: Path, budget_arg: str | None, base: str | None, parallel: in
                 return None
             tried.add(key)
             state["reserved"] += float(budget)
-            return key
+            return key, free_slots.pop(0)
 
     print(f"• drain: {parallel} run(s) at a time, limit {budget} USD per run"
           + (f", {max_total:g} USD in total" if max_total else "") + f"; logs in {logdir.relative_to(root).as_posix()}/")
@@ -780,11 +880,12 @@ def run_drain(root: Path, budget_arg: str | None, base: str | None, parallel: in
         running = set()
         while True:
             while len(running) < parallel:
-                k = next_key()
-                if k is None:
+                picked = next_key()
+                if picked is None:
                     break
-                print(f"→ {k}")
-                running.add(ex.submit(one, k))
+                k, slot = picked
+                print(f"→ {k} (slot {slot})")
+                running.add(ex.submit(one, k, slot))
             if not running:
                 break
             finished, running = wait(running, return_when=FIRST_COMPLETED)
@@ -793,6 +894,8 @@ def run_drain(root: Path, budget_arg: str | None, base: str | None, parallel: in
                 done.append(r)
                 print(f"  {r['line'] or ('exit code ' + str(r['exit']))} ({r['s']} s)")
                 with lock:
+                    free_slots.append(r["slot"])
+                    free_slots.sort()
                     state["reserved"] -= float(budget)
                     state["spent"] += r["cost"]
                     state["fails"] = 0 if r["exit"] in (0, 3) else state["fails"] + 1
@@ -825,6 +928,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--budget", default=None)
     ap.add_argument("--base", default=None)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--slot", type=int, default=0, help=argparse.SUPPRESS)   # given by --drain to each of its runs
     args = ap.parse_args(argv[1:])
     if args.drain and not args.once and not args.key:
         return run_drain(Path.cwd(), args.budget, args.base, args.parallel, args.max_total_usd, args.dry_run)
@@ -832,7 +936,7 @@ def main(argv: list[str]) -> int:
         print("✗ usage: tf work --once --budget <USD> [--key <KEY>] [--base <branch>] [--dry-run]\n"
               "       tf work --drain --budget <USD> [--parallel N] [--max-total-usd <USD>] [--base <branch>] [--dry-run]")
         return 2
-    return run_once(Path.cwd(), args.key, args.budget, args.base, args.dry_run)
+    return run_once(Path.cwd(), args.key, args.budget, args.base, args.dry_run, args.slot)
 
 
 if __name__ == "__main__":
