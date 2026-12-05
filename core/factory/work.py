@@ -5,6 +5,7 @@ the result is a `story/<key>` branch with a PR or a STOP block in the task's wor
 
   tf work --once --budget <USD> [--key <KEY>] [--base <branch>] [--dry-run]
   tf work --drain --budget <USD> [--parallel N] [--max-total-usd <USD>] [--base <branch>] [--dry-run]
+  tf work --prs --budget <USD> [--key <KEY>] [--dry-run]      tf work --prs --reset --key <KEY>
 
 `--drain` takes the queue until it is empty: up to N tasks at a time (`--parallel`, default 1, at most 8), each run exactly
 as `--once --key <KEY>` (its own worktree, lock, limits and journal entries) on its own slot. It stops starting runs when the spend of this
@@ -19,6 +20,16 @@ shell) runs in the worktree before the agent, after the control files check: dep
 idempotent (it runs again on a resumed task). A failed setup stops the run (exit code 2) before the agent. `work.teardown`
 runs after the agent, also after a failed setup, and before a run that takes over a dead run's lock (with that run's
 slot, recorded in the lock); a failed teardown is only a warning. Both get `work.setup_timeout_minutes` (default 15).
+
+PR watch (`--prs`): a task at the `pr` stage (its worktree's task.json), in Auto mode, not a pdi cut (pdi runs that PR
+loop), whose PR (`gh pr view story/<key>`) is open and has a red check (not a pending one), a conflict or comments it has
+not seen (issue comments, reviews with a body or changes requested, review comments; without the `<!-- tf:pr-round -->`
+marker of the factory's own answers) gets one round: `/tf-task <KEY> --auto --budget <USD> --pr-round` in its worktree
+with the signals in `.tf/runs/<KEY>/pr-signals.json` (references/pr-round.md: every comment answered, never a merge).
+A red check or a conflict counts again only on a new head commit. At most `work.pr_rounds` rounds (default 3) per task
+and the task's total limit; then, and after 5 failed reads of the PR in a row, the watch of that task stops
+(`event: pr_watch_stop`) until a human runs `tf work --prs --reset --key <KEY>`. State: `.tf/runs/<KEY>/pr-watch.json`.
+The `TF_WORK_GH` variable replaces the `gh` command (tests). Run it from cron or after `--drain`; it never merges.
 
 A task that can be taken: Auto mode, light or normal weight, stage before PR, not waiting for a human, no worktree yet
 (resuming in an existing worktree only via `--key`) and not taken by another run (`.tf/locks/<KEY>.json`).
@@ -69,7 +80,7 @@ MANIFEST = Path(".claude") / "factory-manifest.json"
 OWN_CONFIG = Path(".tf") / "config"
 OPEN_STAGES = ("intake", "spec", "plan", "implementation", "review")
 DEFAULTS = {"budget_usd": 0, "task_budget_usd": 20, "permission_mode": "acceptEdits", "lock_hours": 6, "timeout_minutes": 180, "model": "", "model_by_weight": {},
-            "port_base": 20000, "port_step": 100, "setup": "", "teardown": "", "setup_timeout_minutes": 15}
+            "port_base": 20000, "port_step": 100, "setup": "", "teardown": "", "setup_timeout_minutes": 15, "pr_rounds": 3}
 # unattended, nobody answers a permission question: in -p mode a tool outside the allowed list is rejected.
 # acceptEdits (default) accepts file edits in the working directory (worktree) — without it the loop cannot write code, because
 # the factory settings do not allow Edit/Write (pilot 2026-11-15); dontAsk rejects edits too; broader modes are out
@@ -400,14 +411,14 @@ def task_model(root: Path, task: dict, by_weight: dict, default: str | None) -> 
 
 
 def agent_command(key: str, budget: str, mode: str, wt: Path | None = None, plugin_layout: bool = False,
-                  model: str | None = None) -> list[str]:
+                  model: str | None = None, pr_round: bool = False) -> list[str]:
     agent = shlex.split(os.environ.get("TF_WORK_AGENT") or "claude")
     plugin = []
     if wt is not None and plugin_layout:
         plugin = ["--plugin-dir", str(wt / ".tf" / "plugin"), "--settings", str(session_settings(wt))]
     # --permission-prompts none: nobody answers a prompt unattended, so it is denied and the run goes on (the guard hooks
     # and permission rules still apply); --output-format json: the run's cost (total_cost_usd) for the journal
-    return [*agent, *plugin, "-p", f"/tf-task {key} --auto --budget {budget}", "--max-budget-usd", budget, "--permission-mode",
+    return [*agent, *plugin, "-p", f"/tf-task {key} --auto --budget {budget}" + (" --pr-round" if pr_round else ""), "--max-budget-usd", budget, "--permission-mode",
             mode, "--permission-prompts", "none", "--output-format", "json", *(["--model", model] if model else []),
             "--strict-mcp-config"]   # without --mcp-config: no MCP servers from the repository or from configuration
 
@@ -621,7 +632,10 @@ def write_log(root: Path, entry: dict) -> None:
         h.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
-def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | None, dry: bool, slot: int = 0) -> int:
+def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | None, dry: bool, slot: int = 0,
+             pr: dict | None = None) -> int:
+    """One run; with `pr` (from `run_prs`, already checked) a PR round of that task: no stage check, the signals file
+    written into the worktree, `--pr-round` for the agent and `pr`/`pr_round` in the journal entries."""
     cfg = config(root)
     if not 0 <= slot < MAX_PARALLEL:
         print(f"✗ --slot: from 0 to {MAX_PARALLEL - 1}")
@@ -662,7 +676,7 @@ def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | No
         if task is None:
             print(f"✗ no task {clean(key, 64)}")
             return 2
-        why = refusal(root, task, key)
+        why = None if pr else refusal(root, task, key)
         if why:
             print(f"✗ {why}")
             return 2
@@ -714,6 +728,10 @@ def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | No
                 return 2
             if info:
                 print(f"• {info}")
+            if pr:
+                sig = wt / ".tf" / "runs" / k / "pr-signals.json"
+                sig.parent.mkdir(parents=True, exist_ok=True)
+                sig.write_text(json.dumps(pr["signals"], ensure_ascii=False, indent=1), encoding="utf-8")
             drift = control_drift(root, wt)
             if drift:
                 shown = ", ".join(drift[:12]) + (f" and {len(drift) - 12} more" if len(drift) > 12 else "")
@@ -737,12 +755,13 @@ def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | No
             before = snapshot(root, [*watched, ".git/hooks", ".git/config"])
             print(f"• {k}: /tf-task loop in {wt.as_posix()}, limit {budget} USD"
                   + (f", model {run_model} ({why})" if why else ""))
+            pr_fields = {"pr": pr["signals"]["pr"], "pr_round": pr["round"]} if pr else {}
             write_log(root, {"key": k, "event": "start", "run": run_id, "started": started, "budget_usd": float(budget),
                              "worktree": wt.relative_to(root).as_posix(), "slot": slot,
-                             "port_base": int(own["TF_PORT_BASE"])})   # before the agent: an interruption counts too
+                             "port_base": int(own["TF_PORT_BASE"]), **pr_fields})   # before the agent: an interruption counts too
             out = ""
             try:
-                proc = subprocess.run(agent_command(k, budget, mode, wt, has_plugin(wt), run_model), cwd=wt, env=run_env,
+                proc = subprocess.run(agent_command(k, budget, mode, wt, has_plugin(wt), run_model, bool(pr)), cwd=wt, env=run_env,
                                       stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
                                       timeout=float(cfg.get("timeout_minutes") or 180) * 60)
                 code, out = proc.returncode, proc.stdout or ""
@@ -769,7 +788,7 @@ def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | No
                      "stage": after.get("stage"), "worktree": wt.relative_to(root).as_posix(),
                      "cost_usd": cost if cost is not None else float(budget),
                      "cost_source": "claude" if cost is not None else "estimate",
-                     **({"root_changed": changed[:50]} if changed else {})}
+                     **pr_fields, **({"root_changed": changed[:50]} if changed else {})}
             write_log(root, entry)
             shown = (f"cost {cost:.2f} USD (reported by Claude Code)" if cost is not None else
                      f"cost up to {budget} USD (estimate: the run's limit — Claude Code reported no total_cost_usd)")
@@ -918,10 +937,231 @@ def run_drain(root: Path, budget_arg: str | None, base: str | None, parallel: in
     return 0 if len(ok) == len(ran) else 1
 
 
+PR_MARK = "tf:pr-round"
+PR_READ_FAILURES = 5
+CHECK_FAILED = {"FAILURE", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"}
+
+
+def gh(root: Path, *args: str) -> tuple[bool, str]:
+    """`gh` (or `TF_WORK_GH`, tests) in the project; (ok, stdout or the error)."""
+    cmd = [*shlex.split(os.environ.get("TF_WORK_GH") or "gh"), *args]
+    try:
+        r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    except FileNotFoundError:
+        return False, "the gh command (GitHub CLI) is not in PATH"
+    except subprocess.TimeoutExpired:
+        return False, "gh did not answer in 120 s"
+    return (True, r.stdout) if r.returncode == 0 else (False, clean((r.stderr or r.stdout).strip(), 300))
+
+
+def pr_tasks(root: Path) -> list[tuple[str, dict, str | None]]:
+    """(key, task from its worktree, why it is not watched or None) for every task worktree at the `pr` stage."""
+    out = []
+    for wt in sorted((root / WORKTREES).iterdir()) if (root / WORKTREES).is_dir() else []:
+        key = wt.name
+        task = load_task(wt, key) if KEY.fullmatch(key) else None
+        if not task or task.get("key") != key or task.get("stage") != "pr" or task.get("closed"):
+            continue
+        why = None
+        if task.get("change"):
+            why = f"{key}: a pdi cut task — its PR loop belongs to pdi"
+        elif task.get("mode") != "auto":
+            why = f"{key}: mode {clean(task.get('mode') or 'normal', 30)}, not auto — a human watches its PR"
+        elif task.get("weight") == "full":
+            why = f"{key}: weight full — a human watches its PR"
+        out.append((key, task, why))
+    return out
+
+
+def is_bot(login: str, flag) -> bool:
+    return bool(flag) or login.endswith("[bot]") or login.startswith("app/")
+
+
+def pr_signals(root: Path, key: str, seen: set[str]) -> tuple[dict | None, str]:
+    """The PR of `story/<key>` and what is new on it; (signals, "") or (None, why: closed, merged, a read error)."""
+    ok, out = gh(root, "pr", "view", f"story/{key.lower()}", "--json",
+                 "number,state,mergeable,baseRefName,headRefOid,url,statusCheckRollup,comments,reviews")
+    if not ok:
+        return None, f"read error: {out}"
+    try:
+        v = json.loads(out)
+        number = int(v["number"])
+    except (ValueError, KeyError, TypeError):
+        return None, "read error: gh pr view gave no PR number"
+    state = str(v.get("state") or "")
+    if state != "OPEN":
+        return {"pr": number, "state": state}, f"PR #{number} is {state.lower() or 'not open'}: nothing to watch"
+    failed = []
+    for c in v.get("statusCheckRollup") or []:
+        if not isinstance(c, dict):
+            continue
+        verdict = str(c.get("conclusion") or "").upper() if c.get("__typename") != "StatusContext" else \
+            str(c.get("state") or "").upper()
+        if verdict in CHECK_FAILED:
+            failed.append({"name": clean(c.get("name") or c.get("context"), 120),
+                           "url": clean(c.get("detailsUrl") or c.get("targetUrl"), 300)})
+    comments = []
+
+    def add(cid, kind, login, flag, body, url, when, **where):
+        cid = str(cid)
+        if not cid or cid in seen or PR_MARK in str(body or ""):
+            return
+        comments.append({"id": cid, "kind": kind, "author": clean(login, 60), "human": not is_bot(str(login), flag),
+                         "url": clean(url, 300), "at": str(when or ""), **where, "body": str(body or "")[:4000]})
+
+    for c in v.get("comments") or []:
+        a = c.get("author") or {}
+        add(c.get("id"), "issue", a.get("login", ""), a.get("is_bot"), c.get("body"), c.get("url"), c.get("createdAt"))
+    for c in v.get("reviews") or []:
+        a = c.get("author") or {}
+        if (c.get("body") or "").strip() or c.get("state") == "CHANGES_REQUESTED":
+            add(c.get("id"), "review", a.get("login", ""), a.get("is_bot"), c.get("body") or f"({c.get('state')})",
+                c.get("url"), c.get("submittedAt"))
+    ok, out = gh(root, "api", f"repos/{{owner}}/{{repo}}/pulls/{number}/comments?per_page=100")
+    if not ok:
+        return None, f"read error: {out}"
+    try:
+        inline = json.loads(out)
+    except ValueError:
+        return None, "read error: the review comments are not JSON"
+    for c in inline if isinstance(inline, list) else []:
+        u = c.get("user") or {}
+        add(c.get("id"), "review_comment", u.get("login", ""), u.get("type") == "Bot", c.get("body"), c.get("html_url"),
+            c.get("created_at"), path=clean(c.get("path"), 200), line=c.get("line"))
+    comments.sort(key=lambda c: (not c["human"], c["at"]))
+    return {"pr": number, "state": state, "base": clean(v.get("baseRefName"), 100), "head": clean(v.get("headRefOid"), 64),
+            "url": clean(v.get("url"), 300), "conflict": v.get("mergeable") == "CONFLICTING", "checks_failed": failed,
+            "comments": comments}, ""
+
+
+def watch_file(root: Path, key: str) -> Path:
+    return root / ".tf" / "runs" / key / "pr-watch.json"
+
+
+def load_watch(root: Path, key: str) -> dict:
+    try:
+        data = json.loads(watch_file(root, key).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    data = data if isinstance(data, dict) else {}
+    return {"rounds": int(data.get("rounds") or 0), "seen": [str(x) for x in data.get("seen") or []],
+            "handled": str(data.get("handled") or ""), "read_failures": int(data.get("read_failures") or 0),
+            "stopped": str(data.get("stopped") or "")}
+
+
+def save_watch(root: Path, key: str, data: dict) -> None:
+    f = watch_file(root, key)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def red_mark(sig: dict) -> str:
+    """What a red check or a conflict is about: counted again only on a new head commit."""
+    names = sorted(c["name"] for c in sig["checks_failed"])
+    return f"{sig['head']}|{int(sig['conflict'])}|{','.join(names)}" if names or sig["conflict"] else ""
+
+
+def run_prs(root: Path, key: str | None, budget_arg: str | None, dry: bool, reset: bool) -> int:
+    """`--prs`: one round per watched task whose PR has something new; see the module's description."""
+    if reset:
+        if not key or not KEY.fullmatch(key):
+            print("✗ --reset needs --key <KEY>")
+            return 2
+        w = load_watch(root, key)
+        w.update(stopped="", read_failures=0, rounds=0)
+        save_watch(root, key, w)
+        print(f"✓ {key}: the PR watch resumed (rounds counted again from 0)")
+        return 0
+    cfg = config(root)
+    budget = budget_text(budget_arg if budget_arg is not None else cfg.get("budget_usd"))
+    if budget is None:
+        print(f"✗ give a spending limit above 0 and up to {MAX_RUN_USD} USD per round: tf work --prs --budget <USD>")
+        return 2
+    limit = cfg.get("pr_rounds")
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        print(f"✗ work.pr_rounds \"{clean(limit, 20)}\": a whole number of rounds per task, at least 1")
+        return 2
+    tasks = [t for t in pr_tasks(root) if key is None or t[0] == key]
+    if not tasks:
+        print("• no task at the pr stage to watch" + (f" ({clean(key, 64)})" if key else ""))
+        return 3
+    ran, failed = 0, 0
+    for k, _task, why in tasks:
+        if why:
+            print(f"• {why}")
+            continue
+        w = load_watch(root, k)
+        if w["stopped"]:
+            print(f"• {k}: the PR watch stopped ({w['stopped']}). After a look: tf work --prs --reset --key {k}")
+            failed += 1
+            continue
+        sig, note = pr_signals(root, k, set(w["seen"]))
+        if sig is None:
+            w["read_failures"] += 1
+            if w["read_failures"] >= PR_READ_FAILURES:
+                w["stopped"] = f"{PR_READ_FAILURES} failed reads of the PR in a row"
+                write_log(root, {"key": k, "event": "pr_watch_stop", "at": now(), "reason": w["stopped"]})
+                print(f"✗ {k}: {note}. The PR watch stopped after {PR_READ_FAILURES} failed reads in a row")
+                failed += 1
+            else:
+                print(f"⚠ {k}: {note} ({w['read_failures']}/{PR_READ_FAILURES})")
+            if not dry:
+                save_watch(root, k, w)
+            continue
+        w["read_failures"] = 0
+        if note:
+            print(f"• {k}: {note}")
+            if not dry:
+                save_watch(root, k, w)
+            continue
+        red = red_mark(sig)
+        if red == w["handled"]:
+            red = ""
+        if not red:                      # a red check or a conflict already handled on this head: only comments count
+            sig = {**sig, "checks_failed": [], "conflict": False}
+        humans = sum(c["human"] for c in sig["comments"])
+        bots = len(sig["comments"]) - humans
+        if not red and not sig["comments"]:
+            print(f"• {k}: PR #{sig['pr']}: nothing new")
+            if not dry:
+                save_watch(root, k, w)
+            continue
+        what = ", ".join(x for x in (
+            "conflict" if sig["conflict"] else "",
+            f"{len(sig['checks_failed'])} failed check(s)" if sig["checks_failed"] else "",
+            f"{humans} human comment(s)" if humans else "", f"{bots} bot comment(s)" if bots else "") if x)
+        if dry:
+            print(f"• {k}: PR #{sig['pr']} ({sig['url']}): {what} → round {w['rounds'] + 1} of {limit}")
+            ran += 1
+            continue
+        if w["rounds"] >= limit:
+            w["stopped"] = f"work.pr_rounds = {limit} rounds used"
+            save_watch(root, k, w)
+            write_log(root, {"key": k, "event": "pr_watch_stop", "at": now(), "pr": sig["pr"], "reason": w["stopped"]})
+            print(f"✗ STOP {k}: PR #{sig['pr']} still has {what} after {limit} rounds (work.pr_rounds). A human takes over: "
+                  f"{sig['url']}")
+            failed += 1
+            continue
+        w["rounds"] += 1
+        print(f"→ {k}: PR #{sig['pr']}: {what} — round {w['rounds']} of {limit}")
+        code = run_once(root, k, budget, None, False, 0, {"signals": sig, "round": w["rounds"]})
+        w["seen"] = sorted(set(w["seen"]) | {c["id"] for c in sig["comments"]})
+        if red:
+            w["handled"] = red
+        save_watch(root, k, w)
+        ran += 1
+        failed += code != 0
+    if failed:
+        return 1
+    return 0 if ran else 3
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="tf work", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--once", action="store_true", help="one task, then stop")
     ap.add_argument("--drain", action="store_true", help="take the queue until it is empty")
+    ap.add_argument("--prs", action="store_true", help="one round per task whose open PR has something new")
+    ap.add_argument("--reset", action="store_true", help="with --prs --key: resume a stopped PR watch")
     ap.add_argument("--parallel", type=int, default=1, help="with --drain: runs at a time (1–8)")
     ap.add_argument("--max-total-usd", type=float, default=None, help="with --drain: the limit of the whole drain")
     ap.add_argument("--key", default=None)
@@ -930,11 +1170,14 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--slot", type=int, default=0, help=argparse.SUPPRESS)   # given by --drain to each of its runs
     args = ap.parse_args(argv[1:])
+    if args.prs:
+        return run_prs(Path.cwd(), args.key, args.budget, args.dry_run, args.reset)
     if args.drain and not args.once and not args.key:
         return run_drain(Path.cwd(), args.budget, args.base, args.parallel, args.max_total_usd, args.dry_run)
     if not args.once:
         print("✗ usage: tf work --once --budget <USD> [--key <KEY>] [--base <branch>] [--dry-run]\n"
-              "       tf work --drain --budget <USD> [--parallel N] [--max-total-usd <USD>] [--base <branch>] [--dry-run]")
+              "       tf work --drain --budget <USD> [--parallel N] [--max-total-usd <USD>] [--base <branch>] [--dry-run]\n"
+              "       tf work --prs --budget <USD> [--key <KEY>] [--dry-run] | --prs --reset --key <KEY>")
         return 2
     return run_once(Path.cwd(), args.key, args.budget, args.base, args.dry_run, args.slot)
 

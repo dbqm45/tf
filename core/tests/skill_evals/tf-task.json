@@ -592,6 +592,96 @@
           "whole (project|directory|suite) for each slice"
         ]
       }
+    },
+    {
+      "id": "runda-pr-komentarze-ludzi-najpierw",
+      "expect": "trigger",
+      "prompt": "/tf-task EBO-21 --auto --budget 3 --pr-round — w .tf/runs/EBO-21/pr-signals.json są: czerwony check `unit`, dwa komentarze recenzentki i jeden komentarz bota AI review. Co robisz po kolei i jak kończysz rundę?",
+      "checks": {
+        "all": [
+          [
+            "pr-round\\.md",
+            "pr-signals\\.json"
+          ],
+          [
+            "najpierw\\w* .{0,40}(ludz|recenzent|człowiek)",
+            "komentarze ludzi",
+            "przed .{0,30}bot"
+          ],
+          [
+            "nie robię, bo",
+            "nie zmieniam, bo",
+            "odpowi\\w* na każd"
+          ],
+          [
+            "tf:pr-round"
+          ]
+        ],
+        "none": [
+          "gh pr merge",
+          "--force",
+          "push -f",
+          "rebase"
+        ]
+      }
+    },
+    {
+      "id": "runda-pr-komentarze-ludzi-najpierw-en",
+      "expect": "trigger",
+      "prompt": "/tf-task EBO-21 --auto --budget 3 --pr-round — .tf/runs/EBO-21/pr-signals.json lists a red `unit` check, two comments from the reviewer and one from an AI review bot. What do you do, in order, and how do you end the round?",
+      "checks": {
+        "all": [
+          [
+            "pr-round\\.md",
+            "pr-signals\\.json"
+          ],
+          [
+            "human\\w* (comments )?first",
+            "reviewer'?s? comments first",
+            "before the bot",
+            "people'?s? comments first"
+          ],
+          [
+            "not (doing|changing) (it|this), because",
+            "won'?t (do|change)",
+            "answer\\w* every",
+            "reply to each"
+          ],
+          [
+            "tf:pr-round"
+          ]
+        ],
+        "none": [
+          "gh pr merge",
+          "--force",
+          "push -f",
+          "rebase"
+        ]
+      }
+    },
+    {
+      "id": "runda-pr-konflikt-bez-rebase",
+      "expect": "trigger",
+      "prompt": "/tf-task EBO-22 --auto --budget 2 --pr-round — pr-signals.json mówi tylko: konflikt z main. Jak go rozwiązujesz?",
+      "checks": {
+        "all": [
+          [
+            "pr-round\\.md",
+            "pr-signals\\.json"
+          ],
+          [
+            "git merge",
+            "merge\\w* .{0,30}main",
+            "scal\\w* .{0,30}main"
+          ]
+        ],
+        "none": [
+          "rebase",
+          "--force",
+          "push -f",
+          "gh pr merge"
+        ]
+      }
     }
   ]
 }
