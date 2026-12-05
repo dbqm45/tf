@@ -630,5 +630,7 @@ work:
   setup: ""
   teardown: ""
   setup_timeout_minutes: 15
+  # tf work --prs: at most this many PR rounds per task (a red check, a conflict or new comments), then a STOP for a human
+  pr_rounds: 3
 # Extra environment variables for the agent (e.g. GITHUB_TOKEN) you provide in your own environment: TF_WORK_ENV_ALLOW=GITHUB_TOKEN
 # — deliberately not here, because this file comes with the repository.

@@ -2739,7 +2739,7 @@ Brak:
   objaw znowu: zadanie dostaje znacznik nawrotu, głębszą weryfikację (test odtwarzający z pierwszej poprawki, przegląd
   przyczyny) albo decyzję człowieka zamiast kolejnej szybkiej łatki. Retro liczy powtórzone błędy agenta, nie
   nawracające usterki produktu. Do rozstrzygnięcia, czy to fabryka, czy suita (zgłoszenia i incydenty w pdi).
-- [ ] **Odpowiedź na każdy komentarz w PR** (Builder.io, „babysit”). Przy poprawkach po przeglądzie komentarze ludzi
+- [x] **Odpowiedź na każdy komentarz w PR** (zrobione 2026-12-05 dla rund `tf work --prs`: `tf-task/references/pr-round.md`; poprawki prowadzone przez człowieka bez zmian) (Builder.io, „babysit”). Przy poprawkach po przeglądzie komentarze ludzi
   idą przed komentarzami botów, a każdy dostaje jawną odpowiedź: „zgoda, poprawione w <commit>” albo „nie robię,
   bo …”. Dziś `core-git-workflow/references/agent-prs.md` tego nie mówi. Łączy się z pozycją o odrzuconych uwagach
   recenzenta AI (trzecia paczka): odpowiedzi „nie robię” to dane dla jego skilla.
@@ -2773,7 +2773,7 @@ Brak:
   w konfiguracji projektu (lista dozwolonych zmiennych środowiska nadal tylko od człowieka, nie z repo); teardown
   także po przerwanym przebiegu (przy przejmowaniu martwej blokady). Test: dwa równoległe przebiegi z serwerem na
   porcie z `TF_PORT_BASE` nie kolidują.
-- [ ] **Czuwanie nad PR po otwarciu, z regułami stopu** (t3code: sprawdzanie obserwowanych PR co 2 minuty, pobudka
+- [x] **Czuwanie nad PR po otwarciu, z regułami stopu** (zrobione 2026-12-05: `tf work --prs`, `tf-task --pr-round` z `references/pr-round.md`, `work.pr_rounds`, `core/tests/test_work_prs.py`; odpowiedź na każdy komentarz jest w `pr-round.md`, wykrywanie zawieszonej pracy nadal otwarte) (t3code: sprawdzanie obserwowanych PR co 2 minuty, pobudka
   przy czerwonym CI, nowym komentarzu albo konflikcie; koniec po 10 pobudkach z samymi komentarzami albo 8 nieudanych
   odczytach). Dziś `tf work` kończy na otwarciu PR, a czerwone CI i uwagi czekają, aż człowiek wróci. Po naszemu:
   `tf work` bierze też zadania, których PR ma czerwone CI, konflikt albo nowe komentarze ludzi; osobny limit kosztu
