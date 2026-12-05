@@ -2783,12 +2783,52 @@ Brak:
   kroku bez zmian z merge'a czy rebase'u). Opis PR dostaje sekcję „Jak czytać”: kolejność plików (od kontraktu i
   testów do implementacji) i 2–3 miejsca wymagające uwagi człowieka. Najpierw sprawdzić, co daje `risk_triage.py` —
   może wystarczy przenieść jego wynik do opisu PR.
+  Opcjonalnie (show-me, UML; szósta paczka): diagram tego, co się zmieniło (moduły, przepływ), z szablonów
+  `tf-design/references/diagrams.md`, gdy zmiana dotyka więcej niż jednego modułu.
 - [ ] **Powiadomienie o STOP z treścią** (cmux: „Claude is waiting for your input” bez kontekstu nic nie mówi). Przy
   nienadzorowanym `--drain` STOP dociera jako klucz zadania, powód i to, czego potrzeba od człowieka, jednym kanałem
   wybranym przez człowieka. Najpierw sprawdzić, co dziś wysyła `run_state.py`.
 - [ ] **Wznowienie kolejki po resecie limitu** (Orca: zużycie limitu i czas resetu). `tf work` przerywa kolejkę na
   limicie konta, ale nie zapisuje godziny resetu (gdy komunikat ją podaje) i nie umie wznowić po niej
   (`--resume-after-reset`, z tym samym `--max-total-usd`).
+
+Szósta paczka (zapisane 2026-12-05): „State of Software Factories / Slop Bench” (Dexter Horthy), „What It Actually
+Takes to Build a Software Factory” (Tereza Tížková, Factory), „Watch this before you build your first software
+factory”, „I Built My Own Software Factory with Claude Code” i „Build Your Own Software Factory with Claude Code &
+Codex” (dwa ostatnie to głównie pokazy własnych fabryk i reklamy usług). Fabryka ma już: zatrzymanie przy niejasnym
+zgłoszeniu (intake), ocenę gotowości repo (`tf onboard`), dobór modelu do trudności (`core-cost-control`), przegląd
+PR przez osobnego agenta (`ai_review.py`, `REVIEW.md`), sprawdzenia zrzutami i ręczne (`visual-check`,
+`manual-check`), konto bota dla agenta (`agent-prs.md`) i koszt przebiegu w raporcie; `core-sweep` przegląda notatki,
+plany i reguły, nie kod; wymuszanie granic modułów opisuje `eng-module-depth`, ale `tf onboard` go nie sprawdza.
+Uzupełnienie (diagram zmiany) dopisane do pozycji „Przewodnik czytania PR” w piątej paczce.
+
+Świadomie nie przenosimy: scalania przez agenta, „gdy jest pewny” (tf nigdy nie scala), paneli na żywo, usypiania
+sandboxów i środowiska podglądu na każdy PR (ewentualnie później, na izolacji slotów z piątej paczki), ładowania
+narzędzi na żądanie (robi to Claude Code) ani strategii testów z atrapami (wiedza dla `eng-testing`, nie mechanizm
+fabryki).
+
+Brak:
+- [ ] **Wzorce bazowe projektu i przegląd ich czystości w kodzie** („Watch this…”: „primitives” i „sweeping”; Yegge:
+  „heresies”, złe wzorce rozlewające się po kodzie). Projekt wskazuje wzorcowe miejsca dla kilku spraw (dostęp do
+  danych, obsługa błędów, dobry test, komponent UI) w pliku konfiguracji; zadanie dostaje te wskazania, gdy dotyka
+  danej sprawy. `core-sweep` dostaje tryb kodu: co weszło od ostatniego przeglądu innym wzorcem niż bazowy, z
+  dowodem (plik:linia, wzorzec bazowy) i niezależnym sprawdzeniem jak dziś; raport dla człowieka, bez poprawek.
+- [ ] **Jakość kodu w czasie jako miara** (Horthy, SlopCodeBench: modele bez nadzoru psują utrzymywalność przy
+  kolejnych funkcjach). `metrics.py` mierzy cofnięcia, koszt i czas, nie strukturę. Tanie, deterministyczne sygnały
+  na każdy scalony PR: przyrost dużych plików i duplikacji, nowe wyłączenia lintera, `any`/`ts-ignore` i ich
+  odpowiedniki, nowe zależności; trend obok obecnych metryk (i w `--after-update`). Do tego scenariusz `tf stress`
+  w stylu SlopCodeBench: funkcje ujawniane po kolei w jednym repo, ukryte sprawdzenia oceniają też strukturę (np.
+  duplikację i granice), nie tylko przejście testów.
+- [ ] **Granice architektury wymuszone mechanicznie, sprawdzane przy onboard** („Watch this…”: reguły lint dla
+  pionowych wycinków). `tf onboard` wykrywa test, lint, typy i build, ale nie to, czy granice modułów pilnuje
+  narzędzie; `readiness.md` dostaje pozycję „granice wymuszone: tak/nie” i propozycję reguł (narzędzia z
+  `eng-module-depth`: Nx `enforce-module-boundaries`, dependency-cruiser, ArchUnit itd.). Agent poprawia skrót przez
+  cudzy moduł sam, z błędu lintera, zamiast czekać na uwagę w przeglądzie.
+
+Priorytet po sześciu paczkach (uwaga z „Watch this…”, za Solomonem Hykesem: nie budować fabryki dłużej, niż myśli się
+o produkcie): najpierw to, co podnosi niezawodność i chroni jakość — izolacja zasobów równoległych przebiegów i
+czuwanie nad PR (piąta paczka, razem z pozycjami o zawieszonej pracy i odpowiedziach na komentarze), jakość kodu w
+czasie i wzorce bazowe (szósta); reszta po nich, jeśli pomiar pokaże potrzebę.
 
 ## Linki, których nie udało się otworzyć (przeglądy artykułów od 2026-10-29)
 Host niedostępny z sieci sesji (`ENOTFOUND` albo proxy 403). Fakty zależne od nich są w pozycjach wyżej oznaczone
