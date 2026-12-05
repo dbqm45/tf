@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [24.35.0] — 2026-12-05
+### Added
+- **core:** give each tf work run its own slot, ports and setup (#486)
+
 ## [24.34.0] — 2026-12-01
 ### Added
 - **skills:** add extra steps before the plan and PR gates (#484)
