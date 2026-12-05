@@ -2678,6 +2678,42 @@ Brak:
   a psuli się na prawdziwych. Najpierw sprawdzić, czy `qa-test-design` (klasy równoważności, brzegi) już tego nie
   pokrywa w miejscu, które czyta `eng-testing`.
 
+Trzecia paczka (zapisane 2026-12-05): „I Built A Self-Improving AI Software Factory” (Machinist), „I have a software
+factory, it's just all skills”, „Software Engineering Is Becoming Factory Engineering” i „What it takes to build a
+software factory” (Zach Lloyd, Warp; dwa razy ta sama treść), „The Software Factory: From Bug Report to Production
+Code” (Factory). Fabryka ma już: zrzuty przed i po w PR (`ui_snap.py`, `tf-task/references/visual-check.md`), worktree
+i gałąź na zadanie (`tf work`), konfigurację w kodzie z wersją i wycofaniem (`tf update`, `metrics.py --after-update`),
+miary wyniku zamiast tokenów (`metrics.py`: cofnięcia, koszt przyjętej zmiany, `Rework-Cause`, czas PR), ocenę
+gotowości repo (`tf onboard`, `readiness.md`), samodoskonalenie z decyzją człowieka (`core-agent-retro`,
+`feedback_report.py`), porównania A/B konfiguracji (`tf stress --set`) i dobór modelu do zadania (`core-cost-control`).
+
+Świadomie nie przenosimy: pętli „poprawiaj, aż bot recenzujący da 5/5” (prawo Goodharta: agent optymalizuje pod ocenę
+bota), płaszczyzny sterowania z workerami w chmurze i wejścia ze Slacka czy Lineara (poziom suity: DI Channels, pdi,
+di-deploy) ani nagrań wideo z poprawki (zrzuty przed i po wystarczają do przeglądu).
+
+Brak:
+- [ ] **`tf stress`: scenariusz z prawdziwego zadania** (Warp, „benchmark suites”). Dziś scenariusze to syntetyczne
+  fixture'y z ukrytym testem (`tools/stress/library/`, `checks/`). Zakończone zadanie projektu daje gotowy scenariusz:
+  repo w stanie sprzed zmiany, treść zgłoszenia, testy ze scalonego PR jako ukryte sprawdzenie. Na tym macierz modeli
+  i konfiguracji (`--model`, `--set`), a raport pokazuje koszt wobec odsetka zaliczonych (które ustawienie jest tańsze
+  przy tej samej jakości). Uwaga na efekty uboczne powtórki (sieć, sekrety, zapis poza kopią) i na wyciek kodu
+  projektu do repo fabryki: scenariusz zostaje w projekcie, nie w `tools/stress/library/`.
+- [ ] **Ocena zapisów przebiegów na próbce, z nazwanymi błędami** (Warp, „scoring”). Rubryki w kodzie (np. zbędne
+  testy, te same pliki czytane wiele razy, pętle poprawek) i sędzia LLM na próbce przebiegów z `.tf/logs`, z progiem
+  zaliczenia; wynik to liczba wystąpień każdego błędu w wielu przebiegach, która zasila `core-agent-retro`. Dziś
+  rubryki są tylko dla artefaktów (`core/tests/flow_evals/rubrics/`), a retro nie liczy powtórzeń tego samego błędu.
+  Płatne: tylko za zgodą i na próbce.
+- [ ] **`metrics.py`: interwencje człowieka na zadanie** (Warp, Factory). Obok cofnięć, kosztu i czasu: ile razy
+  człowiek wszedł w zadanie (STOP, poprawki planu, odpowiedzi na pytania, rewizje z `run_state.py`). Tani wskaźnik
+  autonomii; liczony z danych, które fabryka już zapisuje.
+- [ ] **Odrzucone uwagi recenzenta AI jako sygnał dla jego skilla** (Warp, „skill loop”). Gdy człowiek odrzuca albo
+  poprawia komentarze przeglądu AI, retro zbiera to jako kandydata do zmiany skilla recenzenta (przez scenariusze
+  ewaluacji i bramkę, jak każdą zmianę skilla).
+- [ ] **`tf work --drain`: sprawdzenie nakładania się zakresów przed startem** (film „all skills”: przed zadaniem
+  przejrzeć pliki zmieniane w otwartych PR). Dwa zadania z kolejki albo zadanie i otwarty PR na tych samych plikach
+  dają konflikt dopiero przy scalaniu; przy nakładaniu się kolejność albo pytanie do człowieka. Najpierw sprawdzić,
+  czy plan zadania podaje pliki na tyle wcześnie, by to porównać.
+
 ## Linki, których nie udało się otworzyć (przeglądy artykułów od 2026-10-29)
 Host niedostępny z sieci sesji (`ENOTFOUND` albo proxy 403). Fakty zależne od nich są w pozycjach wyżej oznaczone
 [niezweryfikowane]; po dodaniu hostów do dozwolonych w ustawieniach sieci środowiska można je sprawdzić.
