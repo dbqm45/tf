@@ -2751,6 +2751,45 @@ Brak:
   skrypt, przyjmowanych przez człowieka jak propozycje retro (`feedback_report.py`). Płatne, jeśli przez LLM: tylko
   za zgodą i na próbce.
 
+Piąta paczka (zapisane 2026-12-05): narzędzia do równoległej pracy agentów — t3code (pingdotgg), cmux (manaflow-ai),
+Paradev (ParadevAI) i Orca (stablyai); przeczytane README i część dokumentacji, liczby gwiazdek niesprawdzone. To
+pulpity (desktop, terminal, telefon) nad worktree i diffami, bez specyfikacji, planu, bramek i metryk; bierzemy tylko
+mechanizmy niezawodności i robimy je po swojemu. Fabryka ma już: worktree i blokadę na zadanie z przejmowaniem
+martwej blokady (`work.py`), wznowienie po STOP („Resume:” w `run_state.py`), przerwanie kolejki na limicie konta
+(`USAGE_LIMIT`), limit kosztu przebiegu i kolejki, zrzuty przed i po oraz `ui-deconstruct` (odpowiednik ich „Design
+mode”) i pamięć w Markdownie (rejestr lekcji).
+
+Świadomie nie przenosimy: interfejsów desktopowych i mobilnych, przełączania czatu i terminala ani wielu dostawców
+modeli (tf jest procesem, nie interfejsem), agentów uruchamiających innych agentów przez CLI (tf koordynuje przez
+pliki i PR), wyzwalaczy ze Slacka czy Lineara (poziom suity: DI Channels, pdi) ani „wyścigu” tego samego zadania na
+kilku agentach (drogie; porównanie konfiguracji daje `tf stress`).
+
+Brak:
+- [ ] **Izolacja zasobów równoległych przebiegów** (Paradev: zakres portów i skrypt setup/teardown na workspace;
+  cmux: porty przy workspace). `tf work --drain --parallel` puszcza do 8 zadań naraz, ale nie rozdziela portów, baz
+  ani projektów `docker compose` i nie przygotowuje worktree (zależności); dwa zadania z testami na tym samym porcie
+  albo bazie dają losowe porażki i fałszywe STOP. Po naszemu: numer slotu przebiegu, a z niego `TF_SLOT`,
+  `TF_PORT_BASE` i `COMPOSE_PROJECT_NAME=tf-<key>` w środowisku agenta; opcjonalne polecenia setup i teardown worktree
+  w konfiguracji projektu (lista dozwolonych zmiennych środowiska nadal tylko od człowieka, nie z repo); teardown
+  także po przerwanym przebiegu (przy przejmowaniu martwej blokady). Test: dwa równoległe przebiegi z serwerem na
+  porcie z `TF_PORT_BASE` nie kolidują.
+- [ ] **Czuwanie nad PR po otwarciu, z regułami stopu** (t3code: sprawdzanie obserwowanych PR co 2 minuty, pobudka
+  przy czerwonym CI, nowym komentarzu albo konflikcie; koniec po 10 pobudkach z samymi komentarzami albo 8 nieudanych
+  odczytach). Dziś `tf work` kończy na otwarciu PR, a czerwone CI i uwagi czekają, aż człowiek wróci. Po naszemu:
+  `tf work` bierze też zadania, których PR ma czerwone CI, konflikt albo nowe komentarze ludzi; osobny limit kosztu
+  i liczby rund na fazę PR, jawny STOP po ich wyczerpaniu, nigdy scalenie. Realizować razem z pozycjami „Wykrywanie
+  zawieszonej pracy” i „Odpowiedź na każdy komentarz w PR” (czwarta paczka): ten sam odczyt stanu PR.
+- [ ] **Przewodnik czytania PR** (t3code: „review guides” z kolejnością plików i miejscami „Look closely”; diff samego
+  kroku bez zmian z merge'a czy rebase'u). Opis PR dostaje sekcję „Jak czytać”: kolejność plików (od kontraktu i
+  testów do implementacji) i 2–3 miejsca wymagające uwagi człowieka. Najpierw sprawdzić, co daje `risk_triage.py` —
+  może wystarczy przenieść jego wynik do opisu PR.
+- [ ] **Powiadomienie o STOP z treścią** (cmux: „Claude is waiting for your input” bez kontekstu nic nie mówi). Przy
+  nienadzorowanym `--drain` STOP dociera jako klucz zadania, powód i to, czego potrzeba od człowieka, jednym kanałem
+  wybranym przez człowieka. Najpierw sprawdzić, co dziś wysyła `run_state.py`.
+- [ ] **Wznowienie kolejki po resecie limitu** (Orca: zużycie limitu i czas resetu). `tf work` przerywa kolejkę na
+  limicie konta, ale nie zapisuje godziny resetu (gdy komunikat ją podaje) i nie umie wznowić po niej
+  (`--resume-after-reset`, z tym samym `--max-total-usd`).
+
 ## Linki, których nie udało się otworzyć (przeglądy artykułów od 2026-10-29)
 Host niedostępny z sieci sesji (`ENOTFOUND` albo proxy 403). Fakty zależne od nich są w pozycjach wyżej oznaczone
 [niezweryfikowane]; po dodaniu hostów do dozwolonych w ustawieniach sieci środowiska można je sprawdzić.
