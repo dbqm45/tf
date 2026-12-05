@@ -2592,6 +2592,244 @@ Liczby [niezweryfikowane]; artykułu z Medium nie dało się otworzyć (403). Br
   - **z człowiekiem**: sprzeczności z `docs/` i ADR. Poprawka zastępuje starą notatkę. Ustalenie, które ma
     obowiązywać zespół, przenieść do pliku instrukcji albo ADR; nie zostawiać go tylko w pamięci maszyny.
 
+## Walidacja ustaleń audytu, rozstrzyganie przeglądu i drabinka „czy pisać ten kod” (transkrypcje filmów „Claude Code Security Audit: Cloudflare's Free AI Skill Has a Catch”, „Google Engineers Review The Plan Before Claude Code Builds”, „I Built a Self-Improving Software Factory”, „I Open-Sourced My Own AFK Software Factory”, „Inside Kikimora: We Built a Dark Software Factory”; zapisane 2026-12-04)
+Przegląd 2026-12-04 na podstawie transkrypcji (bez uruchamiania opisanych narzędzi; autorzy filmu o skillu Cloudflare
+też go nie uruchamiali, liczby z README i bloga Cloudflare [niezweryfikowane]). Fabryka ma już większość opisanych
+elementów:
+- recenzentów bez pamięci rozmowy, równolegle, i pomijanie przeglądu przy małej zmianie (Google EGM ↔ `spec-review.md`
+  w `core-delivery-lifecycle`, `tf risk`);
+- budowę w świeżej sesji według planu i kontrolę dryfu (`tf-task`, `qa-change-review`);
+- agentów AFK w piaskownicy (Sandcastle ↔ poziomy izolacji I1–I4, obraz `tf-sandbox`);
+- zgłoszenie → agent → PR → poprawki po komentarzach (Kikimora ↔ `tf-task`, `core-async-delegation`, pętla PR N2 w pdi);
+- samodoskonalenie z logów z decyzją człowieka (`core-agent-retro`, granica pętli w `core-async-delegation` §5);
+- zakres i budżet audytu zatwierdzane na starcie (`eng-code-audit`).
+
+Świadomie nie przenosimy: agenta scalającego konflikty gałęzi (Sandcastle; `update-branch` zatrzymuje się na
+konflikcie i to zostaje), zbierania zgłoszeń z Sentry/PostHog (sygnał z produkcji to poziom suity: `metric.breached`
+i incydenty AN2 w pdi) ani skilli wskazanych w filmach bez kontroli pochodzenia (standard bezpieczeństwa skilli, #480).
+
+Brak:
+- [ ] **`eng-code-audit`: niezależna walidacja ustaleń** (skill Cloudflare, adversarial validation). Dziś ustalenie
+  wymaga dowodu (plik:linia), ale potwierdza je ta sama sesja, która je znalazła. Do dodania:
+  - faza walidacji: każde ustalenie bezpieczeństwa dostaje świeży subagent z zadaniem **obalenia** go; agent, który
+    znalazł, nigdy nie potwierdza;
+  - trzy werdykty: *potwierdzone* (pełna ścieżka przez kod od wejścia do skutku), *do weryfikacji* (z nazwanym
+    brakującym faktem), *odrzucone* (z powodem); w raporcie tylko potwierdzone jako ustalenia, reszta osobno;
+  - próg: brak dobrej praktyki to nie podatność; gdy jedna warstwa już blokuje atak, brak drugiej to „uwaga
+    hardeningowa”, nie ustalenie;
+  - kompletność: według README skilla jeden przebieg znajduje około połowy tego, co powtórzenia [niezweryfikowane] —
+    raport mówi wprost, ile było przebiegów; profil głęboki może robić kilka przebiegów wyszukiwania z deduplikacją;
+  - kod celu uruchamiany tylko przy izolacji `sandbox` albo `container`; bez niej ustalenie zostaje „do weryfikacji”;
+  - katalog wyników wybiera człowiek albo konfiguracja, nigdy nazwa z audytowanego repo (w skillu Cloudflare otwarte
+    zgłoszenie: wrogie repo steruje miejscem zapisu przez własną nazwę).
+- [ ] **`sec-llm-security`: reguła granicy przy ocenie ustaleń.** Samo wstrzyknięcie promptu to nie ustalenie;
+  ustaleniem jest dopiero przekroczenie realnej granicy w kodzie (wyciek danych, do których atakujący nie ma dostępu,
+  albo użycie uprawnienia, którego nie ma). Do tego wprost: prompt ochronny nie jest granicą bezpieczeństwa. Skill
+  mówi już, że granicę wyznacza kod wokół modelu; brakuje zastosowania tego przy klasyfikacji ustaleń.
+- [ ] **`spec-review.md`: krok „rozstrzygnij” po panelu** (Google EGM, polecenie resolve):
+  - ustalenia recenzentów sprawdzone z kodem, zanim zobaczy je człowiek (w EGM recenzent uznał plik za nieużywany,
+    a usunięcie zepsułoby logowanie); błędne oznaczone, nie usunięte;
+  - ustalenie, którego poprawka osłabia cel albo kryterium akceptacji, nigdy nie jest przyjmowane automatycznie,
+    tylko eskalowane do człowieka (w EGM recenzja proponowała „ograniczyć duplikaty” zamiast „zapobiec im”);
+  - poprawki zrobione po panelu nie przeszły przez recenzentów: przy wysokim ryzyku krótki przegląd tylko zmienionych
+    fragmentów, inaczej adnotacja w raporcie;
+  - opcjonalnie: recenzent „czy to rozwiązuje właściwy problem” (zoom out) obok przeciwnika, operatora i wykonawcy.
+- [ ] **`eng-testing`: wroga atrapa usługi zewnętrznej** (Google EGM). Obok „fake za własnym portem”: atrapa ma być
+  tak wroga jak prawdziwa usługa (brak operacji atomowych, losowe opóźnienia, wyścigi), a ryzykowną ścieżkę przed
+  wydaniem sprawdza się raz na kopii prawdziwej usługi; zielone testy na grzecznej atrapie dają fałszywą pewność.
+- [ ] **`tf-task` / `qa-change-review`: drabinka „czy ten kod w ogóle trzeba pisać”** (film o fabryce
+  samodoskonalącej się). Przed kodem cięcia, po kolei: czy funkcja jest potrzebna; czy jest już w repo do ponownego
+  użycia; czy daje to biblioteka standardowa albo platforma; czy rozwiązuje to zależność już zainstalowana; czy
+  wystarczy jedna linia. Tani krok przeciw duplikacji i kosztowi tokenów; pasuje do planu cięć albo do sprawdzenia
+  „nadmiaru” w przeglądzie zakresu. Najpierw sprawdzić, czy `eng-design-principles` (YAGNI, DRY) już tego nie pokrywa
+  w miejscu, które `tf-task` czyta.
+- [ ] **`tf risk`: bramka według rodzaju zmiany, nie osoby** (Kikimora: prezes wdrożył migrację bazy na produkcję
+  przez fabrykę i nikt z inżynierów o tym nie wiedział). Sprawdzić, że migracja schematu albo zmiana uprawnień
+  wymaga zgody właściciela obszaru także wtedy, gdy zadanie zleca osoba spoza zespołu; jeśli nie — dopisać.
+
+Dalsze transkrypcje (zapisane 2026-12-04): „How I Make Claude Code Build Apps Autonomously”, „How to Build a
+Self-Improving AI Software Factory That Actually Ships”, „I Built a Coding Agent That Builds Itself”, „My Super Simple
+Software Factory For Agentic Engineers”, „No, That's Not a Software Factory” (WorkOS). Większość ich treści fabryka już
+ma: etapy plan → budowa → testy → przegląd z powrotem do budującego, wynik agenta jako JSON sprawdzany schematem,
+bramki uruchamiane przez kod, a nie agenta (`quality_gate`, `tdd_guard`, `run_state.py verify`), przegląd zestarzałych
+skilli (daty `review`, `inactive-skills.md`). Mierzenie wyniku zamiast produkcji (tempo dowożenia, defekty, czas
+przywracania zamiast liczby PR) to poziom suity (DI Release, DI Decision) i pozycja o kokpicie fabryki wyżej.
+
+Brak:
+- [ ] **`tf-task`: przegląd planu po każdym zakończonym kawałku** (WorkOS). Reguła 7 w `core-delivery-lifecycle`
+  każe przeplanować, gdy rzeczywistość przeczy planowi, ale tylko wtedy, gdy agent na to trafi. Do dodania krótkie
+  pytanie na końcu pętli kawałka: czy to, co powstało, ujawniło brakujący kawałek albo kryterium (obsługa błędu,
+  migracja, uprawnienie)? Nowy kawałek w zakresie zadania trafia do `plan.md` jako nowy wiersz; poza zakresem —
+  do Odchyleń i pytania do człowieka, nigdy cicho do kodu (reguła 6).
+- [ ] **`core-agent-security` / `tf-task`: zaufani autorzy zgłoszeń przy pracy bez nadzoru.** Zgłoszenie z trackera
+  podejmowane automatycznie (Kikimora, filmy o fabrykach podejmujących issues same) tylko od autorów z listy
+  zespołu albo po etykiecie nadanej przez członka zespołu; od innych — tylko z nadzorem. Treść zgłoszenia jest już
+  traktowana jako dane, nie polecenia (`tf-task`); brakuje filtra *czyje* zgłoszenie w ogóle trafia do kolejki.
+- [ ] **`core-async-delegation`: sprawdzenie partii przed przebiegiem bez nadzoru.** Lista z §1 („czy zadanie się
+  nadaje”) dotyczy jednego zadania. Przy kolejce kilku zadań na noc: ta sama lista dla każdego przed startem,
+  odrzucone wracają do człowieka z powodem, a raport przebiegu mówi, ile zadań odpadło i dlaczego.
+- [ ] **`spec-review.md` / `qa-change-review`: recenzent innego dostawcy przy wysokim ryzyku** (opcjonalnie).
+  Recenzenci z tej samej rodziny modeli mają wspólne ślepe plamy; przy zmianie wysokiego ryzyka (`tf risk`) jeden
+  recenzent na modelu innego dostawcy, jeśli projekt go ma. Bez zależności: gdy go nie ma, raport to mówi.
+  `ddd-facilitation` już zaleca porównanie z modelem innego dostawcy, ale tylko przy modelu domeny.
+- [ ] **`eng-testing`: nieprzyjazne dane testowe.** Obok wrogiej atrapy wyżej: dane w testach mają przypominać
+  produkcyjne, nie „foo”/„test” (długie i puste napisy, znaki spoza ASCII i emoji, strefy czasowe i daty graniczne,
+  duplikaty, wartości z sąsiednich klas równoważności); w filmach agenci zaliczali testy na grzecznych danych,
+  a psuli się na prawdziwych. Najpierw sprawdzić, czy `qa-test-design` (klasy równoważności, brzegi) już tego nie
+  pokrywa w miejscu, które czyta `eng-testing`.
+
+Trzecia paczka (zapisane 2026-12-05): „I Built A Self-Improving AI Software Factory” (Machinist), „I have a software
+factory, it's just all skills”, „Software Engineering Is Becoming Factory Engineering” i „What it takes to build a
+software factory” (Zach Lloyd, Warp; dwa razy ta sama treść), „The Software Factory: From Bug Report to Production
+Code” (Factory). Fabryka ma już: zrzuty przed i po w PR (`ui_snap.py`, `tf-task/references/visual-check.md`), worktree
+i gałąź na zadanie (`tf work`), konfigurację w kodzie z wersją i wycofaniem (`tf update`, `metrics.py --after-update`),
+miary wyniku zamiast tokenów (`metrics.py`: cofnięcia, koszt przyjętej zmiany, `Rework-Cause`, czas PR), ocenę
+gotowości repo (`tf onboard`, `readiness.md`), samodoskonalenie z decyzją człowieka (`core-agent-retro`,
+`feedback_report.py`), porównania A/B konfiguracji (`tf stress --set`) i dobór modelu do zadania (`core-cost-control`).
+
+Świadomie nie przenosimy: pętli „poprawiaj, aż bot recenzujący da 5/5” (prawo Goodharta: agent optymalizuje pod ocenę
+bota), płaszczyzny sterowania z workerami w chmurze i wejścia ze Slacka czy Lineara (poziom suity: DI Channels, pdi,
+di-deploy) ani nagrań wideo z poprawki (zrzuty przed i po wystarczają do przeglądu).
+
+Brak:
+- [ ] **`tf stress`: scenariusz z prawdziwego zadania** (Warp, „benchmark suites”). Dziś scenariusze to syntetyczne
+  fixture'y z ukrytym testem (`tools/stress/library/`, `checks/`). Zakończone zadanie projektu daje gotowy scenariusz:
+  repo w stanie sprzed zmiany, treść zgłoszenia, testy ze scalonego PR jako ukryte sprawdzenie. Na tym macierz modeli
+  i konfiguracji (`--model`, `--set`), a raport pokazuje koszt wobec odsetka zaliczonych (które ustawienie jest tańsze
+  przy tej samej jakości). Uwaga na efekty uboczne powtórki (sieć, sekrety, zapis poza kopią) i na wyciek kodu
+  projektu do repo fabryki: scenariusz zostaje w projekcie, nie w `tools/stress/library/`.
+  Wyzwalacz (AI-Native SDLC Playbook, czwarta paczka): poza uruchomieniem ręcznym także zmiana fabryki w projekcie
+  (CLAUDE.md, skill, hook, `tf update`) — 20–50 takich scenariuszy przed przyjęciem zmiany, wynik obok poprzedniego.
+- [ ] **Ocena zapisów przebiegów na próbce, z nazwanymi błędami** (Warp, „scoring”). Rubryki w kodzie (np. zbędne
+  testy, te same pliki czytane wiele razy, pętle poprawek) i sędzia LLM na próbce przebiegów z `.tf/logs`, z progiem
+  zaliczenia; wynik to liczba wystąpień każdego błędu w wielu przebiegach, która zasila `core-agent-retro`. Dziś
+  rubryki są tylko dla artefaktów (`core/tests/flow_evals/rubrics/`), a retro nie liczy powtórzeń tego samego błędu.
+  Płatne: tylko za zgodą i na próbce.
+- [ ] **`metrics.py`: interwencje człowieka na zadanie** (Warp, Factory). Obok cofnięć, kosztu i czasu: ile razy
+  człowiek wszedł w zadanie (STOP, poprawki planu, odpowiedzi na pytania, rewizje z `run_state.py`). Tani wskaźnik
+  autonomii; liczony z danych, które fabryka już zapisuje.
+  Do tego (Tessl, czwarta paczka): komentarze ludzi w PR, przejęcia zadania przez człowieka (dokończone ręcznie)
+  i odsetek PR otwartych bez udziału człowieka.
+- [ ] **Odrzucone uwagi recenzenta AI jako sygnał dla jego skilla** (Warp, „skill loop”). Gdy człowiek odrzuca albo
+  poprawia komentarze przeglądu AI, retro zbiera to jako kandydata do zmiany skilla recenzenta (przez scenariusze
+  ewaluacji i bramkę, jak każdą zmianę skilla).
+- [ ] **`tf work --drain`: sprawdzenie nakładania się zakresów przed startem** (film „all skills”: przed zadaniem
+  przejrzeć pliki zmieniane w otwartych PR). Dwa zadania z kolejki albo zadanie i otwarty PR na tych samych plikach
+  dają konflikt dopiero przy scalaniu; przy nakładaniu się kolejność albo pytanie do człowieka. Najpierw sprawdzić,
+  czy plan zadania podaje pliki na tyle wcześnie, by to porównać.
+
+Czwarta paczka (zapisane 2026-12-05): „AI-Native SDLC Playbook”, „Build an agentic software factory deep dive”
+(Builder.io), „Building a Software Factory Full Course” (Ross Mike; ta sama treść co film „all skills” z trzeciej
+paczki) i „Harness Engineering” (Dru Knox, Tessl). Fabryka ma już: przegląd PR według `REVIEW.md` (`ai_review.py`),
+ochronę testów przed edycją agenta (`tdd_guard`, quality gate), regułę z powtórzonego błędu (rejestr lekcji,
+`core-agent-retro`), worktree na zadanie, zrzuty przed i po, pliki intent/spec/plan (tf-task, pdi), „waiting for you”
+w `tf status` i zakaz scalania oraz wdrażania przez agenta (`tf work` kończy na PR). Dwie pozycje rozszerzają trzecią
+paczkę (wyzwalacz scenariuszy z prawdziwych zadań, miary interwencji) i są dopisane tam.
+
+Świadomie nie przenosimy: pętli „aż recenzent da 5/5” (jak wyżej), konfiguracji chmury czy „drugiego laptopa” (to
+środowisko, nie fabryka), codziennego cięcia beta → prod (poziom suity i di-deploy) ani liczb kosztowych Builder.io
+(nie do sprawdzenia).
+
+Brak:
+- [ ] **Wykrywanie zawieszonej pracy** (Builder.io, „watchdog”). Zadanie z otwartym PR bez dalszych zmian, przebieg
+  zatrzymany bez następnego kroku, pytanie do człowieka bez odpowiedzi od N dni: `tf status` pokazuje wiek i
+  bezczynność, a raport zbiera takie zadania. Dziś `task_state.py` zna stan, ale nie jego wiek. Najpierw sprawdzić,
+  czy `run_state.py` zapisuje znaczniki czasu, z których da się to policzyć bez nowego zapisu.
+- [ ] **Usterka, która wraca po naprawie** (Builder.io, „lookback”). Zgłoszenie zamknięte poprawką, a potem ten sam
+  objaw znowu: zadanie dostaje znacznik nawrotu, głębszą weryfikację (test odtwarzający z pierwszej poprawki, przegląd
+  przyczyny) albo decyzję człowieka zamiast kolejnej szybkiej łatki. Retro liczy powtórzone błędy agenta, nie
+  nawracające usterki produktu. Do rozstrzygnięcia, czy to fabryka, czy suita (zgłoszenia i incydenty w pdi).
+- [ ] **Odpowiedź na każdy komentarz w PR** (Builder.io, „babysit”). Przy poprawkach po przeglądzie komentarze ludzi
+  idą przed komentarzami botów, a każdy dostaje jawną odpowiedź: „zgoda, poprawione w <commit>” albo „nie robię,
+  bo …”. Dziś `core-git-workflow/references/agent-prs.md` tego nie mówi. Łączy się z pozycją o odrzuconych uwagach
+  recenzenta AI (trzecia paczka): odpowiedzi „nie robię” to dane dla jego skilla.
+- [ ] **Pętla zewnętrzna dla drogich sprawdzeń** (Tessl, „outer loop”). Testy mutacyjne, agentowe QA czy pełna
+  regresja raz na PR (przed oddaniem do przeglądu), nie w każdej iteracji agenta; w pętli wewnętrznej tylko szybkie
+  bramki. Opisać w tf-task, które sprawdzenie należy do której pętli, i dać projektowi miejsce na własne.
+- [ ] **Powtarzalna ręczna praca jako kandydat na skill** (Tessl). Okresowy przegląd PR, zgłoszeń i interwencji
+  (z `metrics.py`) pod kątem czynności, które ludzie powtarzają ręcznie; wynik to lista kandydatów na skill, hook albo
+  skrypt, przyjmowanych przez człowieka jak propozycje retro (`feedback_report.py`). Płatne, jeśli przez LLM: tylko
+  za zgodą i na próbce.
+
+Piąta paczka (zapisane 2026-12-05): narzędzia do równoległej pracy agentów — t3code (pingdotgg), cmux (manaflow-ai),
+Paradev (ParadevAI) i Orca (stablyai); przeczytane README i część dokumentacji, liczby gwiazdek niesprawdzone. To
+pulpity (desktop, terminal, telefon) nad worktree i diffami, bez specyfikacji, planu, bramek i metryk; bierzemy tylko
+mechanizmy niezawodności i robimy je po swojemu. Fabryka ma już: worktree i blokadę na zadanie z przejmowaniem
+martwej blokady (`work.py`), wznowienie po STOP („Resume:” w `run_state.py`), przerwanie kolejki na limicie konta
+(`USAGE_LIMIT`), limit kosztu przebiegu i kolejki, zrzuty przed i po oraz `ui-deconstruct` (odpowiednik ich „Design
+mode”) i pamięć w Markdownie (rejestr lekcji).
+
+Świadomie nie przenosimy: interfejsów desktopowych i mobilnych, przełączania czatu i terminala ani wielu dostawców
+modeli (tf jest procesem, nie interfejsem), agentów uruchamiających innych agentów przez CLI (tf koordynuje przez
+pliki i PR), wyzwalaczy ze Slacka czy Lineara (poziom suity: DI Channels, pdi) ani „wyścigu” tego samego zadania na
+kilku agentach (drogie; porównanie konfiguracji daje `tf stress`).
+
+Brak:
+- [ ] **Izolacja zasobów równoległych przebiegów** (Paradev: zakres portów i skrypt setup/teardown na workspace;
+  cmux: porty przy workspace). `tf work --drain --parallel` puszcza do 8 zadań naraz, ale nie rozdziela portów, baz
+  ani projektów `docker compose` i nie przygotowuje worktree (zależności); dwa zadania z testami na tym samym porcie
+  albo bazie dają losowe porażki i fałszywe STOP. Po naszemu: numer slotu przebiegu, a z niego `TF_SLOT`,
+  `TF_PORT_BASE` i `COMPOSE_PROJECT_NAME=tf-<key>` w środowisku agenta; opcjonalne polecenia setup i teardown worktree
+  w konfiguracji projektu (lista dozwolonych zmiennych środowiska nadal tylko od człowieka, nie z repo); teardown
+  także po przerwanym przebiegu (przy przejmowaniu martwej blokady). Test: dwa równoległe przebiegi z serwerem na
+  porcie z `TF_PORT_BASE` nie kolidują.
+- [ ] **Czuwanie nad PR po otwarciu, z regułami stopu** (t3code: sprawdzanie obserwowanych PR co 2 minuty, pobudka
+  przy czerwonym CI, nowym komentarzu albo konflikcie; koniec po 10 pobudkach z samymi komentarzami albo 8 nieudanych
+  odczytach). Dziś `tf work` kończy na otwarciu PR, a czerwone CI i uwagi czekają, aż człowiek wróci. Po naszemu:
+  `tf work` bierze też zadania, których PR ma czerwone CI, konflikt albo nowe komentarze ludzi; osobny limit kosztu
+  i liczby rund na fazę PR, jawny STOP po ich wyczerpaniu, nigdy scalenie. Realizować razem z pozycjami „Wykrywanie
+  zawieszonej pracy” i „Odpowiedź na każdy komentarz w PR” (czwarta paczka): ten sam odczyt stanu PR.
+- [ ] **Przewodnik czytania PR** (t3code: „review guides” z kolejnością plików i miejscami „Look closely”; diff samego
+  kroku bez zmian z merge'a czy rebase'u). Opis PR dostaje sekcję „Jak czytać”: kolejność plików (od kontraktu i
+  testów do implementacji) i 2–3 miejsca wymagające uwagi człowieka. Najpierw sprawdzić, co daje `risk_triage.py` —
+  może wystarczy przenieść jego wynik do opisu PR.
+  Opcjonalnie (show-me, UML; szósta paczka): diagram tego, co się zmieniło (moduły, przepływ), z szablonów
+  `tf-design/references/diagrams.md`, gdy zmiana dotyka więcej niż jednego modułu.
+- [ ] **Powiadomienie o STOP z treścią** (cmux: „Claude is waiting for your input” bez kontekstu nic nie mówi). Przy
+  nienadzorowanym `--drain` STOP dociera jako klucz zadania, powód i to, czego potrzeba od człowieka, jednym kanałem
+  wybranym przez człowieka. Najpierw sprawdzić, co dziś wysyła `run_state.py`.
+- [ ] **Wznowienie kolejki po resecie limitu** (Orca: zużycie limitu i czas resetu). `tf work` przerywa kolejkę na
+  limicie konta, ale nie zapisuje godziny resetu (gdy komunikat ją podaje) i nie umie wznowić po niej
+  (`--resume-after-reset`, z tym samym `--max-total-usd`).
+
+Szósta paczka (zapisane 2026-12-05): „State of Software Factories / Slop Bench” (Dexter Horthy), „What It Actually
+Takes to Build a Software Factory” (Tereza Tížková, Factory), „Watch this before you build your first software
+factory”, „I Built My Own Software Factory with Claude Code” i „Build Your Own Software Factory with Claude Code &
+Codex” (dwa ostatnie to głównie pokazy własnych fabryk i reklamy usług). Fabryka ma już: zatrzymanie przy niejasnym
+zgłoszeniu (intake), ocenę gotowości repo (`tf onboard`), dobór modelu do trudności (`core-cost-control`), przegląd
+PR przez osobnego agenta (`ai_review.py`, `REVIEW.md`), sprawdzenia zrzutami i ręczne (`visual-check`,
+`manual-check`), konto bota dla agenta (`agent-prs.md`) i koszt przebiegu w raporcie; `core-sweep` przegląda notatki,
+plany i reguły, nie kod; wymuszanie granic modułów opisuje `eng-module-depth`, ale `tf onboard` go nie sprawdza.
+Uzupełnienie (diagram zmiany) dopisane do pozycji „Przewodnik czytania PR” w piątej paczce.
+
+Świadomie nie przenosimy: scalania przez agenta, „gdy jest pewny” (tf nigdy nie scala), paneli na żywo, usypiania
+sandboxów i środowiska podglądu na każdy PR (ewentualnie później, na izolacji slotów z piątej paczki), ładowania
+narzędzi na żądanie (robi to Claude Code) ani strategii testów z atrapami (wiedza dla `eng-testing`, nie mechanizm
+fabryki).
+
+Brak:
+- [ ] **Wzorce bazowe projektu i przegląd ich czystości w kodzie** („Watch this…”: „primitives” i „sweeping”; Yegge:
+  „heresies”, złe wzorce rozlewające się po kodzie). Projekt wskazuje wzorcowe miejsca dla kilku spraw (dostęp do
+  danych, obsługa błędów, dobry test, komponent UI) w pliku konfiguracji; zadanie dostaje te wskazania, gdy dotyka
+  danej sprawy. `core-sweep` dostaje tryb kodu: co weszło od ostatniego przeglądu innym wzorcem niż bazowy, z
+  dowodem (plik:linia, wzorzec bazowy) i niezależnym sprawdzeniem jak dziś; raport dla człowieka, bez poprawek.
+- [ ] **Jakość kodu w czasie jako miara** (Horthy, SlopCodeBench: modele bez nadzoru psują utrzymywalność przy
+  kolejnych funkcjach). `metrics.py` mierzy cofnięcia, koszt i czas, nie strukturę. Tanie, deterministyczne sygnały
+  na każdy scalony PR: przyrost dużych plików i duplikacji, nowe wyłączenia lintera, `any`/`ts-ignore` i ich
+  odpowiedniki, nowe zależności; trend obok obecnych metryk (i w `--after-update`). Do tego scenariusz `tf stress`
+  w stylu SlopCodeBench: funkcje ujawniane po kolei w jednym repo, ukryte sprawdzenia oceniają też strukturę (np.
+  duplikację i granice), nie tylko przejście testów.
+- [ ] **Granice architektury wymuszone mechanicznie, sprawdzane przy onboard** („Watch this…”: reguły lint dla
+  pionowych wycinków). `tf onboard` wykrywa test, lint, typy i build, ale nie to, czy granice modułów pilnuje
+  narzędzie; `readiness.md` dostaje pozycję „granice wymuszone: tak/nie” i propozycję reguł (narzędzia z
+  `eng-module-depth`: Nx `enforce-module-boundaries`, dependency-cruiser, ArchUnit itd.). Agent poprawia skrót przez
+  cudzy moduł sam, z błędu lintera, zamiast czekać na uwagę w przeglądzie.
+
+Priorytet po sześciu paczkach (uwaga z „Watch this…”, za Solomonem Hykesem: nie budować fabryki dłużej, niż myśli się
+o produkcie): najpierw to, co podnosi niezawodność i chroni jakość — izolacja zasobów równoległych przebiegów i
+czuwanie nad PR (piąta paczka, razem z pozycjami o zawieszonej pracy i odpowiedziach na komentarze), jakość kodu w
+czasie i wzorce bazowe (szósta); reszta po nich, jeśli pomiar pokaże potrzebę.
+
 ## Linki, których nie udało się otworzyć (przeglądy artykułów od 2026-10-29)
 Host niedostępny z sieci sesji (`ENOTFOUND` albo proxy 403). Fakty zależne od nich są w pozycjach wyżej oznaczone
 [niezweryfikowane]; po dodaniu hostów do dozwolonych w ustawieniach sieci środowiska można je sprawdzić.
