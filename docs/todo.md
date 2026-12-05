@@ -2698,6 +2698,8 @@ Brak:
   i konfiguracji (`--model`, `--set`), a raport pokazuje koszt wobec odsetka zaliczonych (które ustawienie jest tańsze
   przy tej samej jakości). Uwaga na efekty uboczne powtórki (sieć, sekrety, zapis poza kopią) i na wyciek kodu
   projektu do repo fabryki: scenariusz zostaje w projekcie, nie w `tools/stress/library/`.
+  Wyzwalacz (AI-Native SDLC Playbook, czwarta paczka): poza uruchomieniem ręcznym także zmiana fabryki w projekcie
+  (CLAUDE.md, skill, hook, `tf update`) — 20–50 takich scenariuszy przed przyjęciem zmiany, wynik obok poprzedniego.
 - [ ] **Ocena zapisów przebiegów na próbce, z nazwanymi błędami** (Warp, „scoring”). Rubryki w kodzie (np. zbędne
   testy, te same pliki czytane wiele razy, pętle poprawek) i sędzia LLM na próbce przebiegów z `.tf/logs`, z progiem
   zaliczenia; wynik to liczba wystąpień każdego błędu w wielu przebiegach, która zasila `core-agent-retro`. Dziś
@@ -2706,6 +2708,8 @@ Brak:
 - [ ] **`metrics.py`: interwencje człowieka na zadanie** (Warp, Factory). Obok cofnięć, kosztu i czasu: ile razy
   człowiek wszedł w zadanie (STOP, poprawki planu, odpowiedzi na pytania, rewizje z `run_state.py`). Tani wskaźnik
   autonomii; liczony z danych, które fabryka już zapisuje.
+  Do tego (Tessl, czwarta paczka): komentarze ludzi w PR, przejęcia zadania przez człowieka (dokończone ręcznie)
+  i odsetek PR otwartych bez udziału człowieka.
 - [ ] **Odrzucone uwagi recenzenta AI jako sygnał dla jego skilla** (Warp, „skill loop”). Gdy człowiek odrzuca albo
   poprawia komentarze przeglądu AI, retro zbiera to jako kandydata do zmiany skilla recenzenta (przez scenariusze
   ewaluacji i bramkę, jak każdą zmianę skilla).
@@ -2713,6 +2717,39 @@ Brak:
   przejrzeć pliki zmieniane w otwartych PR). Dwa zadania z kolejki albo zadanie i otwarty PR na tych samych plikach
   dają konflikt dopiero przy scalaniu; przy nakładaniu się kolejność albo pytanie do człowieka. Najpierw sprawdzić,
   czy plan zadania podaje pliki na tyle wcześnie, by to porównać.
+
+Czwarta paczka (zapisane 2026-12-05): „AI-Native SDLC Playbook”, „Build an agentic software factory deep dive”
+(Builder.io), „Building a Software Factory Full Course” (Ross Mike; ta sama treść co film „all skills” z trzeciej
+paczki) i „Harness Engineering” (Dru Knox, Tessl). Fabryka ma już: przegląd PR według `REVIEW.md` (`ai_review.py`),
+ochronę testów przed edycją agenta (`tdd_guard`, quality gate), regułę z powtórzonego błędu (rejestr lekcji,
+`core-agent-retro`), worktree na zadanie, zrzuty przed i po, pliki intent/spec/plan (tf-task, pdi), „waiting for you”
+w `tf status` i zakaz scalania oraz wdrażania przez agenta (`tf work` kończy na PR). Dwie pozycje rozszerzają trzecią
+paczkę (wyzwalacz scenariuszy z prawdziwych zadań, miary interwencji) i są dopisane tam.
+
+Świadomie nie przenosimy: pętli „aż recenzent da 5/5” (jak wyżej), konfiguracji chmury czy „drugiego laptopa” (to
+środowisko, nie fabryka), codziennego cięcia beta → prod (poziom suity i di-deploy) ani liczb kosztowych Builder.io
+(nie do sprawdzenia).
+
+Brak:
+- [ ] **Wykrywanie zawieszonej pracy** (Builder.io, „watchdog”). Zadanie z otwartym PR bez dalszych zmian, przebieg
+  zatrzymany bez następnego kroku, pytanie do człowieka bez odpowiedzi od N dni: `tf status` pokazuje wiek i
+  bezczynność, a raport zbiera takie zadania. Dziś `task_state.py` zna stan, ale nie jego wiek. Najpierw sprawdzić,
+  czy `run_state.py` zapisuje znaczniki czasu, z których da się to policzyć bez nowego zapisu.
+- [ ] **Usterka, która wraca po naprawie** (Builder.io, „lookback”). Zgłoszenie zamknięte poprawką, a potem ten sam
+  objaw znowu: zadanie dostaje znacznik nawrotu, głębszą weryfikację (test odtwarzający z pierwszej poprawki, przegląd
+  przyczyny) albo decyzję człowieka zamiast kolejnej szybkiej łatki. Retro liczy powtórzone błędy agenta, nie
+  nawracające usterki produktu. Do rozstrzygnięcia, czy to fabryka, czy suita (zgłoszenia i incydenty w pdi).
+- [ ] **Odpowiedź na każdy komentarz w PR** (Builder.io, „babysit”). Przy poprawkach po przeglądzie komentarze ludzi
+  idą przed komentarzami botów, a każdy dostaje jawną odpowiedź: „zgoda, poprawione w <commit>” albo „nie robię,
+  bo …”. Dziś `core-git-workflow/references/agent-prs.md` tego nie mówi. Łączy się z pozycją o odrzuconych uwagach
+  recenzenta AI (trzecia paczka): odpowiedzi „nie robię” to dane dla jego skilla.
+- [ ] **Pętla zewnętrzna dla drogich sprawdzeń** (Tessl, „outer loop”). Testy mutacyjne, agentowe QA czy pełna
+  regresja raz na PR (przed oddaniem do przeglądu), nie w każdej iteracji agenta; w pętli wewnętrznej tylko szybkie
+  bramki. Opisać w tf-task, które sprawdzenie należy do której pętli, i dać projektowi miejsce na własne.
+- [ ] **Powtarzalna ręczna praca jako kandydat na skill** (Tessl). Okresowy przegląd PR, zgłoszeń i interwencji
+  (z `metrics.py`) pod kątem czynności, które ludzie powtarzają ręcznie; wynik to lista kandydatów na skill, hook albo
+  skrypt, przyjmowanych przez człowieka jak propozycje retro (`feedback_report.py`). Płatne, jeśli przez LLM: tylko
+  za zgodą i na próbce.
 
 ## Linki, których nie udało się otworzyć (przeglądy artykułów od 2026-10-29)
 Host niedostępny z sieci sesji (`ENOTFOUND` albo proxy 403). Fakty zależne od nich są w pozycjach wyżej oznaczone
