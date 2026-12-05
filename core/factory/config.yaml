@@ -619,5 +619,16 @@ work:
   # uses `model` (unattended work takes no full-weight task). Measured with tf stress (docs/stress.md): Sonnet ~40% faster
   # and ~half the cost on S/M tasks, slightly more cautious with suspicious stories. Empty — off.
   model_by_weight: {}
+  # Slots (tf work, above all --drain --parallel N): each run gets TF_SLOT, TF_PORT_BASE = port_base + slot × port_step
+  # (its ports: TF_PORT_BASE … +port_step-1) and COMPOSE_PROJECT_NAME=tf-<key>, so parallel runs do not share a port,
+  # a database or a compose project. Use them in the dev server, test and compose settings of the project.
+  port_base: 20000
+  port_step: 100
+  # setup / teardown: a command run in the task's worktree before and after the agent (an argv list, or one line split
+  # like a shell line, without a shell), e.g. setup: ["npm", "ci"] or setup: "./scripts/dev-up.sh"; setup must be
+  # idempotent (a resumed task runs it again); teardown also runs after a failed setup and for a dead run's lock.
+  setup: ""
+  teardown: ""
+  setup_timeout_minutes: 15
 # Extra environment variables for the agent (e.g. GITHUB_TOKEN) you provide in your own environment: TF_WORK_ENV_ALLOW=GITHUB_TOKEN
 # — deliberately not here, because this file comes with the repository.
