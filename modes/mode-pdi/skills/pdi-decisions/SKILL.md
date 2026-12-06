@@ -52,7 +52,7 @@ it only in the text of an answer — but you also do not decide on your own what
    missing, ask about it), who decided, the kind (`product`, `technical`, `process`, `triage`, `intent`, `gate`,
    `other`). You record it only after their "yes".
 2. **Local entry:** `decision_record.py decision add CHG-12 --statement "…" --why "…" --kind product --by "…"`
-   (optionally `--source-kind slack|jira|…`, `--drafted-by human`, `--date`; a decision about specific code: `--applies-to
+   (optionally `--source-kind slack|jira|…` or `agent --tool cursor`, `--drafted-by human`, `--date`; a decision about specific code: `--applies-to
    'services/docs/**'` and/or `--component docs`, repeatable — patterns relative to the repo root) → `CHG-12/Dn` in `decisions.md`,
    `id` empty, `sent: no`. An answer to a ci_for_sdlc finding (e.g. the question DES-001 at TSK-1) is the same kind of entry
    with `--finding DES-001:TSK-1` (optionally `--effect accept_risk|dismiss|confirm`, resolves by default): the
