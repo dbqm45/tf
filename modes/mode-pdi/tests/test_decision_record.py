@@ -252,6 +252,32 @@ def main() -> int:
         r = run(["check"], repo)
         check(r.returncode != 0, f"E-15: check wykrywa sent: yes bez numeru: {r.stdout}")
 
+    # Contract 0.32.0: a decision made in an agent tool (source.kind agent) names the tool (source.tool).
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        run(["change", "new", "CHG-12"], repo)
+        dec = repo / "docs" / "project" / "changes" / "CHG-12" / "decisions.md"
+        add = ["decision", "add", "CHG-12", "--statement", "Kolejka zamiast crona.", "--why", "Mniej opóźnień.",
+               "--kind", "technical", "--by", "zespół"]
+        r = run(add + ["--source-kind", "agent"], repo)
+        check(r.returncode != 0 and "--tool" in r.stdout + r.stderr, f"AG-1: source agent without --tool → error: {r.stdout}")
+        r = run(add + ["--source-kind", "agent", "--tool", "Cursor"], repo)
+        check(r.returncode != 0, "AG-2: a tool outside the contract's pattern (capitals) → error")
+        r = run(add + ["--source-kind", "slack", "--tool", "cursor"], repo)
+        check(r.returncode != 0, "AG-3: --tool only with --source-kind agent")
+        r = run(add + ["--source-kind", "agent", "--tool", "claude-code"], repo)
+        text = dec.read_text(encoding="utf-8")
+        check(r.returncode == 0 and "- source: agent\n" in text and "- tool: claude-code\n" in text,
+              f"AG-4: the entry keeps the tool: {r.stdout}{text[-300:]}")
+        items = jl(run(["decision", "pending"], repo))
+        check(items and items[0].get("record_decision", {}).get("source") == {"kind": "agent", "tool": "claude-code"},
+              f"AG-5: record_decision carries source.tool: {items}")
+        r = run(["check"], repo)
+        check(r.returncode == 0, f"AG-6: the log with an agent decision passes check: {r.stdout}")
+        dec.write_text(dec.read_text(encoding="utf-8").replace("- tool: claude-code\n", ""), encoding="utf-8")
+        r = run(["check"], repo)
+        check(r.returncode != 0 and "tool" in r.stdout, f"AG-7: an unsent agent decision without a tool fails check: {r.stdout}")
+
     # PRB-16: a response to a ci_for_sdlc finding (finding field, optional effect), read by ci_for_sdlc from the repo.
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp)
@@ -604,6 +630,8 @@ def main() -> int:
           f"K-2: rodzaje decyzji = kind z kontraktu: {props['kind']['enum']} wobec {drec.KINDS}")
     check(set(props["source"]["properties"]["kind"]["enum"]) == set(drec.SOURCE_KINDS),
           f"K-3: source = source.kind z kontraktu: {props['source']['properties']['kind']['enum']}")
+    check(props["source"]["properties"]["tool"]["pattern"] == drec.TOOL.pattern,
+          f"K-3b: the tool pattern = source.tool from the contract: {props['source']['properties'].get('tool')}")
     item = props.get("answers", {}).get("items", {})
     check(set(item.get("required", [])) == {"question", "answer"} and item.get("additionalProperties") is False,
           f"K-4: answers in the contract = question/answer pairs written by --answers and import: {item}")
