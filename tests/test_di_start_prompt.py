@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "core" / "factory").is_dir())
 SCRIPT = ROOT / ".claude" / "skills" / "di-start-prompt" / "scripts" / "gather_state.py"
@@ -86,14 +87,24 @@ class GatherState(unittest.TestCase):
         self.assertEqual(state["plans_mentioning_step"], [])
         self.assertIsNone(state["latest_tag"])
 
+    SUITE_YAML = ("suite:\n  release: '2026.11'\n  date: 2026-12-01\n  contract: 0.29.0\n"
+                  "products:\n  - name: DI Decision\n    repo: dbqm45/pdi\n    version: 0.10.0\n    contract: 0.28.0\n")
+
+    @unittest.skipUnless(importlib.util.find_spec("yaml"), "PyYAML not installed (the CI job has none)")
     def test_suite_manifest_from_sibling_di_contract(self):
-        make_repo(self.base, "di-contract", {"suite.yaml": (
-            "suite:\n  release: '2026.11'\n  date: 2026-12-01\n  contract: 0.29.0\n"
-            "products:\n  - name: DI Decision\n    repo: dbqm45/pdi\n    version: 0.10.0\n    contract: 0.28.0\n")})
+        make_repo(self.base, "di-contract", {"suite.yaml": self.SUITE_YAML})
         pdi = make_repo(self.base, "pdi", {"README.md": "x\n"})
         suite = gs.suite_manifest([pdi])
         self.assertEqual((suite["release"], suite["contract"]), ("2026.11", "0.29.0"))
         self.assertEqual(suite["products"][0]["repo"], "dbqm45/pdi")
+
+    def test_suite_manifest_without_pyyaml_reports_an_error_instead_of_guessing(self):
+        make_repo(self.base, "di-contract", {"suite.yaml": self.SUITE_YAML})
+        pdi = make_repo(self.base, "pdi", {"README.md": "x\n"})
+        with mock.patch.dict(sys.modules, {"yaml": None}):  # `import yaml` raises ImportError
+            suite = gs.suite_manifest([pdi])
+        self.assertIn("error", suite)
+        self.assertNotIn("release", suite)
 
     def test_cli_prints_json_and_rejects_missing_paths(self):
         repo = make_repo(self.base, "pdi", {"README.md": "x\n"})

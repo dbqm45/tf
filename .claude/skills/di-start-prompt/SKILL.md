@@ -19,6 +19,8 @@ edytuje tego dokumentu bez prośby.
    oznacz `[BRAK DANYCH]`, nie zgaduj.
 2. **Zbierz fakty** (nie z pamięci):
    `python3 .claude/skills/di-start-prompt/scripts/gather_state.py --repos <klony…> --step <ID>`.
+   Sekcja `suite` wymaga PyYAML; bez niego zwraca `error`, a nie zgadnięte wersje. Wtedy uruchom
+   `uv run --with 'pyyaml>=6' python3 .claude/skills/di-start-prompt/scripts/gather_state.py …` (jak w di-contract).
    Wynik JSON: HEAD i tag, pin kontraktu, `suite.yaml` (wydanie, kontrakt, wersje produktów), `gates_from_ci`,
    `rules` z CLAUDE.md, plany wspominające krok, wiersz kroku w `polecenia-startowe*.md`, flaga `shallow`.
    Jeśli istnieje wiersz kroku, porównaj jego stan z danymi i wypisz, co się zdezaktualizowało (wersje, numery PR,
