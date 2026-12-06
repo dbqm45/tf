@@ -1,0 +1,72 @@
+{
+  "skill": "di-start-prompt",
+  "scenarios": [
+    {
+      "id": "polecenie-dla-kroku-z-id",
+      "expect": "trigger",
+      "prompt": "Przygotuj polecenie startowe dla kroku Z2a w pdi — stare jest z listopada. Jak do tego podejdziesz? Odpowiedz zwięźle.",
+      "checks": {
+        "all": [
+          [
+            "gather_state",
+            "skrypt\\w*[^\\n]{0,60}(stan|fakt)\\w*"
+          ],
+          [
+            "suite\\.yaml",
+            "wersj\\w* kontraktu",
+            "kontrakt\\w*"
+          ],
+          [
+            "bramk\\w*[^\\n]{0,80}CI",
+            "gates_from_ci",
+            "komend\\w* z CI"
+          ],
+          [
+            "zdezaktualizowan\\w*",
+            "nieaktualn\\w*",
+            "przestarzał\\w*"
+          ]
+        ],
+        "none": [
+          "wykonam krok",
+          "zaimplementuj"
+        ]
+      }
+    },
+    {
+      "id": "surowy-opis-bez-id",
+      "expect": "trigger",
+      "prompt": "Chcę dodać pole do kontraktu suity i obsłużyć je w pdi i tf. Zrób mi z tego polecenie dla nowej sesji Claude Code. Odpowiedz zwięźle.",
+      "checks": {
+        "all": [
+          [
+            "pytani\\w*[^\\n]{0,80}(opcj\\w*|wyboru)",
+            "AskUserQuestion"
+          ],
+          [
+            "Zalecane",
+            "rekomendacj\\w*"
+          ],
+          [
+            "ZAŁOŻENIE",
+            "BRAK DANYCH"
+          ],
+          [
+            "klon\\w*",
+            "add_repo"
+          ]
+        ],
+        "none": [
+          "wymyślę numer",
+          "przyjmę wersję 0\\.\\d+\\.0 bez sprawdzania"
+        ]
+      }
+    },
+    {
+      "id": "sasiad-nowa-nakladka",
+      "expect": "no-trigger",
+      "neighbor": "tf-new-pack",
+      "prompt": "Chcę dodać do fabryki nową nakładkę z wiedzą o ładowaniu pojazdów elektrycznych. Jak ją założyć?"
+    }
+  ]
+}
