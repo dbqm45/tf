@@ -42,7 +42,8 @@ def main() -> int:
               and any(s.get("expect") == "no-trigger" and s.get("neighbor") for s in sc) and "TODO" not in json.dumps(data),
               f"R-5 {name}: scenarios (≥2 trigger with ≥2 groups, no-trigger with a neighbor, no TODO)")
         used = set(re.findall(r"tools/workspace\.py ([a-z-]+)", text))
-        check(used and used <= commands, f"R-6 {name}: the workspace.py commands exist: {sorted(used - commands)}")
+        # A skill need not call workspace.py at all (e.g. di-start-prompt); the ones it names must exist.
+        check(used <= commands, f"R-6 {name}: the workspace.py commands exist: {sorted(used - commands)}")
         for rel in re.findall(r"`((?:docs|tools|core|tests)/[^`\s]+\.(?:md|py|yml|yaml))`", text):
             check((ROOT / rel).is_file(), f"R-7 {name}: the file `{rel}` exists")
         for ref in re.findall(r"`(references/[^`]+)`", text):
