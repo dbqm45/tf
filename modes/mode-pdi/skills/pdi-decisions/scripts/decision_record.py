@@ -17,7 +17,7 @@ Change log conforming to the pdi 0.3.0 contract (contract/change.schema.json; fr
       a factory task folder (with `task.json`, without `intent.md`, e.g. cut task CHG-12-TSK-57) is skipped — its
       files are not change artifacts
   python3 .claude/skills/pdi-decisions/scripts/decision_record.py decision add CHG-12 --statement "…" --why "…" \
-      --kind product --by "who" [--date YYYY-MM-DD] [--source-kind claude-cli] [--drafted-by ai]
+      --kind product --by "who" [--date YYYY-MM-DD] [--source-kind claude-cli [--tool T]] [--drafted-by ai]
       [--finding DES-001:TSK-1 [--effect resolve|accept_risk|dismiss|confirm]]
       appends an approved decision to decisions.md (ref CHG-12/Dn, empty id, sent: no); with --finding it is an answer
       to a ci_for_sdlc finding (field `finding`, statement = the answer), which ci_for_sdlc reads from the repo (PRB-16)
@@ -62,10 +62,12 @@ SHA256 = re.compile(r"^[0-9a-f]{64}$")
 # in an entry the lists are comma-separated, so a pattern has no comma.
 PATH_PATTERN = re.compile(r"^(?!/)(?!.*(?:^|/)\.{1,2}(?:/|$))[^\\,]{1,300}$")
 COMPONENT = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-# source.kind decyzji z kontraktu pdi 0.10.0 (decyzje z pdi: konsola, ci_for_sdlc, spotkania)
+# source.kind decyzji z kontraktu (0.10.0: konsola, ci_for_sdlc, spotkania; 0.28.0/0.31.0: di-quality, di-channels;
+# 0.32.0: agent — decyzja z narzędzia agentowego, wtedy source.tool nazywa narzędzie)
 SOURCE_KINDS = ("claude-cli", "claude-ai", "slack", "confluence", "jira", "manual", "console", "ci_for_sdlc", "meeting",
-                "tf", "shipscope")
-ENTRY = ("ref", "id", "sent", "date", "by", "kind", "why", "source", "drafted_by",
+                "tf", "shipscope", "di-quality", "di-channels", "agent")
+TOOL = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+ENTRY = ("ref", "id", "sent", "date", "by", "kind", "why", "source", "tool", "drafted_by",
          "finding", "effect",   # answer to a ci_for_sdlc finding
          "origin",           # pdi — an entry from the pdi register (decision import)
          "artifact_sha256",  # contract 0.21.0: the artifact version the human approved at the gate
@@ -228,6 +230,16 @@ def decisions_file(key: str) -> Path | None:
     return f if f.is_file() else None
 
 
+def tool_errors(kind: str | None, tool: str | None, name: str, unsent: bool) -> list[str]:
+    """source.tool (contract 0.32.0): only with source agent, in the contract's pattern; required for an agent decision
+    still to be sent (one imported from pdi may come without it)."""
+    if tool:
+        if kind != "agent":
+            return [f"{name} only with source agent"]
+        return [] if TOOL.match(tool) else [f"{name} '{tool}' — lower case, digits, . _ -, up to 64 characters"]
+    return [f"source agent needs {name} (the agent tool, e.g. claude-code)"] if kind == "agent" and unsent else []
+
+
 def as_record(e: dict, change_header: dict) -> dict:
     """Argumenty record_decision (kontrakt pdi 0.3.0, decision.schema.json) z wpisu w decisions.md."""
     chg = e["ref"].split("/")[0]
@@ -235,7 +247,7 @@ def as_record(e: dict, change_header: dict) -> dict:
     if change_header.get("source"):
         links["prb"] = change_header["source"]
     out = {"statement": e["statement"], "why": e.get("why", ""), "kind": e.get("kind", ""),
-           "source": {"kind": e.get("source", "")}, "drafted_by": e.get("drafted_by", ""),
+           "source": {"kind": e.get("source", ""), **({"tool": e["tool"]} if e.get("tool") else {})}, "drafted_by": e.get("drafted_by", ""),
            "decided_by": e.get("by", ""), "decided_at": e.get("date", ""), "links": links}
     scope = {k: split_list(e[f]) for k, f in (("paths", "applies_to"), ("components", "components")) if e.get(f)}
     if scope:
@@ -270,6 +282,7 @@ def decision_add(a) -> int:
     errs = [f"--kind '{a.kind}' not in {', '.join(KINDS)}" for _ in [0] if a.kind not in KINDS]
     errs += [f"--source-kind '{a.source_kind}' not in {', '.join(SOURCE_KINDS)}" for _ in [0]
              if a.source_kind not in SOURCE_KINDS]
+    errs += tool_errors(a.source_kind, a.tool, "--tool", unsent=True)
     errs += [f"--date '{a.date}' — YYYY-MM-DD" for _ in [0] if a.date and not DATE.match(a.date)]
     errs += [f"--{n} is empty" for n, v in (("statement", a.statement), ("why", a.why), ("by", a.by)) if not v.strip()]
     if a.finding and not FINDING.match(a.finding):
@@ -286,7 +299,7 @@ def decision_add(a) -> int:
     ref = f"{a.key}/D{n}"
     entry = (f"\n## {a.statement.strip()}\n- ref: {ref}\n- id:\n- sent: no\n- date: {a.date or dt.date.today().isoformat()}\n"
              f"- by: {a.by.strip()}\n- kind: {a.kind}\n- why: {a.why.strip()}\n- source: {a.source_kind}\n"
-             f"- drafted_by: {a.drafted_by}\n")
+             + (f"- tool: {a.tool}\n" if a.tool else "") + f"- drafted_by: {a.drafted_by}\n")
     if a.finding:
         entry += f"- finding: {a.finding}\n" + (f"- effect: {a.effect}\n" if a.effect else "")
     if a.applies_to:
@@ -471,6 +484,7 @@ def check_entries(path: Path) -> list[str]:
             errs.append(f"{r}: kind '{e.get('kind')}' not in {', '.join(KINDS)}")
         if e.get("source") not in SOURCE_KINDS:
             errs.append(f"{r}: source '{e.get('source')}' not in {', '.join(SOURCE_KINDS)}")
+        errs += [f"{r}: {m}" for m in tool_errors(e.get("source"), e.get("tool"), "tool", unsent=e.get("sent") != "yes")]
         if e.get("drafted_by") not in ("ai", "human"):
             errs.append(f"{r}: drafted_by must be ai or human")
         if not DATE.match(e.get("date", "")):
@@ -852,6 +866,7 @@ def main(argv: list[str]) -> int:
     add.add_argument("--by", required=True)
     add.add_argument("--date")
     add.add_argument("--source-kind", default="claude-cli")
+    add.add_argument("--tool", help="with --source-kind agent: the agent tool the decision was made in (contract 0.32.0)")
     add.add_argument("--drafted-by", default="ai", choices=("ai", "human"))
     add.add_argument("--finding", help="id of the ci_for_sdlc finding this answers (e.g. DES-001:TSK-1)")
     add.add_argument("--effect", choices=EFFECTS, help="effect of the answer; default resolve")
