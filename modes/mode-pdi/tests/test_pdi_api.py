@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Tests of pdi_api.py through inbox_sync.py and decision_cache.py: pdi as a service (DA4), a fake HTTP pdi."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+REL_WORK = Path(".claude") / "hooks" / "pdi_api.py"
+REL_SRC = Path("modes") / "mode-pdi" / "hooks" / "pdi_api.py"
+ROOT = next((p for p in Path(__file__).resolve().parents if (p / REL_WORK).is_file() or (p / REL_SRC).is_file()), None)
+HOOKS = ((ROOT / REL_WORK) if ROOT and (ROOT / REL_WORK).is_file() else ((ROOT / REL_SRC) if ROOT else None))
+HOOKS = HOOKS.parent if HOOKS else None
+RECORD = HOOKS.parent / "skills" / "pdi-decisions" / "scripts" / "decision_record.py" if HOOKS else None
+TOKEN = "dummy-suite-token-123"   # noqa: S105 — a fake token
+
+DECISION = {"id": "DEC-41", "statement": "Poprawki przed B2.", "why": "Za mało testów.", "decided_at": "2026-12-07",
+            "decided_by": "Ola Test", "kind": "gate", "source_kind": "console", "drafted_by": "human", "answers": []}
+DEC_TEXT = ('---\nrecord: "decision"\nid: "DEC-0007"\nstatement: "Kolejka w Postgresie"\nstatus: "recorded"\n---\n\n'
+            "# DEC-0007: Kolejka w Postgresie\n")
+
+
+class FakePdi(BaseHTTPRequestHandler):
+    """GET /api/v1/inbox and /api/v1/decisions/changes like pdi.read_api; `answer` picks a refusal."""
+    calls: list = []
+    answer = "ok"
+
+    def log_message(self, *args) -> None:  # noqa: ANN002
+        return None
+
+    def _send(self, status: int, body: dict) -> None:
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self) -> None:  # noqa: N802
+        url = urllib.parse.urlsplit(self.path)
+        query = urllib.parse.parse_qsl(url.query)
+        FakePdi.calls.append((url.path, query, self.headers.get("authorization")))
+        if self.headers.get("authorization") != f"Bearer {TOKEN}" or FakePdi.answer == "401":
+            return self._send(401, {"error": "The suite access token is not valid for DI Decision."})
+        if FakePdi.answer == "403":
+            return self._send(403, {"error": "You are not a member of acme."})
+        if url.path == "/api/v1/inbox":
+            wanted = {v for k, v in query if k == "change"}
+            decided = [] if ("since", "2026-12-07T10:00:00Z") in query else [
+                {"item": "evt-1", "kind": "gate", "change": "CHG-12", "gate": "B2", "outcome": "changes_requested",
+                 "decided_at": "2026-12-07T09:00:00Z", "decision": DECISION}]
+            waiting = [{"item": "evt-2", "kind": "gate", "change": "CHG-12", "gate": "B3", "stage": "overdue"},
+                       {"item": "evt-9", "kind": "gate", "change": "CHG-99", "gate": "B1", "stage": "new"}]
+            return self._send(200, {"now": "2026-12-07T10:00:00Z", "next": "2026-12-07T10:00:00Z", "truncated": False,
+                                    "waiting": [w for w in waiting if w["change"] in wanted], "decided": decided})
+        if url.path == "/api/v1/decisions/changes":
+            row = {"id": "DEC-0007", "statement": "Kolejka w Postgresie", "status": "recorded", "text": DEC_TEXT,
+                   "origin": {"app": "pdi"}, "changed_at": "2026-12-07T09:00:00Z"}
+            return self._send(200, {"decisions": [row], "next": "2026-12-07T09:00:00Z/DEC-0007", "complete": True})
+        return self._send(404, {"error": "not found"})
+
+
+def run(hook: str, project: Path, env: dict) -> subprocess.CompletedProcess:
+    stdin = json.dumps({"hook_event_name": "SessionStart", "session_id": "s-1", "cwd": str(project)})
+    full = {"PATH": os.environ.get("PATH", ""), "HOME": str(project), "CLAUDE_PROJECT_DIR": str(project), **env}
+    if not (HOOKS / "hook_errors.py").is_file():
+        full["PYTHONPATH"] = str(ROOT / "core" / "hooks")   # source tree: the core hooks live apart from the mode's
+    return subprocess.run([sys.executable, str(HOOKS / hook)], input=stdin, capture_output=True, text=True, env=full,
+                          cwd=project, timeout=60)
+
+
+def main() -> int:
+    if HOOKS is None or RECORD is None or not RECORD.is_file():
+        print("✗ nie znaleziono pdi_api.py albo decision_record.py")
+        return 1
+    fails: list[str] = []
+    total = 0
+
+    def check(cond: bool, msg: str) -> None:
+        nonlocal total
+        total += 1
+        if not cond:
+            fails.append(msg)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), FakePdi)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            project = base / "sklep"
+            project.mkdir()
+            subprocess.run(["git", "init", "-q", str(project)], check=True)
+            subprocess.run(["git", "-C", str(project), "remote", "add", "origin",
+                            "https://github.com/dbqm45/sklep.git"], check=True)
+            r = subprocess.run([sys.executable, str(RECORD), "change", "new", "CHG-12", "--author", "ola"],
+                               cwd=project, capture_output=True, text=True, timeout=30)
+            check(r.returncode == 0, f"A-0: change new {r.stdout}{r.stderr}")
+            token_cmd = f"{sys.executable} -c \"print('{TOKEN}')\""
+            on = {"PDI_URL": f"{url}/mcp", "TF_PDI_TOKEN_CMD": token_cmd}
+            errors = project / ".tf" / "logs" / "hook-errors.jsonl"
+
+            # A-1: without the token command the API is not used (and nothing else is configured: off)
+            r = run("inbox_sync.py", project, {"PDI_URL": url})
+            check(r.returncode == 0 and not r.stdout and not FakePdi.calls, f"A-1: off {r.stdout} {FakePdi.calls}")
+
+            # A-2: the inbox from the API — bearer token, this repo's changes, /mcp dropped; the decision written back
+            r = run("inbox_sync.py", project, on)
+            path, query, auth = FakePdi.calls[-1] if FakePdi.calls else ("", [], "")
+            check(path == "/api/v1/inbox" and query == [("change", "CHG-12")] and auth == f"Bearer {TOKEN}",
+                  f"A-2: request {FakePdi.calls}")
+            check("czeka na człowieka 1 — CHG-12 B3" in r.stdout and "Wróciło z pdi 1" in r.stdout,
+                  f"A-2: lines {r.stdout}{r.stderr}")
+            decisions = (project / "docs" / "project" / "changes" / "CHG-12" / "decisions.md").read_text(
+                encoding="utf-8")
+            check("## Gate B2: changes_requested" in decisions and "- id: DEC-41" in decisions, "A-2: entry")
+
+            # A-3: the next session asks from the cursor
+            run("inbox_sync.py", project, on)
+            check(FakePdi.calls[-1][1] == [("since", "2026-12-07T10:00:00Z"), ("change", "CHG-12")],
+                  f"A-3: cursor {FakePdi.calls[-1]}")
+
+            # A-4: pdi refuses — the reason in the context, never the token; the session goes on
+            for code, reason in (("401", "not valid for DI Decision"), ("403", "not a member of acme")):
+                FakePdi.answer = code
+                r = run("inbox_sync.py", project, on)
+                check(r.returncode == 0 and "nieaktualne" in r.stdout and reason in r.stdout
+                      and "TF_PDI_TOKEN_CMD" in r.stdout, f"A-4: {code} {r.stdout}")
+            FakePdi.answer = "ok"
+            logged = errors.read_text(encoding="utf-8") if errors.is_file() else ""
+            check("403" in logged and TOKEN not in logged and TOKEN not in r.stdout + r.stderr, "A-4: no token")
+
+            # A-5: a failing token command or a plain-http remote address: pdi is not asked
+            before = len(FakePdi.calls)
+            r = run("inbox_sync.py", project, {**on, "TF_PDI_TOKEN_CMD": f"{sys.executable} -c \"exit(4)\""})
+            check(r.returncode == 0 and "nieaktualne" in r.stdout and len(FakePdi.calls) == before,
+                  f"A-5: token command {r.stdout}")
+            r = run("inbox_sync.py", project, {**on, "PDI_URL": "http://pdi.example.test"})
+            check("nieaktualne" in r.stdout and len(FakePdi.calls) == before
+                  and "must be https" in errors.read_text(encoding="utf-8"), f"A-5: http {r.stdout}")
+
+            # A-6: the suite decision copy from the API
+            r = run("decision_cache.py", project, on)
+            path, query, _ = FakePdi.calls[-1]
+            check(path == "/api/v1/decisions/changes" and query == [("limit", "200")], f"A-6: request {query}")
+            copy = project / ".tf" / "cache" / "suite-decisions" / "DEC-0007.md"
+            check(copy.is_file() and "kopia z indeksu suity" in copy.read_text(encoding="utf-8")
+                  and "1 obowiązująca" in r.stdout, f"A-6: copy {r.stdout}{r.stderr}")
+            FakePdi.answer = "401"
+            r = run("decision_cache.py", project, on)
+            check("nieaktualna" in r.stdout and "not valid for DI Decision" in r.stdout and TOKEN not in r.stdout,
+                  f"A-6: refused {r.stdout}")
+    finally:
+        server.shutdown()
+
+    for f in fails:
+        print(f"✗ {f}")
+    print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} testów API pdi jako usługi (mode-pdi)")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

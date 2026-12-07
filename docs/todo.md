@@ -532,6 +532,8 @@ Decyzja 2026-11-08: na początek tylko `tf analyze` i porządek w katalogach (`.
   decyzji od ostatniej sesji” i zapis `gate.decided` do `changes/CHG-n/decisions.md` bez `decision import` z ręki.
   Najmniejsza droga przed pdi jako usługą (DA4): polecenie `pdi-records inbox --since ZNACZNIK` w pdi, czytane jak
   `changes` przez `TF_DECISION_CACHE_CMD`; docelowo API pdi. Przegląd: `docs/plans/2026-12-07-przeglad-luk-pdi-l1-l10.md`.
+  Stan 2026-12-07: `inbox_sync.py` (#491); z `PDI_URL` i `TF_PDI_TOKEN_CMD` oba hooki czytają API pdi jako usługi
+  (`/api/v1/…`, pdi#285, `pdi_api.py`). Zostaje wygodne logowanie osoby (`tf login`, S4) zamiast polecenia z tokenem.
 - [ ] **Adaptery wychwytywania decyzji w pdi** dla Teams, Confluence, Miro (obok `/record-decision` i
   `/decisions-from` dla Slacka i transkrypcji): szkic z cytatem w skrzynce, zatwierdza człowiek — do TODO pdi przy
   powrocie do tematu.

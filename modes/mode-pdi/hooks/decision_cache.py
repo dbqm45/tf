@@ -6,10 +6,10 @@ SessionStart: a read-only local copy of the suite decision index from pdi (D8), 
   python3 .claude/hooks/decision_cache.py refresh|status  # by hand
   python3 .claude/hooks/decision_cache.py search <words>  # the suite copy and docs/project/decisions.md + ADRs
 
-The copy comes from `pdi-records changes` (pdi D7) run locally — today the pdi register lives on the owner's machine;
-an HTTP API comes with the pdi service (DA4). The command is TF_DECISION_CACHE_CMD (e.g.
-`uv run --directory ~/pdi pdi-records`), default `pdi-records`, with the register from PDI_REGISTRY_PATH. Opt-in: on
-only when one of the two is set; TF_DECISION_CACHE=0 turns it off.
+The copy comes from pdi as a service (GET <PDI_URL>/api/v1/decisions/changes with a suite token from
+TF_PDI_TOKEN_CMD, pdi_api.py) when both are set, else from `pdi-records changes` (pdi D7) run locally: the command is
+TF_DECISION_CACHE_CMD (e.g. `uv run --directory ~/pdi pdi-records`), default `pdi-records`, with the register from
+PDI_REGISTRY_PATH. Opt-in: on only when one of these is set; TF_DECISION_CACHE=0 turns it off.
 
 Files: .tf/cache/suite-decisions/DEC-n.md (outside git) — the Decision Record file from pdi as is, with a "copy, do
 not edit" comment under the header, read-only; meta.json keeps the cursor, the fetch time and a hash per file. A copy
@@ -49,6 +49,14 @@ try:
 except ImportError:   # the hook copied alone: errors go nowhere, the session still never breaks
     def record(hook: str, exc: BaseException) -> None:  # noqa: ARG001
         return None
+try:
+    import pdi_api   # same directory: the read API of pdi as a service (DA4)
+except ImportError:   # copied alone: only the local command
+    pdi_api = None  # type: ignore[assignment]
+
+
+def remote(env: dict[str, str]) -> bool:
+    return pdi_api is not None and pdi_api.configured(env)
 
 
 def now() -> datetime:
@@ -56,7 +64,8 @@ def now() -> datetime:
 
 
 def enabled(env: dict[str, str]) -> bool:
-    return env.get("TF_DECISION_CACHE", "1") != "0" and bool(env.get("TF_DECISION_CACHE_CMD") or env.get("PDI_REGISTRY_PATH"))
+    return env.get("TF_DECISION_CACHE", "1") != "0" and (
+        remote(env) or bool(env.get("TF_DECISION_CACHE_CMD") or env.get("PDI_REGISTRY_PATH")))
 
 
 def repo_scope(root: Path) -> str:
@@ -94,6 +103,7 @@ def edited_by_hand(cache: Path, meta: dict) -> list[str]:
 
 def fetch(env: dict[str, str], since: str | None, deadline: float) -> tuple[list[dict], str | None]:
     """All pages after `since`; raises on a failing command or when the time budget runs out."""
+    api = pdi_api.Client(env, deadline) if remote(env) else None
     cmd = shlex.split(env.get("TF_DECISION_CACHE_CMD") or "pdi-records")
     page = env.get("TF_DECISION_CACHE_PAGE", "200")
     found: list[dict] = []
@@ -103,10 +113,13 @@ def fetch(env: dict[str, str], since: str | None, deadline: float) -> tuple[list
         left = deadline - time.monotonic()
         if left <= 0:
             raise TimeoutError("refresh took too long")
-        r = subprocess.run([*cmd, *args], capture_output=True, text=True, timeout=left, env=env)
-        if r.returncode != 0:
-            raise RuntimeError(f"pdi-records changes exited {r.returncode}")
-        answer = json.loads(r.stdout)
+        if api is not None:
+            answer = api.get("decisions/changes", [*([("since", cursor)] if cursor else []), ("limit", page)])
+        else:
+            r = subprocess.run([*cmd, *args], capture_output=True, text=True, timeout=left, env=env)
+            if r.returncode != 0:
+                raise RuntimeError(f"pdi-records changes exited {r.returncode}")
+            answer = json.loads(r.stdout)
         found += answer["decisions"]
         cursor = answer.get("next") or cursor
         if answer.get("complete", True):
@@ -128,7 +141,8 @@ def refresh(root: Path, env: dict[str, str], budget_s: float = BUDGET_S) -> dict
         decisions, cursor = fetch(env, meta.get("next"), time.monotonic() + budget_s)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyError) as e:
         record(HOOK, e)
-        return {"ok": False, "meta": meta}
+        refused = pdi_api is not None and isinstance(e, pdi_api.Refused)
+        return {"ok": False, "meta": meta, **({"refused": str(e)} if refused else {})}
     files = meta.setdefault("files", {})
     for d in decisions:
         ident = str(d.get("id", ""))
@@ -238,6 +252,8 @@ def main(argv: list[str], stdin: str, env: dict[str, str]) -> int:
         root = Path(env.get("CLAUDE_PROJECT_DIR") or hook.get("cwd") or ".")
     result = refresh(root, env)
     print(status_line(result["meta"], result["ok"]))
+    if result.get("refused"):
+        print(f"pdi odmówiło tokenu z TF_PDI_TOKEN_CMD: {result['refused']}")
     return 0
 
 

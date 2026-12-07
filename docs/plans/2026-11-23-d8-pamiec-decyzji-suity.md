@@ -11,7 +11,8 @@ zacznie zadanie, także bez połączenia z pdi, i widzi, jak stara jest jego kop
 1. **Skąd dane:** `pdi-records changes` (pdi D7) uruchamiane lokalnie — rejestr pdi leży dziś na komputerze właściciela,
    API HTTP przyjdzie z usługą pdi (DA4). Polecenie z `TF_DECISION_CACHE_CMD` (np.
    `uv run --directory ~/pdi pdi-records`), domyślnie `pdi-records`; rejestr z `PDI_REGISTRY_PATH`. Włączone tylko,
-   gdy jedno z nich jest ustawione; `TF_DECISION_CACHE=0` wyłącza.
+   gdy jedno z nich jest ustawione; `TF_DECISION_CACHE=0` wyłącza. Od 2026-12-07 z `PDI_URL` i `TF_PDI_TOKEN_CMD`
+   kopia przychodzi z API pdi jako usługi (`GET /api/v1/decisions/changes`, pdi#285; `pdi_api.py`).
 2. **Hook `decision_cache.py`** na SessionStart (`startup|resume`) odświeża kopię przyrostowo (znacznik `next`
    z poprzedniego razu, strony do `complete`, limit czasu) i wypisuje jedną linię do kontekstu sesji: ile decyzji
    obowiązuje, ile zastąpionych, wiek kopii i jak szukać. Na żądanie: `refresh`, `status`, `search <słowa>`.

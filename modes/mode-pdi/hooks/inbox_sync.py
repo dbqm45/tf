@@ -4,13 +4,15 @@ SessionStart: what waits in the pdi inbox for this repo's changes and which gate
   python3 .claude/hooks/inbox_sync.py           # as the hook: sync, one or two lines into the session context
   python3 .claude/hooks/inbox_sync.py sync      # by hand, the same
   python3 .claude/hooks/inbox_sync.py status    # the last result, without asking pdi
-Reads `pdi-records inbox` (pdi, for local sessions) for the changes this repo has in docs/project/changes/CHG-n/ —
-the same command and register as decision_cache.py (TF_DECISION_CACHE_CMD, default `pdi-records`, register from
-PDI_REGISTRY_PATH) until pdi runs as a service (DA4). Each decision that came back is written to the change's
+Reads the pdi inbox for the changes this repo has in docs/project/changes/CHG-n/: from pdi as a service
+(GET <PDI_URL>/api/v1/inbox with a suite token from TF_PDI_TOKEN_CMD, pdi_api.py) when both are set, else the local
+`pdi-records inbox` — the same command and register as decision_cache.py (TF_DECISION_CACHE_CMD, default
+`pdi-records`, register from PDI_REGISTRY_PATH). Each decision that came back is written to the change's
 decisions.md through decision_record.py: a gate as `decision gate` (number from pdi, sent: yes), anything else as
 `decision import`; a number already in the file is skipped, so a repeat writes nothing. The written entries are left
-for the next commit. Opt-in like decision_cache.py: on only when TF_DECISION_CACHE_CMD or PDI_REGISTRY_PATH is set;
-TF_INBOX_SYNC=0 turns it off. Without pdi the last result stays and the line says so; the session is never blocked
+for the next commit. Opt-in like decision_cache.py: on only when PDI_URL with TF_PDI_TOKEN_CMD, TF_DECISION_CACHE_CMD
+or PDI_REGISTRY_PATH is set; TF_INBOX_SYNC=0 turns it off. Without pdi the last result stays and the line says so (with
+pdi's reason when it refused the token); the session is never blocked
 (errors to .tf/logs/hook-errors.jsonl, exit 0). Review: docs/plans/2026-12-07-przeglad-luk-pdi-l1-l10.md.
 Standard library only.
 """
@@ -43,10 +45,19 @@ try:
 except ImportError:   # the hook copied alone: errors go nowhere, the session still never breaks
     def record(hook: str, exc: BaseException) -> None:  # noqa: ARG001
         return None
+try:
+    import pdi_api   # same directory: the read API of pdi as a service (DA4)
+except ImportError:   # copied alone: only the local command
+    pdi_api = None  # type: ignore[assignment]
+
+
+def remote(env: dict[str, str]) -> bool:
+    return pdi_api is not None and pdi_api.configured(env)
 
 
 def enabled(env: dict[str, str]) -> bool:
-    return env.get("TF_INBOX_SYNC", "1") != "0" and bool(env.get("TF_DECISION_CACHE_CMD") or env.get("PDI_REGISTRY_PATH"))
+    return env.get("TF_INBOX_SYNC", "1") != "0" and (
+        remote(env) or bool(env.get("TF_DECISION_CACHE_CMD") or env.get("PDI_REGISTRY_PATH")))
 
 
 def local_changes(root: Path) -> list[str]:
@@ -73,6 +84,7 @@ def save_state(root: Path, state: dict) -> None:
 
 def fetch(env: dict[str, str], since: str | None, changes: list[str], deadline: float) -> tuple[list, list, str | None]:
     """Waiting items and every decision since the cursor (all pages); raises on a failing command or timeout."""
+    api = pdi_api.Client(env, deadline) if remote(env) else None
     cmd = shlex.split(env.get("TF_DECISION_CACHE_CMD") or "pdi-records")
     picked = [a for c in changes for a in ("--change", c)]
     decided: list[dict] = []
@@ -82,11 +94,14 @@ def fetch(env: dict[str, str], since: str | None, changes: list[str], deadline: 
         left = deadline - time.monotonic()
         if left <= 0:
             raise TimeoutError("inbox sync took too long")
-        args = ["inbox", *(["--since", cursor] if cursor else []), *picked]
-        r = subprocess.run([*cmd, *args], capture_output=True, text=True, timeout=left, env=env)
-        if r.returncode != 0:
-            raise RuntimeError(f"pdi-records inbox exited {r.returncode}")
-        answer = json.loads(r.stdout)
+        if api is not None:
+            answer = api.get("inbox", [*([("since", cursor)] if cursor else []), *(("change", c) for c in changes)])
+        else:
+            args = ["inbox", *(["--since", cursor] if cursor else []), *picked]
+            r = subprocess.run([*cmd, *args], capture_output=True, text=True, timeout=left, env=env)
+            if r.returncode != 0:
+                raise RuntimeError(f"pdi-records inbox exited {r.returncode}")
+            answer = json.loads(r.stdout)
         waiting = answer["waiting"]
         known = {(d.get("item"), (d.get("decision") or {}).get("id")) for d in decided}
         decided += [d for d in answer["decided"] if (d.get("item"), (d.get("decision") or {}).get("id")) not in known]
@@ -131,7 +146,8 @@ def sync(root: Path, env: dict[str, str], budget_s: float = BUDGET_S) -> dict:
         waiting, decided, cursor = fetch(env, state.get("next"), changes, time.monotonic() + budget_s)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyError) as e:
         record(HOOK, e)
-        return {**state, "ok": False}
+        refused = pdi_api is not None and isinstance(e, pdi_api.Refused)
+        return {**state, "ok": False, **({"refused": str(e)} if refused else {})}
     written = []
     for entry in decided:
         if write_back(root, entry, env):
@@ -169,6 +185,8 @@ def lines(state: dict) -> list[str]:
         out.append(f"Wróciło z pdi {len(written)}, zapisane w changes/*/decisions.md (do commita): {named}.")
     if not state.get("ok", True):
         out[0] = f"{out[0][:-1]} — nieaktualne, pdi niedostępne (stan z {state.get('fetched_at') or 'nigdy'})."
+        if state.get("refused"):
+            out.append(f"pdi odmówiło tokenu z TF_PDI_TOKEN_CMD: {state['refused']}")
     return out
 
 
