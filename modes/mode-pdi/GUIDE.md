@@ -56,6 +56,14 @@ Install: `tf add mode-pdi`, remove: `tf remove mode-pdi`.
   the copy is. `decision_cache.py search <words>` searches the copy and the project's own decisions together. Decisions
   of this repo published by the factory are not copied (they are here); a copy edited by hand is fetched again; without
   pdi the last copy stays and is marked stale.
+- **What waits in the pdi inbox, and gate decisions back in the repo (L3 + L10):** at session start the hook
+  `inbox_sync.py` asks `pdi-records inbox` (same command and switches as the copy above; `TF_INBOX_SYNC=0` turns it
+  off) about the changes this repo has in `docs/project/changes/`. One line says what waits for a human (gate, stage of
+  its deadline, who decides by pdi's operating model); each decision that came back since the last session is written
+  to the change's `decisions.md` (`decision gate` for a gate, `decision import` otherwise; a number already there is
+  skipped) and named in a second line — commit it with the rest of the change. `inbox_sync.py status` shows the last
+  result without asking pdi. Needs pdi with `pdi-records inbox`; an older pdi or no pdi leaves the last state, marked
+  stale.
 - **The approval is pinned to the artifact version (contract 0.21.0):** `gate request` sends the artifact's SHA-256
   (`artifact_sha256`, the file's bytes) and the commit (`artifact_commit`); pdi refuses an approval when the artifact
   changed after the request, and its `gate.decided` carries the approved hash back. The phase workflow writes it into

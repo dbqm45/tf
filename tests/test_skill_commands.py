@@ -233,7 +233,8 @@ def introspect(path: Path, ws: Path) -> dict | None:
 
 # Words a hand-parsed script accepts without comparing them with a literal (checked by reading the code):
 # decision_cache.py runs a refresh for any command that is not `search` or `status` (its docstring: `refresh|status`).
-IMPLICIT_WORDS = {"decision_cache.py": {"refresh"}}
+# inbox_sync.py likewise syncs for any command that is not `status` (its docstring: `sync`).
+IMPLICIT_WORDS = {"decision_cache.py": {"refresh"}, "inbox_sync.py": {"sync"}}
 
 
 class Cli:
