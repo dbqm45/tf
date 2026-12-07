@@ -286,9 +286,21 @@ def main(argv: list[str]) -> int:
         url = channel(root, dict(os.environ))[0]
         print(f"level: {level(root)} · address: {url or 'not set'} · secret: "
               f"{'set' if os.environ.get('TF_SUITE_SECRET') else 'not set'} · queued: {len(queued(root))}")
+        print(f"signed in: {signed_in()}")
         return 0
     print(__doc__)
     return 2
+
+
+def signed_in() -> str:
+    """Who `tf login` signed in, from the saved session only (no request; `tf whoami` asks the identity service)."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import suite_login
+        session = suite_login.load()
+    except Exception as e:  # noqa: BLE001 — status only reports
+        return f"unreadable session ({e})"
+    return f"{session.name} ({session.issuer})" if session else "no (tf login)"
 
 
 if __name__ == "__main__":

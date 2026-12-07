@@ -7,7 +7,7 @@ SessionStart: a read-only local copy of the suite decision index from pdi (D8), 
   python3 .claude/hooks/decision_cache.py search <words>  # the suite copy and docs/project/decisions.md + ADRs
 
 The copy comes from pdi as a service (GET <PDI_URL>/api/v1/decisions/changes with a suite token from
-TF_PDI_TOKEN_CMD, pdi_api.py) when both are set, else from `pdi-records changes` (pdi D7) run locally: the command is
+TF_PDI_TOKEN_CMD or the person's tf login session, pdi_api.py) when set, else from `pdi-records changes` (pdi D7) run locally: the command is
 TF_DECISION_CACHE_CMD (e.g. `uv run --directory ~/pdi pdi-records`), default `pdi-records`, with the register from
 PDI_REGISTRY_PATH. Opt-in: on only when one of these is set; TF_DECISION_CACHE=0 turns it off.
 
@@ -142,7 +142,7 @@ def refresh(root: Path, env: dict[str, str], budget_s: float = BUDGET_S) -> dict
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyError) as e:
         record(HOOK, e)
         refused = pdi_api is not None and isinstance(e, pdi_api.Refused)
-        return {"ok": False, "meta": meta, **({"refused": str(e)} if refused else {})}
+        return {"ok": False, "meta": meta, **({"refused": pdi_api.refused_line(env, e)} if refused else {})}
     files = meta.setdefault("files", {})
     for d in decisions:
         ident = str(d.get("id", ""))
@@ -253,7 +253,7 @@ def main(argv: list[str], stdin: str, env: dict[str, str]) -> int:
     result = refresh(root, env)
     print(status_line(result["meta"], result["ok"]))
     if result.get("refused"):
-        print(f"pdi odmówiło tokenu z TF_PDI_TOKEN_CMD: {result['refused']}")
+        print(result["refused"])
     return 0
 
 
