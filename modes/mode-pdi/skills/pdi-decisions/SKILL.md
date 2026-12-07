@@ -42,7 +42,8 @@ When pdi accepts a report as a change (or a human gives the change key):
    decision, cut or requirement that does not exist or an empty "How", a row citing a decision another one superseded,
    or no `## Decisions` section at all (older changes: the same single warning). A `draft` plan is not traced yet.
    It does not check that "Choice" in "Options considered" picks an option a decision rejected: the log does not keep
-   the rejected options (the pdi register does, `change_context`). The readers also accept the Polish column and section names of older changes.
+   the rejected options. pdi does: its console warns at the change's gate and on its trace page when the chosen
+   option's name matches an option a decision of the change in force rejected. The readers also accept the Polish column and section names of older changes.
 
 You keep the whole project's phase log (`docs/project/0N-*`) as before (core-project-record); the change log does
 not replace it.
