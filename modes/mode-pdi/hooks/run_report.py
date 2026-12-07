@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HOOK = "run_report"
-CONTRACT_VERSION = "0.32.0"
+CONTRACT_VERSION = "0.34.0"
 TIMEOUT_S = 4
 STATE_DIR = Path(".tf") / "cache" / "run-report"
 RUN_ID = re.compile(r"[^A-Za-z0-9._-]")
