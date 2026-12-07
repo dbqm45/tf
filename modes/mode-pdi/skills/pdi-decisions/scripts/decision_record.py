@@ -7,7 +7,10 @@ Change log conforming to the pdi 0.3.0 contract (contract/change.schema.json; fr
       [--source-reported-at YYYY-MM-DD]   (the report date, from pdi; contract 0.5.0)
       creates docs/project/changes/CHG-12/ with intent.md, plan.md, decisions.md and release.yaml (templates next to the script)
   python3 .claude/skills/pdi-decisions/scripts/decision_record.py check [--change CHG-n]
-      checks artifact headers and decision entries in docs/project/changes/*/, and release.yaml — against the contract schema
+      checks artifact headers and decision entries in docs/project/changes/*/, and release.yaml — against the contract schema;
+      warns (⚠, exit code unchanged) when a plan beyond draft does not trace its decisions: the „## Decisions” section of
+      plan.md (decision → cuts → requirement → how) misses a product/technical/intent decision, a row names a decision,
+      cut or requirement that does not exist or has no „How”, or a row cites a superseded decision
   python3 .claude/skills/pdi-decisions/scripts/decision_record.py context CHG-n [--paths FILE …]
       DV3, without the pdi server: intent, decisions of the change, unanswered gate questions and the local decisions whose
       applies_to covers the files, as JSON (with the server: MCP change_context)
@@ -19,8 +22,12 @@ Change log conforming to the pdi 0.3.0 contract (contract/change.schema.json; fr
   python3 .claude/skills/pdi-decisions/scripts/decision_record.py decision add CHG-12 --statement "…" --why "…" \
       --kind product --by "who" [--date YYYY-MM-DD] [--source-kind claude-cli [--tool T]] [--drafted-by ai]
       [--finding DES-001:TSK-1 [--effect resolve|accept_risk|dismiss|confirm]]
+      [--reversibility local|broad|one_way] [--verify "how" [--verify-kind test|ci_check|review|metric|manual]]
+      [--supersedes CHG-12/D1|DEC-41]
       appends an approved decision to decisions.md (ref CHG-12/Dn, empty id, sent: no); with --finding it is an answer
-      to a ci_for_sdlc finding (field `finding`, statement = the answer), which ci_for_sdlc reads from the repo (PRB-16)
+      to a ci_for_sdlc finding (field `finding`, statement = the answer), which ci_for_sdlc reads from the repo (PRB-16);
+      --reversibility and --verify go to pdi as `reversibility` and `confirmation` (contract 0.19.0, 0.14.0); a broad or
+      one_way decision needs --verify; --supersedes names the decision this one replaces
   python3 .claude/skills/pdi-decisions/scripts/decision_record.py decision pending [--change CHG-12]
       JSON of unsent decisions with ready arguments for present_decision_draft (pdi MCP; the draft is approved
       by a human in the pdi console, then record_decision(draft_id, sha256) records it)
@@ -71,7 +78,14 @@ ENTRY = ("ref", "id", "sent", "date", "by", "kind", "why", "source", "tool", "dr
          "finding", "effect",   # answer to a ci_for_sdlc finding
          "origin",           # pdi — an entry from the pdi register (decision import)
          "artifact_sha256",  # contract 0.21.0: the artifact version the human approved at the gate
-         "applies_to", "components")  # contract 0.22.0: what the decision applies to in the code
+         "applies_to", "components",  # contract 0.22.0: what the decision applies to in the code
+         "reversibility",    # contract 0.19.0: local | broad | one_way
+         "verify", "verify_kind",  # contract 0.14.0 confirmation {how, kind}: how to check the decision was carried out
+         "supersedes")       # the decision this one replaces: a local ref (CHG-n/Dn) or a pdi number (DEC-n)
+REVERSIBILITY = ("local", "broad", "one_way")
+VERIFY_KINDS = ("test", "ci_check", "review", "metric", "manual")
+LOCAL_REF = re.compile(r"^[A-Z][A-Z0-9]+-[0-9]+/D[0-9]+$")
+TRACED_KINDS = ("product", "technical", "intent")   # decisions the plan's „## Decisions” section must trace
 # A pair of rows of an answer to a gate question (pdi contract 0.12.0, answers); an entry may have several.
 ANSWER_KEYS = ("question", "answer")
 ORIGINS = ("pdi",)
@@ -240,7 +254,7 @@ def tool_errors(kind: str | None, tool: str | None, name: str, unsent: bool) -> 
     return [f"source agent needs {name} (the agent tool, e.g. claude-code)"] if kind == "agent" and unsent else []
 
 
-def as_record(e: dict, change_header: dict) -> dict:
+def as_record(e: dict, change_header: dict, ids: dict | None = None) -> dict:
     """Argumenty record_decision (kontrakt pdi 0.3.0, decision.schema.json) z wpisu w decisions.md."""
     chg = e["ref"].split("/")[0]
     links = {"chg": chg}
@@ -252,6 +266,13 @@ def as_record(e: dict, change_header: dict) -> dict:
     scope = {k: split_list(e[f]) for k, f in (("paths", "applies_to"), ("components", "components")) if e.get(f)}
     if scope:
         out["applies_to"] = scope
+    if e.get("reversibility"):
+        out["reversibility"] = e["reversibility"]
+    if e.get("verify"):
+        out["confirmation"] = {"how": e["verify"], **({"kind": e["verify_kind"]} if e.get("verify_kind") else {})}
+    sup = (ids or {}).get(e.get("supersedes"), e.get("supersedes"))
+    if sup and KEY.match(sup):   # a local ref not yet numbered by pdi cannot be sent; pdi links it once it has a number
+        out["supersedes"] = sup
     return out
 
 
@@ -274,6 +295,29 @@ def all_entries(change: str | None = None) -> list[tuple[dict, dict]]:
     return [(e, parse_header(f.read_text(encoding="utf-8")) or {}) for f in files for e in parse_entries(f)]
 
 
+def numbers() -> dict:
+    """Local ref → pdi number, for the entries pdi already numbered."""
+    return {e["ref"]: e["id"] for e, _ in all_entries() if e.get("id")}
+
+
+def meaning_errors(reversibility, verify, verify_kind, supersedes, name=lambda f: f) -> list[str]:
+    """reversibility, verify and supersedes of a decision: values from the contract; a broad or one_way decision
+    says how to check it was carried out (confirmation, decision-record.md)."""
+    errs = []
+    if reversibility and reversibility not in REVERSIBILITY:
+        errs.append(f"{name('reversibility')} '{reversibility}' not in {', '.join(REVERSIBILITY)}")
+    if reversibility in ("broad", "one_way") and not (verify or "").strip():
+        errs.append(f"{name('reversibility')} {reversibility} without {name('verify')} — say how to check the decision "
+                    "was carried out (a test, a CI check, a review, a metric)")
+    if verify_kind and verify_kind not in VERIFY_KINDS:
+        errs.append(f"{name('verify_kind')} '{verify_kind}' not in {', '.join(VERIFY_KINDS)}")
+    if verify_kind and not (verify or "").strip():
+        errs.append(f"{name('verify_kind')} only with {name('verify')}")
+    if supersedes and not (LOCAL_REF.match(supersedes) or KEY.match(supersedes)):
+        errs.append(f"{name('supersedes')} '{supersedes}' — a decision ref (CHG-12/D1) or a pdi number (DEC-41)")
+    return errs
+
+
 def decision_add(a) -> int:
     f = decisions_file(a.key) if KEY.match(a.key) else None
     if f is None:
@@ -292,6 +336,7 @@ def decision_add(a) -> int:
     if a.effect and not a.finding:
         errs.append("--effect only with --finding")
     errs += scope_errors(a.applies_to or [], a.component or [])
+    errs += meaning_errors(a.reversibility, a.verify, a.verify_kind, a.supersedes, lambda f: "--" + f.replace("_", "-"))
     if errs:
         print("✗ " + "; ".join(errs))
         return 1
@@ -306,6 +351,12 @@ def decision_add(a) -> int:
         entry += f"- applies_to: {', '.join(dict.fromkeys(a.applies_to))}\n"
     if a.component:
         entry += f"- components: {', '.join(dict.fromkeys(a.component))}\n"
+    if a.reversibility:
+        entry += f"- reversibility: {a.reversibility}\n"
+    if a.verify:
+        entry += f"- verify: {one_line(a.verify)}\n" + (f"- verify_kind: {a.verify_kind}\n" if a.verify_kind else "")
+    if a.supersedes:
+        entry += f"- supersedes: {a.supersedes}\n"
     f.write_text(f.read_text(encoding="utf-8").rstrip("\n") + "\n" + entry, encoding="utf-8")
     print(f"✓ {ref} in {f} (sent: no)")
     return 0
@@ -418,7 +469,8 @@ def decision_import(a) -> int:
 def decision_pending(change: str | None) -> int:
     # pdi records a decision only from a draft a human approved in its console: the arguments go to
     # present_decision_draft; "record_decision" is the former name of the same arguments, kept for compatibility.
-    items = [{"ref": e["ref"], "present_decision_draft": (args := as_record(e, h)), "record_decision": args}
+    ids = numbers()
+    items = [{"ref": e["ref"], "present_decision_draft": (args := as_record(e, h, ids)), "record_decision": args}
              for e, h in all_entries(change) if e.get("sent") != "yes"]
     print(json.dumps(items, ensure_ascii=False, indent=2))
     return 0
@@ -450,7 +502,8 @@ def decision_mark(ref: str, dec_id: str) -> int:
 
 
 def decision_export() -> int:
-    out = [{"ref": e["ref"], "id": e.get("id") or None, "sent": e.get("sent") == "yes", **as_record(e, h)}
+    ids = numbers()
+    out = [{"ref": e["ref"], "id": e.get("id") or None, "sent": e.get("sent") == "yes", **as_record(e, h, ids)}
            for e, h in all_entries()]
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0
@@ -492,6 +545,8 @@ def check_entries(path: Path) -> list[str]:
         errs += [f"{r}: missing field {k}" for k in ("by", "why") if not e.get(k)]
         errs += [f"{r}: {m}" for m in scope_errors(split_list(e.get("applies_to") or ""),
                                                    split_list(e.get("components") or ""))]
+        errs += [f"{r}: {m}" for m in meaning_errors(e.get("reversibility"), e.get("verify"), e.get("verify_kind"),
+                                                     e.get("supersedes"))]
         if e.get("artifact_sha256") is not None and not SHA256.match(e["artifact_sha256"]):
             errs.append(f"{r}: artifact_sha256 — 64 hex characters (SHA-256)")
         finding = e.get("finding")
@@ -650,6 +705,141 @@ def check_plan(d: Path) -> list[str]:
     return errs
 
 
+# Trace of decisions in plan.md: decision → cuts → requirement → how (spec/plan/tasks consistency; warnings for now).
+DECISIONS_HEADING = re.compile(r"^##\s+Decisions\s*$", re.M | re.I)
+DECISION_NAME = re.compile(r"\b[A-Z][A-Z0-9]+-[0-9]+(?:/D[0-9]+)?\b")
+REQUIREMENT_REF = re.compile(r"\b([A-Z][A-Z0-9]*-\d+)(?:/[A-Z]+-\d+)?\b")
+NOT_APPLICABLE = re.compile(r"^\s*(?:n/?a|nie dotyczy)\b\s*[—–:-]?\s*(.*)$", re.I)
+TRACE_COLUMNS = {"decision": "decision", "decisions": "decision", "cuts": "cuts", "cut": "cuts", "slices": "cuts",
+                 "slice": "cuts", "requirement": "requirement", "requirements": "requirement", "how": "how"}
+TRACED_STATUSES = ("proposed", "accepted")   # draft: a sketch before B3; superseded/rejected: no longer in force
+
+
+def _decisions_section(text: str) -> str | None:
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    m = DECISIONS_HEADING.search(text)
+    if not m:
+        return None
+    rest = text[m.end():]
+    end = re.search(r"^##?\s", rest, re.M)
+    return rest[:end.start()] if end else rest
+
+
+def _trace_rows(section: str) -> tuple[list[dict], list[str]]:
+    """Rows of the „## Decisions” table as {decision, cuts, requirement, how}, and the section's n/a lines outside it."""
+    rows, cols, na = [], None, []
+    for line in section.splitlines():
+        s = line.strip()
+        if not s.startswith("|"):
+            m = NOT_APPLICABLE.match(s.lstrip("-* "))
+            if s and m:
+                na.append(m.group(1).strip())
+            continue
+        cells = [c.strip() for c in s.strip("|").split("|")]
+        if all(re.fullmatch(r":?-{2,}:?", c) for c in cells if c):
+            continue
+        low = [TRACE_COLUMNS.get(c.lower()) for c in cells]
+        if cols is None:
+            cols = {k: low.index(k) for k in ("decision", "cuts", "requirement", "how") if k in low} \
+                if "decision" in low else {"decision": 0, "cuts": 1, "requirement": 2, "how": 3}
+            if "decision" in low:
+                continue
+        rows.append({k: (cells[i] if i < len(cells) and cells[i] not in EMPTY_CELL else "") for k, i in cols.items()})
+    return rows, na
+
+
+def _na_reason(cell: str) -> str | None:
+    """The reason of an „n/a — reason” cell; "" for n/a without a reason; None when the cell is not n/a."""
+    m = NOT_APPLICABLE.match(cell)
+    return m.group(1).strip() if m else None
+
+
+def check_trace(d: Path) -> list[str]:
+    """Warnings (not errors yet) about the „## Decisions” section of plan.md in a plan beyond draft: every product,
+    technical and intent decision of the change has a row (decision → cuts → requirement → how) or the section says
+    „n/a — reason”; a row names decisions, cuts and requirements that exist and says how; no row cites a decision
+    another one superseded. A plan from before this section gets a single warning."""
+    plan = d / "plan.md"
+    if not plan.is_file():
+        return []
+    text = plan.read_text(encoding="utf-8")
+    h = parse_header(text) or {}
+    status = h.get("status").strip().lower() if isinstance(h.get("status"), str) else ""
+    if status not in TRACED_STATUSES:
+        return []
+    everything = all_entries()
+    own = [e for e, _ in everything if e["ref"].split("/")[0] == d.name]
+    names_of = [{e["ref"], *([e["id"]] if e.get("id") else [])} for e, _ in everything]
+    known = set().union(*names_of) if names_of else set()
+    superseded: dict[str, str] = {}
+    for e, _ in everything:
+        if e.get("supersedes"):
+            target = next((n for n in names_of if e["supersedes"] in n), {e["supersedes"]})
+            for n in target:
+                superseded[n] = e.get("id") or e["ref"]
+    traced = [e for e in own if e.get("kind") in TRACED_KINDS
+              and not ({e["ref"], e.get("id")} & set(superseded))]
+    section = _decisions_section(text)
+    if section is None:
+        return [f"plan.md: no „## Decisions” section — {len(traced)} product/technical/intent decision(s) of "
+                f"{d.name} ({', '.join(e['ref'] for e in traced)}) are not traced to cuts and requirements; add the "
+                "section (decision | cuts | requirement | how) or „n/a — reason” (a plan from before it: warning only)"] \
+            if traced else []
+    rows, na = _trace_rows(section)
+    out = []
+    if not rows:
+        if not na:
+            out.append("plan.md: „## Decisions” has no rows and no „n/a — reason”")
+        elif not any(na):
+            out.append("plan.md: „## Decisions” says n/a without a reason")
+        elif traced:
+            out.append(f"plan.md: „## Decisions” says n/a, but {d.name} has decisions to trace: "
+                       f"{', '.join(e['ref'] for e in traced)}")
+        return out
+    tasks = h.get("tasks") if isinstance(h.get("tasks"), list) else [h["tasks"]] if h.get("tasks") else []
+    cuts = set(plan_columns(text)) | set(tasks)   # not items_of(): it would count a TSK named in this very table
+    req_sources = [d / n for n in ("requirements.md", "intent.md", "design.md") if (d / n).is_file()]
+    requirements = {m for p in req_sources for m in REQUIREMENT_REF.findall(p.read_text(encoding="utf-8"))}
+    check_requirements = (d / "requirements.md").is_file()
+    cited: set[str] = set()
+    for row in rows:
+        names = DECISION_NAME.findall(row.get("decision", ""))
+        label = row.get("decision") or "(no decision)"
+        if not names:
+            out.append(f"plan.md: „## Decisions” row {label!r} — no decision ref (CHG-n/Dn or DEC-n)")
+        for n in names:
+            cited.add(n)
+            if n not in known:
+                out.append(f"plan.md: „## Decisions” names {n}, which is not in any decisions.md")
+            elif n in superseded:
+                out.append(f"plan.md: „## Decisions” cites {n}, superseded by {superseded[n]} — trace the decision "
+                           "in force instead")
+        for field, what in (("cuts", "cut"), ("requirement", "requirement")):
+            cell = row.get(field, "")
+            reason = _na_reason(cell)
+            if reason == "":
+                out.append(f"plan.md: „## Decisions” {label} — {what} „n/a” without a reason")
+            elif reason is None and not cell:
+                out.append(f"plan.md: „## Decisions” {label} — no {what} (name it or write „n/a — reason”)")
+            elif reason is None and field == "cuts":
+                ids = re.findall(r"\b[A-Z][A-Z0-9]+-[0-9]+\b", cell)
+                out += [f"plan.md: „## Decisions” {label} — {t} is not a cut of {d.name}" for t in ids if t not in cuts]
+                if not ids:
+                    out.append(f"plan.md: „## Decisions” {label} — no cut key in {cell!r}")
+            elif reason is None:
+                ids = REQUIREMENT_REF.findall(cell)
+                if not ids:
+                    out.append(f"plan.md: „## Decisions” {label} — no requirement ID in {cell!r} (e.g. US-3, FR-007)")
+                out += [f"plan.md: „## Decisions” {label} — requirement {r} is not in requirements.md"
+                        for r in ids if check_requirements and r not in requirements]
+        if not row.get("how", "").strip():
+            out.append(f"plan.md: „## Decisions” {label} — empty „How” (how the cuts carry the decision out)")
+    missing = [e["ref"] for e in traced if not ({e["ref"], e.get("id")} & cited)]
+    if missing and not any(na):
+        out.append(f"plan.md: „## Decisions” does not trace {', '.join(missing)} — add a row or „n/a — reason”")
+    return out
+
+
 def check_release(d: Path) -> list[str]:
     try:
         data, err = load_yaml((d / "release.yaml").read_text(encoding="utf-8"))
@@ -731,17 +921,21 @@ def check(change: str | None = None) -> int:
     if not files and not releases:
         print(f"No change artifacts in {CHANGES} — nothing to check.")
         return 0
-    bad = 0
+    bad = warned = 0
     for f in files:
         extra = check_entries(f) if f.name == "decisions.md" else check_plan(f.parent) if f.name == "plan.md" else []
         for e in check_file(f) + extra:
             print(f"✗ {f}: {e}")
             bad += 1
+        for w in check_trace(f.parent) if f.name == "plan.md" else []:
+            print(f"⚠ {f}: {w}")
+            warned += 1
     for f in releases:   # a change without release.yaml (predating the release plan) is not an error
         for e in check_release(f.parent):
             print(f"✗ {f}: {e}")
             bad += 1
-    print(f"{'✓' if not bad else '✗'} {len(files) + len(releases)} files in {CHANGES}, errors: {bad}")
+    print(f"{'✓' if not bad else '✗'} {len(files) + len(releases)} files in {CHANGES}, errors: {bad}"
+          + (f", warnings: {warned} (they do not fail the check yet)" if warned else ""))
     return 1 if bad else 0
 
 
@@ -875,6 +1069,10 @@ def main(argv: list[str]) -> int:
                           "repeatable (contract 0.22.0)")
     add.add_argument("--component", action="append", metavar="NAME",
                      help="component the decision applies to (e.g. document-processing); repeatable")
+    add.add_argument("--reversibility", help="local | broad | one_way (contract 0.19.0); broad and one_way need --verify")
+    add.add_argument("--verify", help="how to check the decision was carried out (contract confirmation.how)")
+    add.add_argument("--verify-kind", help="test | ci_check | review | metric | manual (confirmation.kind)")
+    add.add_argument("--supersedes", help="the decision this one replaces: CHG-12/D1 or DEC-41")
     dec.add_parser("pending").add_argument("--change")
     mark = dec.add_parser("mark")
     mark.add_argument("ref")

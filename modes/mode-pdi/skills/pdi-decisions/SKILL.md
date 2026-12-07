@@ -28,13 +28,21 @@ When pdi accepts a report as a change (or a human gives the change key):
    the TSKs of this change that need it; the cut keys in the header's `tasks` — only in `plan.md`)
    and `release.yaml`: `mvp` (line R1, the outcome and the metric from `intent.md`), lines R1…Rn with TSKs, flags with an owner,
    `remove_by` and `rollout` stages (an exit criterion, a minimum time) — by the cut plan (core-delivery-lifecycle,
-   `.claude/skills/core-delivery-lifecycle/references/cut-plan.md`).
+   `.claude/skills/core-delivery-lifecycle/references/cut-plan.md`). In `plan.md` the `## Decisions` section traces every
+   product, technical and intent decision of `decisions.md` in force: decision (`CHG-12/D1` or `DEC-41`) | cuts (TSK) |
+   requirement (`US-3`, `FR-007` from `requirements.md`) | how the cuts carry it out; a cell that does not apply says
+   "n/a — reason", and a change without such decisions writes one line "n/a — reason" instead of the table.
 3. After every change of the header or the release plan: `decision_record.py check` — it detects a missing `change`, a mismatch
    with the directory, unknown fields and values, `tasks` outside the plan, bad keys and dates; in `release.yaml` contract schema
    errors, `mvp.release` outside the lines, a TSK in two lines or different from `plan.md` (also the "Release"
    and "Flag" columns), a flag without stages or `remove_by`; in `plan.md` the cut plan's self-check: a foundation without "Unblocks"
    or with a TSK outside the change, a slice without a requirement ID and without verification (REL-008 in ci_for_sdlc gives the same signals
-   on a PR). A change created without `release.yaml` is not an error. The readers also accept the Polish column and section names of older changes.
+   on a PR). A change created without `release.yaml` is not an error. For a plan in `proposed` or `accepted` it also warns
+   (`⚠`, the exit code stays 0 — warnings for now) when the trace has a gap: a decision to trace without a row, a row with a
+   decision, cut or requirement that does not exist or an empty "How", a row citing a decision another one superseded,
+   or no `## Decisions` section at all (older changes: the same single warning). A `draft` plan is not traced yet.
+   It does not check that "Choice" in "Options considered" picks an option a decision rejected: the log does not keep
+   the rejected options (the pdi register does, `change_context`). The readers also accept the Polish column and section names of older changes.
 
 You keep the whole project's phase log (`docs/project/0N-*`) as before (core-project-record); the change log does
 not replace it.
@@ -57,6 +65,12 @@ it only in the text of an answer — but you also do not decide on your own what
    `id` empty, `sent: no`. An answer to a ci_for_sdlc finding (e.g. the question DES-001 at TSK-1) is the same kind of entry
    with `--finding DES-001:TSK-1` (optionally `--effect accept_risk|dismiss|confirm`, resolves by default): the
    `--statement` text is the answer, and ci_for_sdlc reads it from the repo and closes the finding (the gate in the PR too).
+   How far the decision reaches: `--reversibility local|broad|one_way` (local: easy to undo, one place — you may decide
+   and record; broad: easy to undo but wide — you propose, the human accepts; one_way: hard to undo — the owner decides
+   before code). A `broad` or `one_way` decision needs `--verify "how to check it was carried out"` (optionally
+   `--verify-kind test|ci_check|review|metric|manual`), otherwise it is an error; both go to pdi as `reversibility` and
+   `confirmation`. A decision that replaces an earlier one: `--supersedes CHG-12/D1` (or `DEC-41`); pdi gets the number
+   once the replaced decision has one.
 3. **The pdi register:** if the session has the pdi MCP server (the tool `present_decision_draft`), `decision_record.py decision
    pending --change CHG-12` gives ready arguments (`present_decision_draft`). For an AI draft add `draft_edited`: `false`
    when the human took it unchanged, `true` when they changed anything. Call `present_decision_draft`, give the human the
@@ -83,7 +97,8 @@ it only in the text of an answer — but you also do not decide on your own what
    artifact gets `superseded`.
 
 Export of all the project's decisions (with the number and the sending state): `decision_record.py decision export`.
-`decision_record.py check` also checks the decision entries (ref, number, kind, source, dates, `sent: yes` without a number).
+`decision_record.py check` also checks the decision entries (ref, number, kind, source, dates, `sent: yes` without a number,
+`reversibility` and `verify_kind` values, `broad`/`one_way` without `verify`, the shape of `supersedes`).
 
 ## Phases run by pdi
 After a decision at a gate, pdi runs the `sdlc-phase.yml` workflow in the repo (`python3 .claude/skills/pdi-decisions/scripts/phase_run.py

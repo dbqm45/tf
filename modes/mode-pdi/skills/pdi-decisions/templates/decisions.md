@@ -21,6 +21,10 @@ later (`decision pending`). Do not invent numbers.
 - origin: <only a decision from the pdi register: pdi (decision import)>
 - applies_to: <optional: path patterns the decision applies to, comma-separated (decision add --applies-to)>
 - components: <optional: component names, comma-separated (decision add --component)>
+- reversibility: <optional: local | broad | one_way (decision add --reversibility); broad and one_way need verify>
+- verify: <how to check the decision was carried out: a test, a CI check, a review, a metric (decision add --verify)>
+- verify_kind: <optional with verify: test | ci_check | review | metric | manual>
+- supersedes: <optional: the decision this one replaces, CHG-n/Dn or DEC-n (decision add --supersedes)>
 - question: <a question from "Gate questions" that the human answered (decision gate --answers)>
 - answer: <their answer; question/answer pairs may repeat>
 -->

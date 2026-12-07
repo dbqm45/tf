@@ -32,6 +32,18 @@ option.
 
 **Choice:** Option <A/B> — <a reason referring to factors from `arch-quality-attributes` and to the domain>.
 
+## Decisions
+
+How the cuts carry out the change's decisions (`decisions.md`): every product, technical and intent decision gets a row —
+which cuts implement it, which requirement it serves (`US-3`, `FR-007` from `requirements.md`) and how. A cell that does not
+apply says „n/a — reason”; a change without such decisions writes one line „n/a — reason” instead of the table. Cite the
+decision in force, not one another decision superseded (`supersedes`). `decision_record.py check` warns about a missing
+row, a decision, cut or requirement that does not exist, an empty „How” and a superseded decision (warnings for now).
+
+| Decision  | Cuts         | Requirement | How                                   |
+|-----------|--------------|-------------|---------------------------------------|
+| {CHG}/D1  | TSK-…, TSK-… | US-…        | <what in these cuts makes it true>    |
+
 ## Change targets (`targets`)
 
 Measurable thresholds the change must meet before B4 (Z7b-1, DZ7). The architect proposes them here, the human

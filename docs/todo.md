@@ -2300,7 +2300,7 @@ wnioski są w sekcji „Rutyny, które zdobywają uprawnienia”.
 Przegląd 2026-10-29: pozycja „gdzie agent musiałby zgadywać” (sekcja o zamiarze) szuka luk; rejestr decyzji
 prowadzi pdi (`pdi-decisions`). Liczby z artykułów (EPIC: 11,8% vs 20,4% commitów naprawczych; produkty dots, Viktor,
 Muse) [niezweryfikowane].
-- [ ] **`proc-requirements-shaping` / `mode-pdi`, technika dwóch implementacji** (część w `proc-requirements-shaping` zrobiona 2026-11-01; zostaje spójność spec/plan/zadania w `mode-pdi` i pola w kontrakcie pdi)**:** dla zdania z przymiotnikiem jakości
+- [x] **`proc-requirements-shaping` / `mode-pdi`, technika dwóch implementacji** (część w `proc-requirements-shaping` zrobiona 2026-11-01; spójność spec/plan/zadania w `mode-pdi` zrobiona 2026-12-07: sekcja `## Decisions` w `plan.md`, pola `reversibility`, `verify`/`verify_kind` i `supersedes` we wpisach `decisions.md`, przekazywane do pdi jako `reversibility`, `confirmation` i `supersedes` — pola kontraktu są od 0.14.0/0.19.0; `decision_record.py check` ostrzega o braku śladu, śladzie bez treści i cytowaniu zastąpionej decyzji, a `broad`/`one_way` bez `verify` to błąd; ostrzeżenia mają się stać błędami, gdy projekty uzupełnią sekcję; „Choice” wskazujący odrzuconą opcję sprawdzi dopiero pdi, bo dziennik nie przechowuje odrzuconych opcji; poza zakresem: reguła w ci_for_sdlc i wykrywanie brakującej decyzji)**:** dla zdania z przymiotnikiem jakości
   („szybko”, „bezpiecznie”, „odpornie”) naszkicować dwa rozsądne rozwiązania i sprawdzić, czy różnią się czymś
   widocznym dla użytkownika lub operatora — jeśli tak, specyfikacja milczy i brakuje decyzji. Pięć klas do pytania:
   skala, tryb wykonania (od razu / w tle), awaria i ponowienia, uprawnienia, migracja istniejących danych. Każda
