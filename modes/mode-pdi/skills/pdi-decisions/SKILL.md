@@ -73,6 +73,8 @@ it only in the text of an answer — but you also do not decide on your own what
    `python3 .claude/hooks/decision_cache.py search <words>`; the session start line says how old the copy is, and
    `decision_cache.py refresh` updates it (`pdi-records changes`). The copy is read-only: a decision of another app is
    changed in that app, never in the copy.
+   Gate decisions made in the pdi console come back by themselves at session start (`inbox_sync.py`, written to the
+   change's `decisions.md`); do not import them by hand unless the session line says pdi was unavailable.
 4. **Without the pdi server** (the tool is missing or does not respond): you do not push, you do not assign a number, you do not guess. The entry
    stays unsent; you tell the human that it is waiting. When the server is back: `decision pending`, `present_decision_draft`,
    the approval in the console, `record_decision`, `mark`
