@@ -68,11 +68,15 @@ Install: `tf add mode-pdi`, remove: `tf remove mode-pdi`.
   result without asking pdi. Needs pdi with `pdi-records inbox`; an older pdi or no pdi leaves the last state, marked
   stale.
 - **pdi as a service instead of the local command (DA4):** with `PDI_URL` (the remote pdi MCP address, e.g.
-  `https://mcp.example.com`) and `TF_PDI_TOKEN_CMD` (a command that prints a suite access token for DI Decision, e.g.
-  an agent's client-credentials script) both hooks above read pdi's HTTP API (`/api/v1/inbox`,
+  `https://mcp.example.com`) and a suite access token for DI Decision both hooks above read pdi's HTTP API (`/api/v1/inbox`,
   `/api/v1/decisions/changes`, shared code in `pdi_api.py`) instead of `pdi-records`; the command runs once per
-  session start, so a short-lived token is fresh. https only (http for localhost). When pdi refuses the token (401/403)
-  a line gives pdi's reason; the token itself never appears in output or logs. Without both variables nothing changes.
+  session start, so a short-lived token is fresh. The token: a person signs in once with `tf login` (a code typed in
+  the browser, the suite's client `di-agent-factory-cli`; session in `~/.tf/credentials/suite.json`, mode 0600,
+  ending after 24 h without use and after 14 days at most; `tf whoami`, `tf logout`); an agent or a script sets
+  `TF_PDI_TOKEN_CMD` (a command that prints a token, e.g. a client-credentials script), which wins over the session.
+  https only (http for localhost). When pdi refuses the token (401/403) or the session has ended a line gives the
+  reason and says to run `tf login` again; the token itself never appears in output or logs. Without `PDI_URL` and a
+  token nothing changes.
 - **The approval is pinned to the artifact version (contract 0.21.0):** `gate request` sends the artifact's SHA-256
   (`artifact_sha256`, the file's bytes) and the commit (`artifact_commit`); pdi refuses an approval when the artifact
   changed after the request, and its `gate.decided` carries the approved hash back. The phase workflow writes it into

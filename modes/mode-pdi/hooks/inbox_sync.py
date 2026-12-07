@@ -5,12 +5,12 @@ SessionStart: what waits in the pdi inbox for this repo's changes and which gate
   python3 .claude/hooks/inbox_sync.py sync      # by hand, the same
   python3 .claude/hooks/inbox_sync.py status    # the last result, without asking pdi
 Reads the pdi inbox for the changes this repo has in docs/project/changes/CHG-n/: from pdi as a service
-(GET <PDI_URL>/api/v1/inbox with a suite token from TF_PDI_TOKEN_CMD, pdi_api.py) when both are set, else the local
+(GET <PDI_URL>/api/v1/inbox with a suite token from TF_PDI_TOKEN_CMD or the person's tf login session, pdi_api.py) when set, else the local
 `pdi-records inbox` — the same command and register as decision_cache.py (TF_DECISION_CACHE_CMD, default
 `pdi-records`, register from PDI_REGISTRY_PATH). Each decision that came back is written to the change's
 decisions.md through decision_record.py: a gate as `decision gate` (number from pdi, sent: yes), anything else as
 `decision import`; a number already in the file is skipped, so a repeat writes nothing. The written entries are left
-for the next commit. Opt-in like decision_cache.py: on only when PDI_URL with TF_PDI_TOKEN_CMD, TF_DECISION_CACHE_CMD
+for the next commit. Opt-in like decision_cache.py: on only when PDI_URL with TF_PDI_TOKEN_CMD or tf login, TF_DECISION_CACHE_CMD
 or PDI_REGISTRY_PATH is set; TF_INBOX_SYNC=0 turns it off. Without pdi the last result stays and the line says so (with
 pdi's reason when it refused the token); the session is never blocked
 (errors to .tf/logs/hook-errors.jsonl, exit 0). Review: docs/plans/2026-12-07-przeglad-luk-pdi-l1-l10.md.
@@ -147,7 +147,7 @@ def sync(root: Path, env: dict[str, str], budget_s: float = BUDGET_S) -> dict:
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyError) as e:
         record(HOOK, e)
         refused = pdi_api is not None and isinstance(e, pdi_api.Refused)
-        return {**state, "ok": False, **({"refused": str(e)} if refused else {})}
+        return {**state, "ok": False, **({"refused": pdi_api.refused_line(env, e)} if refused else {})}
     written = []
     for entry in decided:
         if write_back(root, entry, env):
@@ -186,7 +186,7 @@ def lines(state: dict) -> list[str]:
     if not state.get("ok", True):
         out[0] = f"{out[0][:-1]} — nieaktualne, pdi niedostępne (stan z {state.get('fetched_at') or 'nigdy'})."
         if state.get("refused"):
-            out.append(f"pdi odmówiło tokenu z TF_PDI_TOKEN_CMD: {state['refused']}")
+            out.append(str(state["refused"]))
     return out
 
 

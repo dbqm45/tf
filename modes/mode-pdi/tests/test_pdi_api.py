@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tests of pdi_api.py through inbox_sync.py and decision_cache.py: pdi as a service (DA4), a fake HTTP pdi."""
+import base64
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -40,9 +42,19 @@ class FakePdi(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def do_POST(self) -> None:  # noqa: N802 — the suite issuer's token endpoint, for a tf login session
+        form = dict(urllib.parse.parse_qsl(self.rfile.read(int(self.headers["content-length"])).decode()))
+        if form.get("refresh_token") != "login-refresh" or FakePdi.answer == "ended":
+            return self._send(400, {"error": "invalid_grant", "error_description": "Offline session not active"})
+        return self._send(200, {"access_token": TOKEN, "refresh_token": "login-refresh"})
+
     def do_GET(self) -> None:  # noqa: N802
         url = urllib.parse.urlsplit(self.path)
         query = urllib.parse.parse_qsl(url.query)
+        if url.path == "/realms/suite/.well-known/openid-configuration":
+            base = f"http://127.0.0.1:{self.server.server_address[1]}/realms/suite"
+            return self._send(200, {"issuer": base, "token_endpoint": f"{base}/token",
+                                    "device_authorization_endpoint": f"{base}/device"})
         FakePdi.calls.append((url.path, query, self.headers.get("authorization")))
         if self.headers.get("authorization") != f"Bearer {TOKEN}" or FakePdi.answer == "401":
             return self._send(401, {"error": "The suite access token is not valid for DI Decision."})
@@ -154,6 +166,40 @@ def main() -> int:
             r = run("decision_cache.py", project, on)
             check("nieaktualna" in r.stdout and "not valid for DI Decision" in r.stdout and TOKEN not in r.stdout,
                   f"A-6: refused {r.stdout}")
+
+            # A-7: no TF_PDI_TOKEN_CMD, but a tf login session (S4): the hook asks `.tf/factory/suite_login.py token`
+            FakePdi.answer = "ok"
+            engine = next((b / "suite_login.py" for b in (ROOT / ".tf" / "factory", ROOT / "core" / "factory")
+                           if (b / "suite_login.py").is_file()), None)
+            check(engine is not None, "A-7: suite_login.py not found")
+            (project / ".tf" / "factory").mkdir(parents=True, exist_ok=True)
+            shutil.copy(engine, project / ".tf" / "factory" / "suite_login.py")
+            creds = project / ".tf" / "credentials" / "suite.json"   # HOME is the project in run()
+            creds.parent.mkdir(parents=True, exist_ok=True)
+            creds.parent.chmod(0o700)
+            creds.write_text(json.dumps({"issuer": f"{url}/realms/suite", "client_id": "di-agent-factory-cli",
+                                         "sub": "person-ola", "name": "Ola Test", "refresh_token": "login-refresh"}),
+                             encoding="utf-8")
+            creds.chmod(0o600)
+            login = {"PDI_URL": url}
+            before = len(FakePdi.calls)
+            r = run("inbox_sync.py", project, login)
+            check(len(FakePdi.calls) > before and FakePdi.calls[-1][2] == f"Bearer {TOKEN}"
+                  and "czeka na człowieka" in r.stdout, f"A-7: login {r.stdout}{r.stderr}")
+            r = run("decision_cache.py", project, login)
+            check(FakePdi.calls[-1][0] == "/api/v1/decisions/changes" and "nieaktualna" not in r.stdout,
+                  f"A-7: cache {r.stdout}{r.stderr}")
+
+            # A-8: the session has ended: pdi is not asked, the context says to sign in again, no token anywhere
+            FakePdi.answer = "ended"
+            before = len(FakePdi.calls)
+            r = run("inbox_sync.py", project, login)
+            check(len(FakePdi.calls) == before and "tf login" in r.stdout and "zaloguj się ponownie" in r.stdout
+                  and "login-refresh" not in r.stdout + r.stderr, f"A-8: {r.stdout}")
+            FakePdi.answer = "ok"
+            # The command wins over the session when both are there.
+            r = run("inbox_sync.py", project, {**login, "TF_PDI_TOKEN_CMD": f"{sys.executable} -c \"exit(4)\""})
+            check("nieaktualne" in r.stdout, f"A-8: command first {r.stdout}")
     finally:
         server.shutdown()
 

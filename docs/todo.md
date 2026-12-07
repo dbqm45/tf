@@ -171,8 +171,10 @@ Plan: `docs/plans/2026-12-01-suite-etap-1.md`.
 - [x] S1 kontrakt danych przebiegu `suite-run` 1.0 · [x] S2 kolejka zdarzeń `.tf/outbox/` · [x] S3 wysyłka (makieta)
   (2026-12-01: `core/factory/suite_events.py`, hook `suite_flush.py`, `tf suite outbox|flush|status`, domyślnie `suite.level: off`;
   wspólny kod podpisu z hookiem mode-pdi: zrobione razem z decyzją 4)
-- [ ] S4 `tf login` · [ ] S5 ustawienia firmy z Suite · [ ] S6 wersja fabryki z Suite · [ ] S7 dashboard w Suite
-  (S4–S7 czekają na API i tożsamość w Suite)
+- [x] S4 `tf login` (2026-12-07: `core/factory/suite_login.py`, `tf login|whoami|token|logout`, kod urządzenia
+  klientem `di-agent-factory-cli` z di-identity#37, sesja offline 24 h / 14 dni w `~/.tf/credentials/suite.json`;
+  hooki mode-pdi biorą z niej token, gdy nie ma `TF_PDI_TOKEN_CMD`; pdi przyjmuje go od pdi#288) · [ ] S5 ustawienia firmy z Suite · [ ] S6 wersja fabryki z Suite · [ ] S7 dashboard w Suite
+  (S5–S7 czekają na API ustawień i danych w Suite)
 - [x] Decyzje 1–6 z planu (2026-12-01: rekomendacje przyjęte; po stronie tf: kontrakt `suite_events.py contract`,
   domyślnie metadata przy adresie Suite, wspólny podpis `event_post.py` z mode-pdi, `update.pin`, `model` w `task.finished`)
 
@@ -533,7 +535,7 @@ Decyzja 2026-11-08: na początek tylko `tf analyze` i porządek w katalogach (`.
   Najmniejsza droga przed pdi jako usługą (DA4): polecenie `pdi-records inbox --since ZNACZNIK` w pdi, czytane jak
   `changes` przez `TF_DECISION_CACHE_CMD`; docelowo API pdi. Przegląd: `docs/plans/2026-12-07-przeglad-luk-pdi-l1-l10.md`.
   Stan 2026-12-07: `inbox_sync.py` (#491); z `PDI_URL` i `TF_PDI_TOKEN_CMD` oba hooki czytają API pdi jako usługi
-  (`/api/v1/…`, pdi#285, `pdi_api.py`). Zostaje wygodne logowanie osoby (`tf login`, S4) zamiast polecenia z tokenem.
+  (`/api/v1/…`, pdi#285, `pdi_api.py`). Osoba loguje się raz `tf login` (S4, wyżej) zamiast polecenia z tokenem.
 - [ ] **Adaptery wychwytywania decyzji w pdi** dla Teams, Confluence, Miro (obok `/record-decision` i
   `/decisions-from` dla Slacka i transkrypcji): szkic z cytatem w skrzynce, zatwierdza człowiek — do TODO pdi przy
   powrocie do tematu.

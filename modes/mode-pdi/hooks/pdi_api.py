@@ -6,31 +6,64 @@ Not a hook itself: the two hooks import it from the same directory.
 PDI_URL is the address of the remote pdi MCP (`pdi-mcp --http`, e.g. https://mcp.example.com; a trailing /mcp is
 dropped); the hooks read GET <PDI_URL>/api/v1/inbox and /api/v1/decisions/changes, which answer like
 `pdi-records inbox` and `pdi-records changes`. The suite access token comes from TF_PDI_TOKEN_CMD, a command that prints
-it (an agent's client credentials script, later `tf login`): run once per refresh, so a short-lived token is fresh.
-Both must be set; without them the hooks keep the local `pdi-records` command. https only (http for localhost). The
-token never goes into output, logs or error messages. Standard library only.
+it (e.g. an agent's client credentials script), or else from the person's `tf login` session (S4:
+`.tf/factory/suite_login.py token`, the session in ~/.tf/credentials/suite.json): run once per refresh, so a
+short-lived token is fresh. PDI_URL and one of the two must be there; without them the hooks keep the local
+`pdi-records` command. https only (http for localhost). The token never goes into output, logs or error messages.
+Standard library only.
 """
 from __future__ import annotations
 
 import json
+import os
 import shlex
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 TOKEN_TIMEOUT_S = 5
+LOGIN_TIMEOUT_S = 12      # `tf token` asks the identity service (discovery and a refresh)
 MAX_RESPONSE = 5_000_000
 LOCAL = ("localhost", "127.0.0.1", "::1")
 
 
 class Refused(RuntimeError):
-    """pdi answered 401 or 403: the reason is for the person, not a passing outage."""
+    """pdi answered 401 or 403, or the tf login session has ended: the reason is for the person, not an outage."""
+
+
+def login_engine(env: dict[str, str]) -> Path | None:
+    """The project's `.tf/factory/suite_login.py` when a `tf login` session is saved, else None."""
+    own = (env.get("TF_SUITE_CREDENTIALS") or "").strip()
+    session = Path(own).expanduser() if own else Path(env.get("HOME") or Path.home()) / ".tf" / "credentials" / "suite.json"
+    if not session.is_file():
+        return None
+    for base in (env.get("CLAUDE_PROJECT_DIR"), os.getcwd()):
+        engine = Path(base) / ".tf" / "factory" / "suite_login.py" if base else None
+        if engine and engine.is_file():
+            return engine
+    return None
+
+
+def token_source(env: dict[str, str]) -> str | None:
+    """`command` (TF_PDI_TOKEN_CMD), `login` (the tf login session) or None."""
+    if (env.get("TF_PDI_TOKEN_CMD") or "").strip():
+        return "command"
+    return "login" if login_engine(env) else None
+
+
+def refused_line(env: dict[str, str], error: Exception) -> str:
+    """The context line for a refusal, naming where the token came from."""
+    if token_source(env) == "command":
+        return f"pdi odmówiło tokenu z TF_PDI_TOKEN_CMD: {error}"
+    return f"pdi odmówiło tokenu z tf login: {error} — zaloguj się ponownie: tf login"
 
 
 def configured(env: dict[str, str]) -> bool:
-    return bool((env.get("PDI_URL") or "").strip() and (env.get("TF_PDI_TOKEN_CMD") or "").strip())
+    return bool((env.get("PDI_URL") or "").strip() and token_source(env))
 
 
 def base_url(env: dict[str, str]) -> str:
@@ -61,12 +94,21 @@ class Client:
 
     def token(self) -> str:
         if self._token is None:
-            cmd = shlex.split(self.env["TF_PDI_TOKEN_CMD"])
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=min(self._left(), TOKEN_TIMEOUT_S),
-                               env=self.env)
+            source = token_source(self.env)
+            if source == "command":
+                cmd, what = shlex.split(self.env["TF_PDI_TOKEN_CMD"]), "TF_PDI_TOKEN_CMD"
+            else:
+                engine = login_engine(self.env)
+                if engine is None:
+                    raise RuntimeError("no token: set TF_PDI_TOKEN_CMD or run tf login")
+                cmd, what = [sys.executable, str(engine), "token"], "tf token"
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=min(self._left(), LOGIN_TIMEOUT_S
+                               if source == "login" else TOKEN_TIMEOUT_S), env=self.env)
             lines = r.stdout.strip().splitlines()
+            if source == "login" and r.returncode == 3:
+                raise Refused("the tf login session has ended")
             if r.returncode != 0 or not lines or not lines[0].strip():
-                raise RuntimeError(f"TF_PDI_TOKEN_CMD exited {r.returncode} without a token")   # never its output
+                raise RuntimeError(f"{what} exited {r.returncode} without a token")   # never its output
             self._token = lines[0].strip()
         return self._token
 
