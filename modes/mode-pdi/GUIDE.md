@@ -6,7 +6,10 @@ Install: `tf add mode-pdi`, remove: `tf remove mode-pdi`.
 ## What it gives
 - **Change log:** `python3 .claude/skills/pdi-decisions/scripts/decision_record.py change new CHG-12 --source PRB-34`
   creates `docs/project/changes/CHG-12/` with `intent.md`, `plan.md` and `decisions.md`; the headers follow pdi contract
-  0.3.0 (`contract/change.schema.json`). `decision_record.py check` checks the headers.
+  0.3.0 (`contract/change.schema.json`). `decision_record.py check` checks the headers and warns when a proposed or
+  accepted `plan.md` does not trace the change's decisions in its `## Decisions` section (decision → cuts → requirement
+  → how, or "n/a — reason"): a missing row, a row without content, a superseded decision cited. Decisions carry
+  `reversibility` and `verify` (sent to pdi as `reversibility` and `confirmation`); `broad` and `one_way` need `verify`.
 - **Decisions:** the `pdi-decisions` skill (shared by all personas), after a human approves the draft, records
   the decision about a change in `decisions.md` (`decision add`) and — when the pdi MCP server is connected — in the pdi register:
   a draft (`present_decision_draft`) that a human approves in the pdi console, then `record_decision`, which assigns the

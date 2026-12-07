@@ -716,6 +716,116 @@ def main() -> int:
               and ctx["code_decisions"][0].get("matched") == ["services/bulk/queue.py"],
               f"CX-5: local decisions whose applies_to covers --paths: {ctx.get('code_decisions')}")
         check(run(["context", "CHG-99"], repo).returncode != 0, "CX-6: an unknown change → error")
+    # Spec/plan/tasks consistency: decision fields reversibility, verify and supersedes, and the „## Decisions” trace
+    # in plan.md (decision → cuts → requirement → how), checked as warnings that do not fail `check` (yet).
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        run(["change", "new", "CHG-12", "--source", "PRB-34"], repo)
+        d = repo / "docs" / "project" / "changes" / "CHG-12"
+        (d / "release.yaml").unlink()   # the release plan has its own tests; here only plan.md and decisions.md
+        base = ["decision", "add", "CHG-12", "--why", "Skoki ruchu.", "--by", "zespół"]
+        r = run(base + ["--statement", "Kolejka.", "--kind", "technical", "--reversibility", "one_way"], repo)
+        check(r.returncode != 0 and "--verify" in r.stdout, f"TR-1: one_way without --verify → error: {r.stdout}{r.stderr}")
+        r = run(base + ["--statement", "Kolejka.", "--kind", "technical", "--reversibility", "sideways",
+                        "--verify", "x"], repo)
+        check(r.returncode != 0 and "sideways" in r.stdout, f"TR-2: unknown reversibility → error: {r.stdout}")
+        r = run(base + ["--statement", "Kolejka.", "--kind", "technical", "--verify-kind", "test"], repo)
+        check(r.returncode != 0, f"TR-3: --verify-kind without --verify → error: {r.stdout}")
+        r = run(base + ["--statement", "Zmiany idą przez kolejkę.", "--kind", "technical", "--reversibility", "broad",
+                        "--verify", "test e2e kolejki", "--verify-kind", "test"], repo)
+        run(base + ["--statement", "Limit 1000 sklepów.", "--kind", "product", "--reversibility", "local"], repo)
+        run(base + ["--statement", "Szablon commita.", "--kind", "process"], repo)
+        r2 = run(base + ["--statement", "Limit 2000 sklepów.", "--kind", "product", "--supersedes", "CHG-12/D2"], repo)
+        check(r.returncode == 0 and r2.returncode == 0, f"TR-4: decision add with the new fields: {r.stdout}{r2.stdout}")
+        text = (d / "decisions.md").read_text(encoding="utf-8")
+        check("- reversibility: broad\n- verify: test e2e kolejki\n- verify_kind: test\n" in text
+              and "- supersedes: CHG-12/D2\n" in text, f"TR-5: the fields in the entry: {text[-600:]}")
+        items = {i["ref"]: i["present_decision_draft"] for i in jl(run(["decision", "pending"], repo))}
+        check(items.get("CHG-12/D1", {}).get("reversibility") == "broad"
+              and items.get("CHG-12/D1", {}).get("confirmation") == {"how": "test e2e kolejki", "kind": "test"}
+              and "confirmation" not in items.get("CHG-12/D2", {}) and "supersedes" not in items.get("CHG-12/D4", {}),
+              f"TR-6: pending passes reversibility and confirmation; a local supersedes waits for a number: {items}")
+        run(["decision", "mark", "CHG-12/D2", "--id", "DEC-7"], repo)
+        items = {i["ref"]: i["present_decision_draft"] for i in jl(run(["decision", "pending"], repo))}
+        check(items.get("CHG-12/D4", {}).get("supersedes") == "DEC-7",
+              f"TR-7: once numbered, supersedes goes to pdi as the number: {items.get('CHG-12/D4')}")
+        dec = d / "decisions.md"
+        dec.write_text(text.replace("- reversibility: broad\n- verify: test e2e kolejki\n", "- reversibility: broad\n"),
+                       encoding="utf-8")
+        r = run(["check"], repo)
+        check(r.returncode == 1 and "without verify" in r.stdout, f"TR-8: broad without verify in an entry → error: {r.stdout}")
+        dec.write_text(text.replace("CHG-12/D2\n- id:\n- sent: no", "CHG-12/D2\n- id: DEC-7\n- sent: yes"), encoding="utf-8")
+
+        plan = d / "plan.md"
+        draft = plan.read_text(encoding="utf-8")
+        cut_table = ("\n## Cuts\n\n| Slice | Kind | Release | Flag | Value | Requirements | Unblocks | Files | Verification |\n"
+                     "|---|---|---|---|---|---|---|---|---|\n| TSK-57 | value | | | kolejka | US-1 | | | |\n"
+                     "| TSK-58 | value | | | limit | US-2 | | | |\n")
+        no_section = draft.split("## Decisions")[0] + "## Change targets" + draft.split("## Change targets", 1)[1]
+        plan.write_text(no_section.replace("tasks: []", "tasks: [TSK-57, TSK-58]") + cut_table, encoding="utf-8")
+        r = run(["check"], repo)
+        check(r.returncode == 0 and "⚠" not in r.stdout,
+              f"TR-9: a draft plan without the section and without requirements → no warnings: {r.stdout}")
+
+        def plan_with(section, status="proposed"):
+            body = no_section.replace("status: draft", f"status: {status}").replace("tasks: []", "tasks: [TSK-57, TSK-58]")
+            plan.write_text(body + cut_table + ("\n## Decisions\n\n" + section if section is not None else ""),
+                            encoding="utf-8")
+            return run(["check"], repo)
+
+        r = plan_with(None)
+        check(r.returncode == 0 and r.stdout.count("⚠") == 1 and "no „## Decisions” section" in r.stdout
+              and "CHG-12/D1, CHG-12/D4" in r.stdout and "warnings: 1" in r.stdout,
+              f"TR-10: an older plan without the section → one warning naming the decisions in force: {r.stdout}")
+        (d / "requirements.md").write_text("---\nartifact: requirements\nphase: requirements\nstatus: accepted\nversion: 1\n"
+                                           "created: 2026-10-23\nupdated: 2026-10-23\nchange: CHG-12\n---\n"
+                                           "# R\n\n## US-1 Kolejka\n## US-2 Limit\n", encoding="utf-8")
+        head = "| Decision | Cuts | Requirement | How |\n|---|---|---|---|\n"
+        good = head + "| CHG-12/D1 | TSK-57 | US-1 | worker czyta z kolejki |\n| DEC-9 | TSK-58 | US-2 | walidacja limitu |\n"
+        r = plan_with(good.replace("DEC-9", "CHG-12/D4"))
+        check(r.returncode == 0 and "⚠" not in r.stdout, f"TR-11: a complete trace → no warnings: {r.stdout}")
+        r = plan_with(head + "| CHG-12/D1 | TSK-57 | US-1 | worker czyta z kolejki |\n")
+        check(r.returncode == 0 and "does not trace CHG-12/D4" in r.stdout and "D3" not in r.stdout,
+              f"TR-12: a product decision without a row → warning (a process one is not traced): {r.stdout}")
+        r = plan_with(good.replace("DEC-9", "CHG-12/D4").replace("CHG-12/D4 | TSK-58 | US-2 | walidacja limitu",
+                                                                 "CHG-12/D4 | TSK-58 | US-2 | walidacja limitu |\n"
+                                                                 "| CHG-12/D2 | TSK-58 | US-2 | stary limit"))
+        check(r.returncode == 0 and "cites CHG-12/D2, superseded by CHG-12/D4" in r.stdout,
+              f"TR-13: a row citing a superseded decision → contradiction warning: {r.stdout}")
+        r = plan_with(good.replace("DEC-9", "DEC-7"))
+        check("cites DEC-7, superseded by CHG-12/D4" in r.stdout and "does not trace CHG-12/D4" in r.stdout,
+              f"TR-14: the superseded decision by its pdi number too: {r.stdout}")
+        r = plan_with(good)
+        check("DEC-9, which is not in any decisions.md" in r.stdout, f"TR-15: a nonexistent decision → warning: {r.stdout}")
+        r = plan_with(good.replace("DEC-9", "CHG-12/D4").replace("TSK-58 | US-2", "TSK-99 | US-7")
+                      .replace("worker czyta z kolejki", ""))
+        check("TSK-99 is not a cut of CHG-12" in r.stdout and "requirement US-7 is not in requirements.md" in r.stdout
+              and "empty „How”" in r.stdout and r.returncode == 0,
+              f"TR-16: a nonexistent cut and requirement, an empty How → warnings, exit 0: {r.stdout}")
+        r = plan_with(good.replace("DEC-9", "CHG-12/D4").replace("TSK-58 | US-2", "TSK-58 | n/a — limit to reguła biznesowa"))
+        check("⚠" not in r.stdout, f"TR-17: a requirement „n/a — reason” is a trace: {r.stdout}")
+        r = plan_with(good.replace("DEC-9", "CHG-12/D4").replace("TSK-58 | US-2", "TSK-58 | n/a"))
+        check("„n/a” without a reason" in r.stdout, f"TR-18: n/a without a reason → warning: {r.stdout}")
+        r = plan_with("n/a — zmiana bez decyzji produktowych\n")
+        check("says n/a, but CHG-12 has decisions to trace: CHG-12/D1, CHG-12/D4" in r.stdout,
+              f"TR-19: section n/a while decisions exist → warning: {r.stdout}")
+        r = plan_with("n/a\n")
+        check("n/a without a reason" in r.stdout, f"TR-20: section n/a without a reason → warning: {r.stdout}")
+        r = plan_with(None, status="draft")
+        check("⚠" not in r.stdout, f"TR-21: a draft plan is not traced yet: {r.stdout}")
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        run(["change", "new", "CHG-3"], repo)
+        run(["decision", "add", "CHG-3", "--statement", "Proces.", "--why", "w", "--kind", "process", "--by", "x"], repo)
+        p = repo / "docs" / "project" / "changes" / "CHG-3" / "plan.md"
+        t = p.read_text(encoding="utf-8").replace("status: draft", "status: accepted")
+        p.write_text(t.split("## Decisions")[0] + "## Change targets" + t.split("## Change targets", 1)[1], encoding="utf-8")
+        r = run(["check"], repo)
+        check("⚠" not in r.stdout, f"TR-22: a plan without the section and without decisions to trace → no warning: {r.stdout}")
+        p.write_text(t.replace("| {CHG}/D1", "| CHG-3/D1"), encoding="utf-8")
+        r = run(["check"], repo)
+        check(r.returncode == 0 and "CHG-3/D1" in r.stdout and "⚠" in r.stdout,
+              f"TR-23: the template row left as is in an accepted plan → warnings, not errors: {r.stdout}")
     sys.path.insert(0, str(SCRIPT.parent))
     import decision_record as dr
     wrong = [c for c in cases["cases"] if dr.path_matches(c["pattern"], c["path"]) is not c["match"]]
