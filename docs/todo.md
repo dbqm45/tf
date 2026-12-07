@@ -517,7 +517,7 @@ Decyzja 2026-11-08: na początek tylko `tf analyze` i porządek w katalogach (`.
   P3 co w 10 sekund (co czeka na moją decyzję, potem co robią agenci), P4 zasięg (cel: wiele repo, start: jedno),
   P5 gdzie praca z fabryką (lokalnie / sesje w chmurze / CI — przesądza, czy podgląd lokalny w ogóle zadziała),
   P6 decyzje w interfejsie (start: tylko podgląd).
-- [ ] **Integracja planu z pdi i ci_for_sdlc — luki L1–L10** (z przeglądu planu 2026-11-08): L1 dwa źródła prawdy
+- [x] (2026-12-07: przegląd w `docs/plans/2026-12-07-przeglad-luk-pdi-l1-l10.md` — zamknięte L1, L2, L4, L7, L9; L5, L6, L8 zostają przy R2–R6 ci_for_sdlc, S7 i S4; L3 + L10 niżej jako jedna pozycja) **Integracja planu z pdi i ci_for_sdlc — luki L1–L10** (z przeglądu planu 2026-11-08): L1 dwa źródła prawdy
   (`.tf/register/` i `decisions.md` vs rejestr pdi — przy podłączonym pdi pdi jest źródłem, rejestr to kopia i kolejka
   wysyłki); L2 brak w kontrakcie pdi 0.10.0 typów dla pytań i blokad pętli (`question.raised`/`question.answered`,
   zmiana w 4 repo); L3 brak drogi powrotnej decyzji do sesji lokalnej (`work_events.py sync` przy starcie i w pętli);
@@ -528,6 +528,10 @@ Decyzja 2026-11-08: na początek tylko `tf analyze` i porządek w katalogach (`.
   z krokami pdi (K-2, K-3, G6/P1, DA5); L10 hook startu sesji „co czeka na mnie / na człowieka / co wróciło”.
   Uwaga dla kroku 1 planu: format rejestru i ustalenia projektować tak, żeby dało się je później zmapować na kontrakt
   pdi (L1, L2, L6), bez integracji teraz.
+- [ ] **Sesja lokalna a skrzynka pdi (L3 + L10)**: przy starcie sesji linia „czeka na człowieka: N bramek, wróciło: M
+  decyzji od ostatniej sesji” i zapis `gate.decided` do `changes/CHG-n/decisions.md` bez `decision import` z ręki.
+  Najmniejsza droga przed pdi jako usługą (DA4): polecenie `pdi-records inbox --since ZNACZNIK` w pdi, czytane jak
+  `changes` przez `TF_DECISION_CACHE_CMD`; docelowo API pdi. Przegląd: `docs/plans/2026-12-07-przeglad-luk-pdi-l1-l10.md`.
 - [ ] **Adaptery wychwytywania decyzji w pdi** dla Teams, Confluence, Miro (obok `/record-decision` i
   `/decisions-from` dla Slacka i transkrypcji): szkic z cytatem w skrzynce, zatwierdza człowiek — do TODO pdi przy
   powrocie do tematu.
