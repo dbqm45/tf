@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [24.41.0] — 2026-12-07
+### Added
+- **mode-pdi:** read the pdi inbox and decisions from the pdi API (#495)
+
 ## [24.40.0] — 2026-12-07
 ### Added
 - **mode-pdi:** trace decisions in plan.md and warn about gaps (#493)
