@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [24.39.0] — 2026-12-07
+### Added
+- **mode-pdi:** pin the suite contract 0.34.0 (#492)
+
 ## [24.38.0] — 2026-12-07
 ### Added
 - **mode-pdi:** show the pdi inbox and write back decisions at start (#491)
