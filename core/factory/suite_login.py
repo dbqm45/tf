@@ -38,6 +38,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+os.environ.setdefault("PYTHONUTF8", "1")  # child processes also write and read UTF-8
+
 CLIENT_ID = "di-agent-factory-cli"
 SCOPE = "openid organization:* offline_access"
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
@@ -392,6 +394,11 @@ def cmd_logout(env: dict[str, str], http: Http = _request) -> int:
 
 
 def main(argv: list[str]) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     env = dict(os.environ)
     cmd, rest = (argv[0], argv[1:]) if argv else ("", [])
     if cmd == "login":
