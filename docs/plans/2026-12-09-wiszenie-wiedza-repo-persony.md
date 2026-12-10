@@ -52,7 +52,11 @@ testów, `hook-errors.jsonl` tylko błędy. Nie da się dziś powiedzieć, któr
    treści; tylko prawdziwe wywołanie hooka, nie `--status`). `tf doctor` pokazuje hooki z wywołaniem ≥ 5 s z 7 dni,
    `hook_timing.py --report` wszystkie. Nie liczy startu interpretera (przed `track()`); wyniku hooka (blokada)
    nie zapisuje — blokady są w `hook-blocks.jsonl`.
-2. **Bramka testów:**
+2. **Bramka testów:** [zrobione 2026-12-10: `subagent` (`off` domyślnie, `related`, `full`), `stop_wait` (120 s
+   domyślnie) z odłączonym przebiegiem `quality_gate.py --run-bg` i stanem w `.tf/logs/quality-gate-bg.json`; wynik
+   z tła użyty raz i tylko dla tego samego stanu kodu; przebieg czeka na zajętą blokadę do 300 s (`QG_LOCK_WAIT`).
+   Przebieg starego stanu kodu nie jest zabijany (ryzyko zabicia cudzego procesu po PID): kończy się sam, a nowy czeka
+   na blokadę.]
    - zdjąć z `SubagentStop` domyślnie (opcja `"subagent": "related"` albo `"full"` w `quality-gate.json`);
    - krótki budżet na `Stop` (np. 120 s, ustawiany); dłuższy zestaw idzie w tle, a wynik trafia do następnej tury
      (`UserPromptSubmit`) jako ostrzeżenie albo blokada przy następnym Stop

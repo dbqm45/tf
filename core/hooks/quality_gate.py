@@ -20,7 +20,13 @@ Works only with the project configuration `.claude/quality-gate.json` (the facto
 - `timeout` — seconds; exceeding it is a red result (the lock wait and the run together stay within HOOK_BUDGET, below
   the hook timeout in settings.json, so Claude Code never kills the gate and leaves the tests running);
 - `max_blocks` — after this many blocks of the same code state the gate lets it through with a message for the human (protection
-  against a loop, default 3).
+  against a loop, default 3);
+- `stop_wait` — seconds the end of a turn waits for the tests (default 120). The tests run in a detached runner
+  (`--run-bg`); when they take longer, the turn ends with a message, they go on in the background and the next end of
+  a turn takes their result (a red one blocks then) — the session no longer hangs for the whole suite;
+- `subagent` — what the end of a subagent (SubagentStop) runs: `off` (the default: nothing — the end of the turn
+  checks; parallel subagents used to queue on the test lock and hold the turn), `related` (only `related`, nothing
+  without it) or `full` (as at the end of a turn).
 The command runs only when code in `watch` changed relative to HEAD (a fingerprint of the diff and new files); after a green
 run the same fingerprint does not run the tests a second time. A deliberately red batch (TDD, test before code): the file
 `.claude/quality-gate.expected-red` with a reason — the gate lets it through; delete it after the batch. `QG_GATE_DISABLE=1` disables
@@ -34,7 +40,8 @@ and the agent's own files, e.g. `related` written into the gate config) are not 
 Nor does a change made only of documentation (`*.md`, `docs/`) or configuration dotfiles (`.npmrc`,
 `.editorconfig`, `.github/…`): no test sees it, so it runs nothing (one `ℹ` note per state).
 The agent gets long command output as its beginning and end; the whole of the last run is in
-`.tf/logs/quality-gate-output.txt`.
+`.tf/logs/quality-gate-output.txt`. The background run's state: `.tf/logs/quality-gate-bg.json` (code fingerprint,
+command, start, result); a result is used once and only for the same code state — changed code runs the tests again.
 
   python3 .claude/hooks/quality_gate.py --status [--quiet-ok]   # whether the gate works and why not (tf doctor, session start)
 """
@@ -322,6 +329,96 @@ def run(root: Path, cmd, timeout: float) -> tuple[bool | None, str]:
     return proc.returncode == 0, clip(out or "", saved)
 
 
+BG = "quality-gate-bg.json"   # the background run: {fp, cmd, related, timeout, started, done, ok, tail, used}
+STOP_WAIT = 120               # seconds the end of a turn waits for the tests by default
+BG_LOCK_WAIT = 300            # seconds the background runner waits for a busy test lock (QG_LOCK_WAIT overrides)
+
+
+def bg_path(root: Path) -> Path:
+    return root / ".tf" / "logs" / BG
+
+
+def stop_wait(cfg: dict) -> float:
+    try:
+        return max(0.0, min(float(cfg.get("stop_wait", STOP_WAIT)), HOOK_BUDGET - 10.0))
+    except (TypeError, ValueError):
+        return float(STOP_WAIT)
+
+
+def bg_stale(bg: dict, now: float | None = None) -> bool:
+    """A run that should long have finished (the runner died): its state is not waited for."""
+    now = time.time() if now is None else now
+    try:
+        limit = float(bg.get("timeout", 600)) + BG_LOCK_WAIT + 60
+        return now - float(bg.get("started", 0)) > limit
+    except (TypeError, ValueError):
+        return True
+
+
+def start_runner(root: Path, fp: str, cmd, related: bool, timeout: float) -> bool:
+    """Starts the detached runner for this code state. Its stdin, stdout and stderr are not the hook's: Claude Code
+    waits for the hook's pipes to close, so a child holding them would hold the session as before."""
+    if not save_state(bg_path(root), {"fp": fp, "cmd": cmd, "related": related, "timeout": timeout,
+                                      "started": time.time(), "done": False}):
+        return False
+    kwargs = {"start_new_session": True} if os.name != "nt" else \
+        {"creationflags": getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
+    try:
+        subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--run-bg"], cwd=root,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         env={**os.environ, "CLAUDE_PROJECT_DIR": str(root),
+                              "QG_LOCK_WAIT": os.environ.get("QG_LOCK_WAIT", str(BG_LOCK_WAIT))}, **kwargs)
+    except OSError:
+        return False
+    return True
+
+
+def run_bg(root: Path) -> int:
+    """`--run-bg`: runs the tests of the recorded code state and records the result — only while that state is still
+    the recorded one (a newer start replaced it: its own runner records). ok None = the test lock stayed busy."""
+    bg = load_state(bg_path(root))
+    if not bg.get("fp") or bg.get("done"):
+        return 0
+    started = time.monotonic()
+    ok, tail = run(root, bg.get("cmd"), float(bg.get("timeout", 600)))
+    seconds = time.monotonic() - started
+    if ok is not None:
+        log_run(root, bg.get("cmd"), ok, seconds, bool(bg.get("related")))
+    now = load_state(bg_path(root))
+    if now.get("fp") == bg["fp"] and now.get("started") == bg.get("started") and not now.get("done"):
+        save_state(bg_path(root), {**now, "done": True, "ok": ok, "tail": tail, "duration_s": round(seconds, 1)})
+    return 0
+
+
+def await_result(root: Path, fp: str, wait: float) -> dict | None:
+    """The finished, unused background result for `fp`, waiting at most `wait` seconds; None while it still runs."""
+    end = time.monotonic() + wait
+    while True:
+        bg = load_state(bg_path(root))
+        if bg.get("fp") == fp and bg.get("done") and not bg.get("used"):
+            save_state(bg_path(root), {**bg, "used": True})
+            return bg
+        if bg.get("fp") != fp or time.monotonic() >= end:
+            return None
+        time.sleep(0.2)
+
+
+def tested(root: Path, fp: str, cmd, related: bool, cfg: dict) -> tuple[bool | None | str, str]:
+    """(result, output) for this code state: True/False, None (the test lock was busy), "pending" (still running in the
+    background after `stop_wait`). Reuses a finished result once, waits for a run of the same state, else starts one."""
+    bg = load_state(bg_path(root))
+    same = bg.get("fp") == fp
+    fresh_result = same and bg.get("done") and not bg.get("used")
+    running = same and not bg.get("done") and not bg_stale(bg)
+    if not fresh_result and not running:
+        if not start_runner(root, fp, cmd, related, float(cfg.get("timeout", 600))):
+            return run(root, cmd, float(cfg.get("timeout", 600)))   # no runner (unwritable .tf/logs): in the hook
+    got = await_result(root, fp, stop_wait(cfg))
+    if got is None:
+        return "pending", ""
+    return got.get("ok"), got.get("tail") or ""
+
+
 def decide(root: Path, data: dict) -> dict | None:
     if os.environ.get("QG_GATE_DISABLE") == "1":
         return None
@@ -365,13 +462,24 @@ def decide(root: Path, data: dict) -> dict | None:
             save_state(state_path, {**state, "task_skip": fp})
         return None
     related = related_command(root, cfg)
+    if data.get("hook_event_name") == "SubagentStop":
+        mode = str(cfg.get("subagent", "off"))
+        if mode == "off" or (mode == "related" and not related):
+            # parallel subagents each ran the tests and queued on the lock while the turn waited (plan 2026-12-09)
+            if state.get("sub_skip") != fp:
+                print("ℹ quality gate: no tests at the end of a subagent (`subagent` in .claude/quality-gate.json: "
+                      f"{mode}) — the end of the turn checks", file=sys.stderr)
+                save_state(state_path, {**state, "sub_skip": fp})
+            return None
     cmd = related or cfg["command"]
-    started = time.monotonic()
-    ok, tail = run(root, cmd, float(cfg.get("timeout", 600)))
+    ok, tail = tested(root, fp, cmd, bool(related), cfg)
+    if ok == "pending":
+        return {"systemMessage": f"Quality gate: the tests (`{shown(cmd)}`) take longer than {stop_wait(cfg):g} s — "
+                                 "they go on in the background and the next end of a turn checks their result "
+                                 f"(`stop_wait` in .claude/quality-gate.json; output: .tf/logs/{OUTPUT})."}
     if ok is None:
         print("quality gate: other tests of this repository are running (the lock is taken) — skipping", file=sys.stderr)
         return None
-    log_run(root, cmd, ok, time.monotonic() - started, bool(related))
     if ok:
         save_state(state_path, {"green": fp})
         return None
@@ -450,6 +558,8 @@ def gate_status(root: Path, env=None) -> tuple[str, str]:
 
 
 def main() -> int:
+    if "--run-bg" in sys.argv[1:]:   # the detached runner started by the hook (start_runner)
+        return run_bg(Path(os.environ.get("CLAUDE_PROJECT_DIR") or ".").resolve())
     if "--status" in sys.argv[1:]:   # tf doctor and session start: one sentence about the gate state, always exit 0
         state, text = gate_status(Path(os.environ.get("CLAUDE_PROJECT_DIR") or ".").resolve())
         if state != "on" or "--quiet-ok" not in sys.argv[1:]:

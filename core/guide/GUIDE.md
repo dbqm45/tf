@@ -145,7 +145,9 @@ Shared agents, available to every persona:
 - **A plan before the code, then TDD:** first a test that fails, then the code. The `tdd_guard` hook blocks production
   code without a red test. The quality gate: the `.claude/quality-gate.json` file with the test command, e.g.
   `{"command": "npm test", "watch": ["src/", "test/"]}` — the `quality_gate` hook will not let a turn end with a red
-  build (described in the header of `.claude/hooks/quality_gate.py`). For speed add `"related"` — only the tests
+  build (described in the header of `.claude/hooks/quality_gate.py`). The end of a turn waits for the tests at most
+  `stop_wait` seconds (120 by default); longer tests go on in the background and the next end of a turn checks their
+  result. The end of a subagent runs no tests by default (`"subagent": "related"` or `"full"` changes it). For speed add `"related"` — only the tests
   of the changed files, a command for the project's own stack (the factory knows no test tool; the /tf-task loop proposes
   one at the first task and writes it after your consent). Placeholders: `{files}` the changed files, `{dirs}` the
   directories of the changed source files, one argument per value; with a comma (`{files,}`) joined with commas.

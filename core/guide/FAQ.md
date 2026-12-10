@@ -107,8 +107,10 @@ Scripts that Claude Code runs at events, independently of the model's decisions:
 - `model_guard` — a delegation names only an approved model, and a warning at the session start when the session's model is not approved (works only with a `models_approved` list);
 - `read_gate` — a hint before a whole read of a large file (over 350 lines: a range, Grep or `scout`); `read_gate.mode: deny` blocks it, `off` turns it off;
 - `tdd_guard` — code only after a red test;
-- `quality_gate` — with `.claude/quality-gate.json` a turn and a subagent do not finish with red tests (the test
-  lock: `test_lock.py`); with its `related` key only the tests related to the changed files run;
+- `quality_gate` — with `.claude/quality-gate.json` a turn does not finish with red tests (the test
+  lock: `test_lock.py`); with its `related` key only the tests related to the changed files run. The end of a turn waits
+  for the tests at most `stop_wait` seconds (120 by default): longer ones go on in the background and the next end of a
+  turn checks their result. The end of a subagent runs no tests unless `"subagent": "related"` or `"full"`;
 - `scan_secrets` — secrets in saved files;
 - `skill_hint` — skill hints (without frameworks and languages outside the project's stack);
 - `context_guard` — a warning about a long context;
@@ -121,7 +123,8 @@ The guards block an action also when the hook itself fails. The state of the hoo
 Every factory hook records how long it took in `.tf/logs/hook-timings.jsonl` (time, hook, event, tool and duration;
 nothing of the hook input). `tf doctor` names the hooks with a call of 5 s or more in the last 7 days, slowest first;
 `python3 .claude/hooks/hook_timing.py --report` lists every hook with its number of calls, p95 and maximum. The usual
-suspect is `quality_gate`: with `.claude/quality-gate.json` it runs the tests at the end of a turn and of a subagent.
+suspect is `quality_gate`: with `.claude/quality-gate.json` it runs the tests at the end of a turn. It waits at most
+`stop_wait` seconds (120 by default) and lets longer tests finish in the background.
 `TF_HOOK_TIMING=0` turns the log off.
 
 ## How isolated is the agent from the rest of my computer?

@@ -26,7 +26,9 @@ if mode == "long":   # a long log: the first error at the beginning, the summary
         print(f"line {i:04d} " + ("MIDDLE " if i == 200 else "") + "x" * 30)
     print("SUMMARY 1 failed, 399 passed")
     sys.exit(1)
-if mode == "fail":
+if mode == "slowfail":   # red after 3 s: longer than stop_wait in the background tests
+    time.sleep(3)
+if mode in ("fail", "slowfail"):
     print("FAILED test_suma: expected 4, got 5")
     sys.exit(1)
 print("2 passed")
@@ -148,8 +150,20 @@ def main() -> int:
         r = hook(repo, QG_GATE_DISABLE="1")
         check(blocked(r) is None and runs(repo) == n, f"Q-8: QG_GATE_DISABLE=1 turns the gate off: {r.stdout}")
 
+        # Q-9: the end of a subagent runs no tests by default (plan 2026-12-09, step 2: subagents queued on the test
+        # lock and held the turn); `"subagent": "full"` brings the old behaviour back
+        n = runs(repo)
         r = hook(repo, event="SubagentStop")
-        check(blocked(r) is not None, f"Q-9: SubagentStop also blocks red: {r.stdout}{r.stderr}")
+        check(blocked(r) is None and runs(repo) == n and "ℹ" in r.stderr and "subagent" in r.stderr,
+              f"Q-9: SubagentStop runs nothing by default, one note: {runs(repo)} vs {n} {r.stdout}{r.stderr}")
+        r = hook(repo, event="SubagentStop")
+        check("ℹ" not in r.stderr, f"Q-9a: the note once per code state: {r.stderr}")
+        gate_cfg = repo / ".claude" / "quality-gate.json"
+        gate_cfg.write_text(json.dumps({**cfg, "subagent": "full"}))
+        r = hook(repo, event="SubagentStop")
+        check(blocked(r) is not None and runs(repo) == n + 1,
+              f"Q-9b: subagent: full -> SubagentStop blocks red as before: {r.stdout}{r.stderr}")
+        gate_cfg.write_text(json.dumps(cfg))
 
         (repo / "mode.txt").write_text("slow")
         (repo / "src" / "app.py").write_text("x = 6\n")
@@ -372,6 +386,81 @@ def main() -> int:
         (repo / "src" / "app.py").write_text("x = 9\n")
         r = hook(repo)
         check(blocked(r) is not None and runs(repo) == 1, f"N-3: a code file among them -> the gate runs: {runs(repo)}")
+
+    # background run (plan 2026-12-09, step 2): the end of a turn waits at most `stop_wait` seconds; longer tests go on
+    # in a detached runner and their result is checked at the next end of a turn
+    def bg_state(repo) -> dict:
+        f = repo / ".tf" / "logs" / "quality-gate-bg.json"
+        try:
+            return json.loads(f.read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def wait_done(repo, limit=30.0) -> bool:
+        end = time.monotonic() + limit
+        while time.monotonic() < end:
+            if bg_state(repo).get("done"):
+                return True
+            time.sleep(0.2)
+        return False
+
+    with tempfile.TemporaryDirectory() as t:
+        slow_cfg = {**cfg, "timeout": 30, "stop_wait": 1}
+        repo = setup(Path(t) / "g1", slow_cfg)
+        (repo / "mode.txt").write_text("slow")
+        (repo / "src" / "app.py").write_text("x = 2\n")
+        started = time.monotonic()
+        r = hook(repo)
+        took = time.monotonic() - started
+        msg = (json.loads(r.stdout) if r.stdout.strip() else {}).get("systemMessage", "")
+        check(r.returncode == 0 and blocked(r) is None and took < 4 and "background" in msg,
+              f"G-1: slow tests -> the turn ends after stop_wait, the tests go on in the background: {took:.1f}s {r.stdout}{r.stderr}")
+        r = hook(repo)
+        check(blocked(r) is None and runs(repo) == 1, f"G-2: still running -> no second run of the same code: {runs(repo)}")
+        check(wait_done(repo), f"G-3: the background run finishes and records its result: {bg_state(repo)}")
+        r = hook(repo)
+        st = json.loads((repo / ".tf" / "logs" / "quality-gate.json").read_text())
+        check(blocked(r) is None and runs(repo) == 1 and st.get("green"),
+              f"G-4: the next end of a turn takes the green result without running again: {runs(repo)} {st} {r.stdout}")
+
+        (repo / "src" / "app.py").write_text("x = 3\n")
+        (repo / "mode.txt").write_text("slowfail")
+        r = hook(repo)
+        check(blocked(r) is None and "background" in r.stdout, f"G-5: a slow red run starts in the background: {r.stdout}")
+        check(wait_done(repo), f"G-5a: the run finishes: {bg_state(repo)}")
+        r = hook(repo)
+        b = blocked(r)
+        check(b is not None and "test_suma" in b.get("reason", "") and runs(repo) == 2,
+              f"G-6: a red background result blocks the next end of a turn: {runs(repo)} {r.stdout}{r.stderr}")
+        r = hook(repo)
+        check(runs(repo) == 3, f"G-7: a consumed result is not reused, the same code runs again: {runs(repo)}")
+        wait_done(repo)
+
+        # G-8: the code changed while the tests ran -> the old result is not used, the new code is tested
+        repo = setup(Path(t) / "g2", slow_cfg)
+        (repo / "mode.txt").write_text("slow")
+        (repo / "src" / "app.py").write_text("x = 2\n")
+        hook(repo)
+        (repo / "src" / "app.py").write_text("x = 5\n")
+        (repo / "mode.txt").write_text("fail")
+        wait_done(repo)
+        r = hook(repo)
+        check(wait_done(repo) and runs(repo) == 2, f"G-8: changed code -> a new run, the old result ignored: {runs(repo)}")
+        r = hook(repo)
+        check(blocked(r) is not None and "test_suma" in blocked(r).get("reason", ""),
+              f"G-8a: the new code's red result blocks: {r.stdout}{r.stderr}")
+
+        # G-9: the test lock is busy (the agent runs tests) -> the gate skips with a note, never a block
+        repo = setup(Path(t) / "g3", {**cfg, "stop_wait": 10})
+        (repo / "src" / "app.py").write_text("x = 2\n")
+        (repo / "mode.txt").write_text("fail")
+        holder = subprocess.Popen([sys.executable, str(LOCK), "--", sys.executable, "-c", "import time; time.sleep(5)"],
+                                  cwd=repo, env={**os.environ, "CLAUDE_PROJECT_DIR": str(repo)})
+        time.sleep(1)
+        r = hook(repo, QG_LOCK_WAIT="1")
+        holder.wait(timeout=20)
+        check(blocked(r) is None and runs(repo) == 0 and "lock" in r.stderr.lower(),
+              f"G-9: a busy test lock -> skipped with a note: {runs(repo)} {r.stdout}{r.stderr}")
 
     # the gate state in plain language (tf doctor, session start)
     def status(repo, *flags, **env):
