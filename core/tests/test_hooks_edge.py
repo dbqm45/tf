@@ -196,7 +196,7 @@ def test_quality_gate(tmp: Path) -> None:
     git(repo, "stash", "-q")
     git(repo, "checkout", "-q", "--detach")
     git(repo, "stash", "pop", "-q")
-    r = run("quality_gate.py", {"hook_event_name": "SubagentStop"}, project)
+    r = run("quality_gate.py", {"hook_event_name": "Stop"}, project)   # SubagentStop runs no tests by default
     check('"block"' in r.stdout, f"quality_gate: a detached HEAD with a red change → block: {r.stdout[:80]!r}")
 
 
