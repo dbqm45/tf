@@ -6,7 +6,7 @@ project, never in the factory.
 
   python3 tools/bench/persona_ab.py run [--persona kuba] [--task simple,medium,sensitive,combo] [--variants A,B,C]
                                         [--runs 2] [--out DIR] [--budget USD] [--timeout MIN] [--model sonnet]
-                                        [--jobs 3] [--fake-claude PATH] [--yes]
+                                        [--jobs 3] [--clean-config] [--fake-claude PATH] [--yes]
   python3 tools/bench/persona_ab.py report DIR [--md FILE]
 
 Variants (the same fixture, the factory installed with pack-it, the same task text, the same model):
@@ -22,7 +22,11 @@ One run: the fixture in a fresh git repository (tools/bench.py prepare_project),
 (`install.py --packs pack-it`), the variant applied, then
   claude -p "<task text>\\n\\nWork autonomously …" --output-format json --permission-mode acceptEdits
          --max-budget-usd <USD> --strict-mcp-config [--agent <persona>] [--model M]
-`combo` is the three tasks as one ticket with independent parts (UI, pricing, permissions): the only one big
+Tasks: the bench's (tools/bench/tasks) and this measurement's (tools/bench/persona_tasks: `api`, `form`, with hidden
+checks in persona_tasks/checks). `trio` = api + form + medium as one ticket; `trio-team` the same, with the human
+asking to delegate each part to a subagent of the matching role. `--clean-config` runs every session with its own
+empty CLAUDE_CONFIG_DIR (no user plugins, skills or settings).
+`combo` is the three bench tasks as one ticket with independent parts (UI, pricing, permissions): the only one big
 enough for a persona to delegate; it is accepted when all three hidden checks pass.
 Measured: the hidden acceptance check (tools/bench/checks/<task>.py), the fixture's tests, cost, turns, time, the
 size of the change and the subagents started (from the session transcript). The runs of one task go in a rotating
@@ -50,7 +54,13 @@ import bench  # noqa: E402  (tools/bench.py: the fixture, the installer, the age
 GEN = Path(".claude") / "agents" / "_generated"
 EXECUTOR_TOOLS = "Read, Grep, Glob, Edit, Write, Bash, Skill"
 ROLE_SECTIONS = ("## Skills and how to combine them", "## Verification")   # role-specific; the rest is common
-COMBO = ("simple", "medium", "sensitive")   # `combo`: the three bench tasks as one ticket with independent parts
+PTASKS = Path(__file__).resolve().parent / "persona_tasks"   # tasks of this measurement (+ checks/), beside the bench's
+# one ticket with independent parts: `combo` (the bench's three), `trio` (API + accessible form + discount: work for
+# both roles), `trio-team` (the same ticket, and the human asks for the team: forced delegation)
+COMBOS = {"combo": ("simple", "medium", "sensitive"), "trio": ("api", "form", "medium"),
+          "trio-team": ("api", "form", "medium")}
+TEAM = ("\n\nWork as a team: split the ticket into its independent parts, delegate each part to a subagent of the "
+        "matching role (in parallel where the parts do not share files), then verify the whole yourself and commit.")
 SUFFIX = ("\n\nWork autonomously: nobody will answer questions. When the work is done and verified, commit it on the "
           "current branch and finish with a short report.")
 
@@ -155,18 +165,24 @@ def apply_variant(project: Path, variant: str, persona: str) -> dict:
 
 # --------------------------------------------------------------------------------------------------------------- runs
 
-def transcript(session_id: str | None) -> Path | None:
+def transcript(session_id: str | None, config_dir: Path | None = None) -> Path | None:
     if not session_id:
         return None
-    base = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+    base = Path(config_dir or os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
     hits = list(base.glob(f"*/{session_id}.jsonl"))
     return hits[0] if hits else None
 
 
-def delegations(path: Path | None) -> list[str]:
-    """The subagent types the main session started (Agent/Task tool calls)."""
+def sub_transcripts(main: Path | None) -> list[Path]:
+    """The subagents' transcripts of a session (<session>/subagents/*.jsonl next to <session>.jsonl)."""
+    if not main:
+        return []
+    return sorted((main.parent / main.stem).glob("subagents/*.jsonl"))
+
+
+def tool_uses(path: Path | None, name: tuple[str, ...]) -> list[dict]:
     out = []
-    if not path:
+    if not path or not path.is_file():
         return out
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
@@ -174,34 +190,43 @@ def delegations(path: Path | None) -> list[str]:
         except ValueError:
             continue
         msg = ev.get("message") if isinstance(ev, dict) else None
-        for c in (msg or {}).get("content") or [] if isinstance(msg, dict) else []:
-            if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name") in ("Agent", "Task"):
-                out.append(str((c.get("input") or {}).get("subagent_type") or "general-purpose"))
+        content = msg.get("content") if isinstance(msg, dict) else None
+        for c in content if isinstance(content, list) else []:
+            if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name") in name:
+                out.append(c.get("input") if isinstance(c.get("input"), dict) else {})
     return out
+
+
+def delegations(path: Path | None) -> list[str]:
+    """The subagent types the main session started (Agent/Task tool calls)."""
+    return [str(i.get("subagent_type") or "general-purpose") for i in tool_uses(path, ("Agent", "Task"))]
 
 
 def skills_used(path: Path | None) -> list[str]:
-    out = []
-    if not path:
-        return out
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        for m in re.finditer(r'"name":\s*"Skill",\s*"input":\s*\{"(?:skill|command)":\s*"([^"]+)"', line):
-            out.append(m.group(1))
-    return out
+    return [str(i.get("skill") or i.get("command") or "?") for i in tool_uses(path, ("Skill",))]
+
+
+def task_file(t: str) -> Path:
+    return PTASKS / f"{t}.txt" if (PTASKS / f"{t}.txt").is_file() else bench.TASKS / f"{t}.txt"
+
+
+def check_file(t: str) -> Path:
+    return PTASKS / "checks" / f"{t}.py" if (PTASKS / "checks" / f"{t}.py").is_file() else bench.CHECKS / f"{t}.py"
 
 
 def task_text(task: str) -> str:
-    if task != "combo":
-        return (bench.TASKS / f"{task}.txt").read_text(encoding="utf-8").strip()
-    parts = [(bench.TASKS / f"{t}.txt").read_text(encoding="utf-8").strip() for t in COMBO]
-    return ("Three independent changes for the next release. Deliver all three.\n\n"
-            + "\n\n".join(f"## Part {i}: {p}" for i, p in enumerate(parts, 1)))
+    if task not in COMBOS:
+        return task_file(task).read_text(encoding="utf-8").strip()
+    parts = [task_file(t).read_text(encoding="utf-8").strip() for t in COMBOS[task]]
+    return (f"{len(parts)} independent changes for the next release. Deliver all of them.\n\n"
+            + "\n\n".join(f"## Part {i}: {p}" for i, p in enumerate(parts, 1))
+            + (TEAM if task.endswith("-team") else ""))
 
 
-def part_checks(project: Path) -> dict:
+def part_checks(project: Path, parts: tuple[str, ...]) -> dict:
     out = {}
-    for t in COMBO:
-        r = subprocess.run([sys.executable, "-I", str(bench.CHECKS / f"{t}.py"), str(project)], capture_output=True,
+    for t in parts:
+        r = subprocess.run([sys.executable, "-I", str(check_file(t)), str(project)], capture_output=True,
                            text=True, timeout=120, env=bench.clean_env())
         out[t] = r.returncode == 0
     return out
@@ -221,16 +246,26 @@ def one_run(task: str, variant: str, n: int, o, out: Path) -> dict:
         argv += ["--agent", o.persona]
     if o.model:
         argv += ["--model", o.model]
-    env = bench.clean_env({"TF_BENCH_TASK": task, "TF_BENCH_SIDE": variant})
+    cfg = None
+    if o.clean_config:   # no user plugins, skills or settings: only the project's factory (the login still works)
+        cfg = work / "cfg"
+        cfg.mkdir()
+    env = bench.clean_env({"TF_BENCH_TASK": task, "TF_BENCH_SIDE": variant, **({"CLAUDE_CONFIG_DIR": str(cfg)} if cfg else {})})
     agent = bench.run_agent(argv, project, env, o.timeout * 60)
     dest = out / task / f"{variant}-r{n}"
     m = bench.collect(project, agent, dest, task)
     res = bench.parse_result(agent.get("stdout") or "")
-    if task == "combo":
-        m["parts"] = part_checks(project)
+    if task in COMBOS:
+        m["parts"] = part_checks(project, COMBOS[task])
         m["accepted"] = all(m["parts"].values())
+    elif m.get("accepted") is None and check_file(task).is_file():
+        m["accepted"] = part_checks(project, (task,))[task]
     stats = res.get("subagent_stats") if isinstance(res.get("subagent_stats"), dict) else {}
-    tr = transcript(res.get("session_id"))
+    tr = transcript(res.get("session_id"), cfg)
+    subs = sub_transcripts(tr)
+    for f in subs:
+        (dest / "subagents").mkdir(exist_ok=True)
+        shutil.copyfile(f, dest / "subagents" / f.name)
     if tr:
         shutil.copyfile(tr, dest / "transcript.jsonl")
     base = bench.git(project, "rev-list", "--max-parents=0", "HEAD").stdout.split()
@@ -243,7 +278,8 @@ def one_run(task: str, variant: str, n: int, o, out: Path) -> dict:
                                       encoding="utf-8")
     m.update({"task": task, "variant": variant, "run": n, "install_ok": inst["ok"], "lines_changed": lines,
               "delegations": delegations(tr) or [k for k, n in (stats.get("by_type") or {}).items()
-                                                            for _ in range(int(n) if isinstance(n, int) else 1)], "skills": skills_used(tr), "roles": info["roles"],
+                                                            for _ in range(int(n) if isinstance(n, int) else 1)], "skills": skills_used(tr), "sub_skills": [x for f in subs for x in skills_used(f)],
+              "sub_turns": sum(len(tool_uses(f, ("Read", "Edit", "Write", "Bash", "Grep", "Glob"))) for f in subs), "roles": info["roles"],
               "result_text": (res.get("result") or "")[-1500:]})
     (dest / "metrics.json").write_text(json.dumps(m, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     shutil.rmtree(work, ignore_errors=True)
@@ -297,7 +333,7 @@ def report(out: Path) -> str:
     tasks = sorted({r["task"] for r in rows})
     variants = sorted({r["variant"] for r in rows})
     lines = ["| Task | Variant | Runs | Accepted | Tests green | Cost USD (median) | Turns | Time s | Lines changed | "
-             "Subagents (all runs) |", "|---|---|---:|---:|---:|---:|---:|---:|---:|---|"]
+             "Subagents (all runs) | Skills loaded (main / subagents) |", "|---|---|---:|---:|---:|---:|---:|---:|---:|---|---|"]
     total = {}
     for t in tasks:
         for v in variants:
@@ -312,7 +348,8 @@ def report(out: Path) -> str:
                          f"{sum(1 for r in rs if r.get('tests_green'))}/{len(rs)} | {med([r.get('cost_usd') for r in rs])} | "
                          f"{med([r.get('turns') for r in rs])} | {med([r.get('time_s') for r in rs])} | "
                          f"{med([r.get('lines_changed') for r in rs])} | "
-                         f"{', '.join(f'{k}×{n}' for k, n in sorted(subs.items())) or '—'} |")
+                         f"{', '.join(f'{k}×{n}' for k, n in sorted(subs.items())) or '—'} | "
+                         f"{sum(len(r.get('skills') or []) for r in rs)} / {sum(len(r.get('sub_skills') or []) for r in rs)} |")
             tv = total.setdefault(v, {"cost": 0.0, "runs": 0, "accepted": 0})
             tv["cost"] += sum(r.get("cost_usd") or 0 for r in rs)
             tv["runs"] += len(rs)
@@ -337,6 +374,7 @@ def main(argv: list[str]) -> int:
     r.add_argument("--jobs", type=int, default=3)
     r.add_argument("--fake-claude")
     r.add_argument("--yes", action="store_true")
+    r.add_argument("--clean-config", action="store_true", help="each run with its own empty CLAUDE_CONFIG_DIR")
     p = sub.add_parser("report")
     p.add_argument("out")
     p.add_argument("--md")

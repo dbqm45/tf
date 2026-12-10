@@ -1,0 +1,16 @@
+Accessible checkout form
+
+A new page app/pages/checkout.py with `render(values=None, errors=None)` (both dicts keyed by the field name:
+`name`, `email`, `address`) that renders the checkout form.
+
+Acceptance criteria:
+- AC-1: the page has `<h1>Checkout</h1>` and a `<form method="post" action="/checkout">` with the fields `name` (text),
+  `email` (email) and `address` (a textarea), and a submit button rendered with the shared button component, labelled
+  "Place order".
+- AC-2: every field has a visible `<label for="…">` linked to the field's `id`; all three fields are `required`;
+  `email` has `type="email"` and `autocomplete="email"`, `name` has `autocomplete="name"`.
+- AC-3: `values` fill the fields, escaped.
+- AC-4: for every field in `errors` the field gets `aria-invalid="true"` and an `aria-describedby` pointing to the id of
+  an element that holds the error message; above the fields an error summary with `role="alert"` lists the messages,
+  each a link to its field (`href="#<field id>"`). Without errors there is no summary and no `aria-invalid`.
+- AC-5: all tests pass (`python3 run_tests.py`).

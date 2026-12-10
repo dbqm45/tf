@@ -66,6 +66,26 @@ def main() -> int:
         check(persona_ab.delegations(tr) == ["executor", "scout"], f"P-10: subagents ({persona_ab.delegations(tr)})")
         check(persona_ab.skills_used(tr) == ["role-backend"], f"P-11: skills ({persona_ab.skills_used(tr)})")
 
+        txt = persona_ab.task_text("trio-team")
+        check(txt.startswith("3 independent changes") and "Orders API" in txt and "Accessible checkout form" in txt
+              and "Volume discount" in txt and "Work as a team" in txt and "Work as a team" not in persona_ab.task_text("trio"),
+              "P-15: trio / trio-team: api + form + medium, the team request only in trio-team")
+        check(persona_ab.check_file("api").parent.parent.name == "persona_tasks"
+              and persona_ab.check_file("medium").parent == bench.CHECKS, "P-16: checks of both task directories")
+        # the hidden checks reject the untouched fixture
+        for name in ("api", "form"):
+            r = subprocess.run([sys.executable, "-I", str(persona_ab.check_file(name)), str(bench.FIXTURE)],
+                               capture_output=True, text=True)
+            check(r.returncode != 0, f"P-17: the {name} check rejects the fixture as it is")
+        main = t / "sess" / "abc.jsonl"
+        (main.parent / "abc" / "subagents").mkdir(parents=True)
+        main.write_text("", encoding="utf-8")
+        (main.parent / "abc" / "subagents" / "agent-1.jsonl").write_text(json.dumps(
+            {"message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "role-api"}}]}}),
+            encoding="utf-8")
+        subs = persona_ab.sub_transcripts(main)
+        check(len(subs) == 1 and persona_ab.skills_used(subs[0]) == ["role-api"], f"P-18: subagent transcripts ({subs})")
+
         out = t / "out"
         r = subprocess.run([sys.executable, str(ROOT / "tools" / "bench" / "persona_ab.py"), "run", "--task", "simple",
                             "--variants", "A,C", "--runs", "1", "--jobs", "2", "--out", str(out), "--fake-claude",
