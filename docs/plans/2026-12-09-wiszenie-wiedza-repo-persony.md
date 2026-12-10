@@ -168,9 +168,16 @@ Efekt (inwentaryzacja): ≈36 agentów zamiast 96, ≈2200 linii powtórzonych p
 w kontekście sesji.
 
 ### Pomiar przed przełączeniem domyślnych
-A/B na scenariuszach z `docs/evals` (persona + wykonawca persony vs sesja ogólna + `executor` + `role-*`): jakość
-wyniku, liczba tur, koszt. **Płatny — tylko za zgodą człowieka.** Do pomiaru oba warianty żyją obok siebie (flaga
-w `.tf/config`), domyślny zostaje dzisiejszy.
+[zrobione 2026-12-10: `docs/evals/2026-12-10-pomiar-person-abc.md`, 36 przebiegów, A = dziś, B = persona-preset
++ `executor` + `role-*`, C = sesja ogólna bez persony.]
+- **Jakość:** taka sama we wszystkich wariantach (akceptacja 36/36, ślepa ocena w szumie).
+- **Koszt:** B kosztuje tyle co A, C ok. 16% więcej, bo sesja ogólna niesie więcej narzędzi. Persona jako preset
+  się opłaca, sesja „goła” nie.
+- **Delegacja i skille:** nikt nie delegował do wykonawców i nie załadowano żadnego skilla. Pomiar nie rozstrzyga
+  więc zamiany wykonawców; pokazuje tylko, że na małych zadaniach nic nie kosztuje.
+- **Kierunek:** zostaje kierunek B (presety + `executor` + `role-*`), nie C. Przed przełączeniem domyślnych trzeba
+  jeszcze zmierzyć B na zadaniach z delegacją (pętla `/tf-task`, większe repo, zadania wymagające wiedzy ze skilli).
+  Ten pomiar jest płatny, tylko za zgodą człowieka.
 
 ### Wpływ na Suite
 - **Przenośność:** skille w Markdownie (standard SKILL.md) przenoszą się łatwiej niż subagenci Claude Code
@@ -196,8 +203,9 @@ Nowe pola tylko dodawane (`1.0` → `1.1`); test S1 pilnuje, że `metadata` nie 
    Najtańsze, najbardziej boli, warunek sposobu 2.
 2. **`tf init` z `repo-*`**, zaprojektowane pod S5 i przekrój repozytoriów (wiedza o repo jako skille — ten sam
    kierunek co część 3).
-3. **Skille ról + wspólny wykonawca** obok dzisiejszych wykonawców, pomiar A/B (za zgodą), dopiero potem presety
-   person jako domyślne + pola `persona`/`role` w kontrakcie.
+3. **Skille ról + wspólny wykonawca** obok dzisiejszych wykonawców. Pomiar A/B/C na małych zadaniach jest zrobiony
+   (2026-12-10). Przed przełączeniem: pomiar B na zadaniach z delegacją, potem presety person jako domyślne i pola
+   `persona`/`role` w kontrakcie.
 
 Każdy krok to osobny PR z TDD.
 
@@ -206,13 +214,15 @@ Każdy krok to osobny PR z TDD.
 2. `agents_pause`: tylko narzędzia zmieniające stan, czy dalej wszystkie?
 3. `repo-*`: commit do repo (rekomendacja) czy generowane u każdego?
 4. Prefiks i miejsce: `repo-*` w `.claude/skills/` (rekomendacja) czy osobny plugin?
-5. Persony: presety + skille ról + wspólny wykonawca (rekomendacja) zamiast `<persona>-<rola>`? Zgoda na płatny pomiar A/B?
+5. Persony: presety + skille ról + wspólny wykonawca (kierunek B; pomiar 2026-12-10 nie pokazał straty) zamiast
+   `<persona>-<rola>`? Zgoda na drugi płatny pomiar, na zadaniach z delegacją?
 6. Kontrakt `suite-run` 1.1: zakres pól i poziomy (zwłaszcza stack i wersje jako `metadata`).
 
 ## Ryzyka
 - **Bramka w tle przepuści czerwony kod do następnej tury:** wynik musi wrócić najpóźniej przy następnym Stop
   i przed PR (`verify --full` w pętli zostaje).
 - **Wygenerowane skille, które się nie uruchamiają:** słaby opis = martwy skill; `skill_gate` i pomiar włączania.
+  W pomiarze person (2026-12-10) w 36 przebiegach nie załadowano żadnego skilla.
 - **Za dużo skilli w kontekście:** opisy wszystkich skilli wiszą w kontekście; `repo-*` ograniczone do kilku,
   w monorepo podział po pakietach zamiast jednego wielkiego.
 - **Wyciek treści do Suite:** wiedza o repo poza stackiem i wersjami to treść, tylko `summary`/`full`.
