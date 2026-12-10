@@ -784,7 +784,14 @@ def cmd_doctor(fix: bool, repo: str | None) -> int:
                            encoding="utf-8", errors="replace", env={**os.environ, "CLAUDE_PROJECT_DIR": str(Path.cwd())})
         if h.stdout.strip():
             print(h.stdout.strip())
-    models = Path(".tf") / "factory" / "model_check.py"
+    timing = Path(".claude") / "hooks" / "hook_timing.py"
+    if timing.is_file():   # hooks the session waited for (plan 2026-12-09, step 1) — a warning, the result unchanged
+        h = subprocess.run([sys.executable, str(timing), "--summary", "--days", "7"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                           env={**os.environ, "CLAUDE_PROJECT_DIR": str(Path.cwd())})
+        if h.stdout.strip():
+            print(h.stdout.strip())
+    models =Path(".tf") / "factory" / "model_check.py"
     if models.is_file():   # model names in the configuration (step H20) — information, does not change the doctor result
         m = subprocess.run([sys.executable, str(models)], capture_output=True, text=True, encoding="utf-8",
                            errors="replace", env={**os.environ, "CLAUDE_PROJECT_DIR": str(Path.cwd())})

@@ -117,6 +117,13 @@ Scripts that Claude Code runs at events, independently of the model's decisions:
 
 The guards block an action also when the hook itself fails. The state of the hooks: `python3 .tf/factory/hooks_status.py`.
 
+## The session hangs on "running stop hooks" — which hook is it?
+Every factory hook records how long it took in `.tf/logs/hook-timings.jsonl` (time, hook, event, tool and duration;
+nothing of the hook input). `tf doctor` names the hooks with a call of 5 s or more in the last 7 days, slowest first;
+`python3 .claude/hooks/hook_timing.py --report` lists every hook with its number of calls, p95 and maximum. The usual
+suspect is `quality_gate`: with `.claude/quality-gate.json` it runs the tests at the end of a turn and of a subagent.
+`TF_HOOK_TIMING=0` turns the log off.
+
 ## How isolated is the agent from the rest of my computer?
 The `isolation` key chooses the level: `basic` (permissions and hooks only — not isolation), `sandbox` (the default:
 Claude Code's sandbox limits the files and the network of commands) or `container` (the session in a container with

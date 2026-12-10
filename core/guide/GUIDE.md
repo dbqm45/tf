@@ -270,6 +270,9 @@ machine without your credentials.
   information leaking between agents. When a hook fails, the action is blocked (`onFailure: "block"`). A hook's own
   error (e.g. corrupted state data) does not stop the work, but goes to `.tf/logs/hook-errors.jsonl`, and `tf doctor`
   shows a summary of the last 7 days — then that hook's protection may not have worked.
+- **Hook timings:** every hook records its duration in `.tf/logs/hook-timings.jsonl` (no input content); `tf doctor`
+  names the hooks that made the session wait 5 s or more in the last 7 days, and
+  `python3 .claude/hooks/hook_timing.py --report` lists them all (`TF_HOOK_TIMING=0` turns the log off).
 - **The autonomy policy:** the operations at which `guard_bash` asks a human have named types: `dependency_add`,
   `prod_command`, `destructive_sql`, `infra_change`, `publish`, `git_push`, `persistence`, `data_upload`, `sudo`.
   In `.tf/config/config.yaml` (`autonomy.operations`) you can change `confirm` (ask) to `deny` (block), e.g.

@@ -16,7 +16,9 @@ kolejność i decyzje do podjęcia.
 ## 1. Wiszenie na końcu tury
 
 ### Stan (sprawdzony w kodzie 2026-12-09)
-Hooki na `Stop` w `core/settings.json`, uruchamiane po kolei, z limitem czasu:
+Hooki na `Stop` w `core/settings.json`, z limitem czasu. Claude Code uruchamia pasujące hooki jednego zdarzenia
+równolegle, więc koniec tury trwa tyle, co najwolniejszy z nich [wg dokumentacji Claude Code; niezweryfikowane
+w tej sesji]:
 
 | Hook | Limit | Co robi |
 |---|---|---|
@@ -37,16 +39,19 @@ Na `SubagentStop`: `log_usage` (async), `jev_guard` (15 s) i znowu `quality_gate
 - Bramka pomija testy, gdy kod się nie zmienił, gdy zmieniła się tylko dokumentacja i w aktywnym przebiegu
   `/tf-task`. Poza `/tf-task` każda tura ze zmianą kodu to pełne testy albo `related`.
 
-**Drugi rząd:** hooki sieciowe są ograniczone do ok. 4 s na wywołanie, ale idą synchronicznie i sumują się
-(`suite_flush` + `run_report` na każdym Stop, `agents_pause` przed narzędziem raz na minutę). To niezgodne z zasadą
+**Drugi rząd:** hooki sieciowe są ograniczone do ok. 4 s na wywołanie, ale idą synchronicznie
+(`suite_flush` i `run_report` na każdym Stop, `agents_pause` przed narzędziem raz na minutę). To niezgodne z zasadą
 planu Suite: „wysyłka nigdy nie blokuje sesji”.
 
 **Brak pomiaru:** nie ma dziennika czasu hooków. `.tf/logs/quality-gate-runs.jsonl` zapisuje tylko czas samych
 testów, `hook-errors.jsonl` tylko błędy. Nie da się dziś powiedzieć, który hook trzyma sesję.
 
 ### Propozycja
-1. **Pomiar (najpierw).** Wspólny wrapper albo dekorator w hookach zapisuje do `.tf/logs/hook-timings.jsonl`:
-   czas, hook, zdarzenie, czas trwania, wynik (bez treści). `tf doctor` pokazuje najwolniejsze hooki z 7 dni.
+1. **Pomiar (najpierw).** [zrobione 2026-12-10] Każdy hook woła `hook_timing.track()` w bloku `__main__`; przy
+   wyjściu zapisuje do `.tf/logs/hook-timings.jsonl` czas, hook, zdarzenie, narzędzie i czas trwania w ms (bez
+   treści; tylko prawdziwe wywołanie hooka, nie `--status`). `tf doctor` pokazuje hooki z wywołaniem ≥ 5 s z 7 dni,
+   `hook_timing.py --report` wszystkie. Nie liczy startu interpretera (przed `track()`); wyniku hooka (blokada)
+   nie zapisuje — blokady są w `hook-blocks.jsonl`.
 2. **Bramka testów:**
    - zdjąć z `SubagentStop` domyślnie (opcja `"subagent": "related"` albo `"full"` w `quality-gate.json`);
    - krótki budżet na `Stop` (np. 120 s, ustawiany); dłuższy zestaw idzie w tle, a wynik trafia do następnej tury

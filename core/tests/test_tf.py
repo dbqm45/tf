@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 os.environ["TF_NO_PLUGIN_REGISTER"] = "1"   # installs here never call the real Claude Code CLI (plugin_register.py)
 
@@ -267,6 +268,15 @@ def main() -> int:
                        env=denv, capture_output=True, text=True)
         r = subprocess.run([sys.executable, str(CTF), "doctor"], cwd=doc, env=denv, capture_output=True, text=True)
         check("scanner off by decision" not in r.stdout, f"CTF-13e: the decision withdrawn — no warning: {r.stdout}")
+        # CTF-13f: slow hooks from the timing log (.tf/logs/hook-timings.jsonl) — a warning, the exit code unchanged
+        shutil.copy(ROOT / ".claude" / "hooks" / "hook_timing.py", doc / ".claude" / "hooks" / "hook_timing.py")
+        (doc / ".tf" / "logs").mkdir(parents=True, exist_ok=True)
+        (doc / ".tf" / "logs" / "hook-timings.jsonl").write_text(json.dumps(
+            {"ts": time.time() - 60, "hook": "quality_gate", "event": "Stop", "ms": 412_000}) + "\n", encoding="utf-8")
+        r = subprocess.run([sys.executable, str(CTF), "doctor"], cwd=doc, env=denv, capture_output=True, text=True)
+        check(r.returncode == 0 and "⚠ slow hooks" in r.stdout and "quality_gate (Stop)" in r.stdout,
+              f"CTF-13f: doctor names the slow hook: {r.returncode} {r.stdout}{r.stderr}")
+        (doc / ".tf" / "logs" / "hook-timings.jsonl").unlink()
         # CTF-14: a missing factory file the factory needs (here a script of a skill that stays) is an error with the
         # fix named; a skill deleted as a whole is not; --fix re-applies the version (the update restores the file)
         shutil.copy(ROOT / ".tf" / "factory" / "install.py", doc / ".tf" / "factory" / "install.py")
