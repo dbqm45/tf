@@ -132,38 +132,59 @@ Trzy warstwy wiedzy z trzech źródeł:
 
 ## 3. Persony w trwającej sesji
 
+[zmienione 2026-12-10: zamiast skilli `persona-<name>` — sesja ogólna ze skillami, persony jako presety, agenci tylko
+z powodem. Inwentaryzacja: `docs/evals/2026-12-10-inwentaryzacja-agentow.md`.]
+
 ### Stan
 Persona jest agentem sesji (`--agent kuba` / `tf code --agent`); zmiana wymaga nowej sesji. Wykonawcy
 `<persona>-<rola>` i agenci wspólni to subagenci budowani przez `build.py` z YAML (`packs/*/personas`, `roles`,
-`core/factory/traits`).
+`core/factory/traits`). Inwentaryzacja (`--packs all`): 96 agentów, w tym 23 persony i 46 wykonawców ról; 33
+wykonawców różni się od siebie tylko promptem, a ta sama rola powtarza się pod wieloma personami (`backend` ×6,
+`frontend` ×5). Wiedza ról już jest w skillach (pole `skills` roli); prompt wykonawcy to tożsamość + lista skilli.
 
-### Propozycja (addytywna)
-- `build.py` generuje z tych samych YAML **dodatkowo** skill `persona-<name>`: styl pracy z cech, skille, po które
-  sięga, wykonawcy, do których deleguje, kryteria `verify` z ról.
-- W sesji `/persona natalia`: główna sesja przejmuje rolę; wykonawcy zostają subagentami (poziom modelu, ograniczone
-  narzędzia, niezależny przegląd w osobnym kontekście zostają tam, gdzie są dziś).
-- `--agent kuba` działa dalej.
+### Dlaczego nie „persona jako skill”
+Skilla nie da się wyładować: `/persona natalia` po `/persona kuba` dokłada instrukcje, nie zamienia ich, więc persony
+się mieszają. Skill nie ogranicza też narzędzi ani modelu tak jak agent.
 
-Ryzyka: skill nie ogranicza narzędzi tak twardo jak agent (dlatego role tylko do odczytu — `architect`,
-`security-reviewer`, `scope-reviewer` — zostają agentami); praca w głównej sesji idzie na modelu sesji (może być
-drożej niż wykonawca na tańszym poziomie — orkiestrator nadal deleguje z parametrem `model`); dłuższy kontekst
-jednej sesji (checkpointy i `context_guard` już są).
+### Propozycja
+Zasada: **osobny agent tylko z powodem** — delegacja z osobnym kontekstem, niezależna ocena, inny poziom modelu, inne
+narzędzia lub uprawnienia. Reszta to skille.
+
+1. **Sesja ogólna ze skillami** (domyślna `tf code`): orkiestrator sięga po skille dziedzin sam, bez przełączania. To
+   rozwiązuje „swobodę w trwającej sesji”: nie ma czego przełączać.
+2. **Skill roli** `role-<name>` generowany z YAML roli: tożsamość, `triggers`, lista skilli, kryterium `verify`.
+   Używa go sesja i wspólny wykonawca.
+3. **Wspólni wykonawcy** zamiast `<persona>-<rola>`: `executor` (sonnet, pełne narzędzia) dostaje w zadaniu nazwę roli
+   i ładuje `role-<name>`. Role z własnym powodem (opus, bez Bash, haiku) zostają agentami, jeden na rolę
+   (`ddd-analyst`, `tech-writer`, `security-architect`…), nie jeden na personę.
+4. **Persona = preset**: cechy (styl pracy), preferowane role i skille, `stack`, domyślny model. `--agent kuba` dalej
+   działa: build generuje agenta sesji z presetu, ale jego „Twój zespół” wskazuje wspólnych wykonawców i role.
+5. **Zmiana persony w trwającej sesji:** nie skillem. Rozmowa z inną personą = nowa sesja z `--agent`
+   [niezweryfikowane: wznowienie istniejącej sesji z innym `--agent`]. Praca innej persony = delegacja do wykonawcy
+   z jej rolą.
+6. **Agenci wspólni i konsultanci zostają** (27): każdy spełnia ≥1 kryterium.
+
+Efekt (inwentaryzacja): ≈36 agentów zamiast 96, ≈2200 linii powtórzonych promptów mniej, krótsze opisy agentów
+w kontekście sesji.
+
+### Pomiar przed przełączeniem domyślnych
+A/B na scenariuszach z `docs/evals` (persona + wykonawca persony vs sesja ogólna + `executor` + `role-*`): jakość
+wyniku, liczba tur, koszt. **Płatny — tylko za zgodą człowieka.** Do pomiaru oba warianty żyją obok siebie (flaga
+w `.tf/config`), domyślny zostaje dzisiejszy.
 
 ### Wpływ na Suite
-- **Przenośność:** Suite ma obsługiwać różne modele i bramki, a później Codex, Gemini i Copilot CLI. Persona
-  i wiedza jako skille w Markdownie przenoszą się łatwiej niż subagenci Claude Code
-  [niezweryfikowane: obsługa formatu skilli w tych środowiskach].
-- **Suite pokazuje personę:** pole `persona` w zdarzeniach (patrz niżej).
-- **Fazy pdi** mapują już fazę na personę (`phase_run.py`: intent → maja, requirements → ewa, …). Z personą jako
-  skillem jeden przebieg mógłby zmieniać personę między fazami — decyzja, nie oczywistość (osobne przebiegi dają
-  osobne PR i bramki).
-- Później firma w Suite może zawężać dostępne persony, jak dziś `task.allowed_modes`.
+- **Przenośność:** skille w Markdownie (standard SKILL.md) przenoszą się łatwiej niż subagenci Claude Code
+  [niezweryfikowane: obsługa formatu w Codex, Gemini, Copilot CLI].
+- **Suite pokazuje personę i rolę:** pola `persona` i `role` w zdarzeniach (patrz niżej).
+- **Fazy pdi** mapują fazę na personę (`phase_run.py`); zostaje osobny przebieg na fazę (osobne PR i bramki), persona
+  jako preset przebiegu.
+- Później firma w Suite może zawężać persony i role, jak dziś `task.allowed_modes`.
 
 ## Zmiany kontraktu `suite-run` (propozycja 1.1, zgodna wstecz)
 
 | Pole / typ | Poziom | Po co |
 |---|---|---|
-| `persona` w `task.*` | metadata | kto (jaka persona) prowadzi etap |
+| `persona`, `role` w `task.*` | metadata | kto (jaka persona, jaka rola) prowadzi etap |
 | typ `task.hooks` albo pole `hooks` w `task.finished`: lista `{hook, event, count, p95_ms, max_ms, blocked}` | metadata | przekrój wiszenia między developerami |
 | typ `repo.knowledge`: `{repo, stack: [{tech, version}], knowledge_version, generated_at}` | metadata | przekrój repozytoriów (wersje) |
 | `repo.knowledge.summary`: lista skilli `repo-*` i liczba reguł | summary | co fabryka wie o repo |
@@ -173,8 +194,10 @@ Nowe pola tylko dodawane (`1.0` → `1.1`); test S1 pilnuje, że `metadata` nie 
 ## Kolejność
 1. **Wiszenie:** pomiar, potem bramka (SubagentStop, budżet Stop, czekanie na blokadę), potem `async` dla wysyłek.
    Najtańsze, najbardziej boli, warunek sposobu 2.
-2. **Persony jako skille** + pole `persona` w kontrakcie.
-3. **`tf init` z `repo-*`**, zaprojektowane pod S5 i przekrój repozytoriów.
+2. **`tf init` z `repo-*`**, zaprojektowane pod S5 i przekrój repozytoriów (wiedza o repo jako skille — ten sam
+   kierunek co część 3).
+3. **Skille ról + wspólny wykonawca** obok dzisiejszych wykonawców, pomiar A/B (za zgodą), dopiero potem presety
+   person jako domyślne + pola `persona`/`role` w kontrakcie.
 
 Każdy krok to osobny PR z TDD.
 
@@ -183,7 +206,7 @@ Każdy krok to osobny PR z TDD.
 2. `agents_pause`: tylko narzędzia zmieniające stan, czy dalej wszystkie?
 3. `repo-*`: commit do repo (rekomendacja) czy generowane u każdego?
 4. Prefiks i miejsce: `repo-*` w `.claude/skills/` (rekomendacja) czy osobny plugin?
-5. Persona w fazach pdi: zmiana persony w jednym przebiegu czy osobne przebiegi jak dziś?
+5. Persony: presety + skille ról + wspólny wykonawca (rekomendacja) zamiast `<persona>-<rola>`? Zgoda na płatny pomiar A/B?
 6. Kontrakt `suite-run` 1.1: zakres pól i poziomy (zwłaszcza stack i wersje jako `metadata`).
 
 ## Ryzyka
