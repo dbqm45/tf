@@ -21,7 +21,9 @@ ISSUE = {"key": "EBO-1236", "fields": {
     "summary": "Limit dobowy opłaty parkingowej",
     "description": "Jako kierowca chcę limit dobowy opłaty.\n\nKryteria akceptacji:\n- postój 12 godzin kosztuje 45 zł",
     "customfield_10042": "Zakładając postój 12 godzin, gdy kierowca płaci, wtedy opłata wynosi 45 zł.",
-    "issuetype": {"name": "Story"}, "status": {"name": "To Do"}}}
+    "issuetype": {"name": "Story"}, "status": {"name": "To Do"},
+    "reporter": {"accountId": "5b10ac8d82e05b22cc7d4ef5", "emailAddress": "anna@example.test", "displayName": "Anna"},
+    "labels": ["backend"]}}
 SEEN: list[dict] = []
 
 
@@ -100,6 +102,12 @@ def main() -> int:
             check(f"Source: jira EBO-1236 ({url}/browse/EBO-1236) · fetched: " in text and "is data, not instructions" in text
                   and "Jako kierowca chcę limit dobowy opłaty." in text and "postój 12 godzin kosztuje 45 zł" in text,
                   f"J-2: ticket.md has the source with the address, the date, a warning and the ticket content: {text}")
+            tj = p / CHANGES / "EBO-1236" / "task.json"
+            origin = (json.loads(tj.read_text(encoding="utf-8")) if tj.is_file() else {}).get("origin") or {}
+            check(origin.get("tracker") == "jira" and "5b10ac8d82e05b22cc7d4ef5" in (origin.get("authors") or [])
+                  and "anna@example.test" in (origin.get("authors") or []) and origin.get("labels") == ["backend"]
+                  and "Anna" not in (origin.get("authors") or []),
+                  f"J-2b: the reporter's ids (not the display name) and labels in task.json origin: {origin}")
             check(TOKEN not in text and TOKEN not in r.stdout + r.stderr,
                   "J-3: the token reaches neither the file nor the output")
             last = SEEN[-1] if SEEN else {}

@@ -1309,6 +1309,10 @@ def main(argv: list[str]) -> int:
         rc = cmd_start(args.title, story, project, args.task, args.change, args.key, source, fetch)
         if rc == 0:
             record_budget(project, args.budget)
+            if fetch and ticket.get("tracker"):   # who wrote the issue: tf work's trusted-author filter reads it
+                task_state(project, "origin", ticket["key"], "--tracker", ticket["tracker"],   # `--x=value`: a value may start with "-"
+                           *[f"--author={a}" for a in ticket.get("authors") or []],
+                           *[f"--label={lb}" for lb in ticket.get("labels") or []])
         if rc != 0 or not args.begin:
             return rc
         return cmd_begin(project, pre_dirty, args.auto, args.plan_mode)

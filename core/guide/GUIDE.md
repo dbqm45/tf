@@ -219,7 +219,10 @@ unsupervised work), of light or normal weight, and runs it with the `/tf-task --
 other tool outside the allowed list in the `.claude` settings is rejected rather than waiting for you
 (`--permission-prompts none`, Claude Code 2.1.259 or later: a call that would prompt is denied and the run goes on; the
 factory's hooks still apply). A lock
-(`.tf/locks/`) holds the task, so two parallel runs will not take the same one. The result is a PR or a STOP block in
+(`.tf/locks/`) holds the task, so two parallel runs will not take the same one. With the `autonomous` style every new
+task starts in Auto; an issue from a tracker is then taken only when its author is in `work.trusted_authors` or it
+carries a label from `work.trusted_labels` (both empty by default: none). Otherwise `tf work` says who wrote it and
+waits for your `tf task mode <KEY> auto`. The result is a PR or a STOP block in
 the task's worktree, and an entry goes to `.tf/logs/work.jsonl` with the run's cost: the `total_cost_usd` Claude Code
 reports (`--output-format json`), or the run's limit marked as an estimate when the CLI reports none. The factory merges
 and deploys nothing. It does not take a task with a worktree again by itself — resuming: `tf work --once --key <KEY>`;
