@@ -509,6 +509,13 @@ system_diff:
 feature_flags:
   auto: true
 
+# Module specs (plan point 8, a pilot): `run_state.py close` composes the criteria of a task into
+# docs/project/specs/<module>.md (an index of criterion → test) for the modules mapped here, e.g.
+#   modules: {billing: [src/billing/], auth: [src/auth/, lib/auth/]}
+# Empty — off. `tf status` warns about commits that change a mapped module without a task.
+specs:
+  modules: {}
+
 # The read_gate hook (PreToolUse Read|Bash): a whole read of a text file longer than max_lines. warn — the read goes on and
 # the agent gets a hint (a range with offset/limit, Grep, the scout agent); deny — refused unless a range is given; off.
 read_gate:

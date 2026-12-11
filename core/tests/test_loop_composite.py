@@ -154,8 +154,25 @@ def main() -> int:
             fh.write("\n\ndef test_more():\n    assert total(10) == 9\n")
         git("add", "test_a.py", ".claude/quality-gate.json")
         git("commit", "-qm", "test: one more case")
+        # the module-spec pilot (plan point 8): a.py is mapped to the module rabat, the task has a spec
+        (docs / "spec.md").write_text("# Spec: rabat\n\n## Acceptance criteria\n\n- AC-1: Given an order of 100, when "
+                                      "the total is computed, then it is 90.\n- AC-2: Given no order, when the total is "
+                                      "computed, then it is not negative.\n\n## Unchanged\n\n- none, because new\n\n"
+                                      "## Out of scope\n\n- discounts for companies\n")
+        (docs / "plan.md").write_text((docs / "plan.md").read_text().replace("criteria: AC-1 (test_a.py: test_ac1)",
+                                                                             "criteria: AC-1, AC-2 (test_a.py: test_ac1)"))
+        with open(p / "test_a.py", "a", encoding="utf-8") as fh:
+            fh.write("\n\ndef test_ac2_not_negative():  # AC-2\n    assert total(0) == 0\n")
+        git("add", "test_a.py")
+        git("commit", "-qm", "test: AC-2")
+        (p / ".tf" / "config" / "config.yaml").write_text("loop:\n  implementer: sonnet\nspecs:\n  modules:\n    rabat: [a.py]\n")
         r = run(STATE, "close", rel, "--base", "main")
         meta = json.loads((d / "run.json").read_text())
+        mspec = p / "docs" / "project" / "specs" / "rabat.md"
+        mtext = mspec.read_text(encoding="utf-8") if mspec.is_file() else ""
+        check("✓ module spec rabat" in r.stdout and f"| {d.name} AC-1 |" in mtext and "test_a.py::test_ac1" in mtext
+              and "test_a.py::test_ac2_not_negative" in mtext,
+              f"C-13: close composes the module spec from the task's criteria and trace: {r.stdout[-700:]} {mtext}")
         # with a narrow `related`, close runs the whole suite once before the PR (r12: 5 of 10 runs guessed
         # `verify <dir> --full` without a slice and lost turns), and the PR description shows it
         body0 = (d / "pr-body.md").read_text() if (d / "pr-body.md").is_file() else ""
@@ -170,8 +187,9 @@ def main() -> int:
         check((meta.get("pr_steps") or {}).get("drift") in ("pass", "fail"),
               f"C-6: close records the plan_drift step: {meta.get('pr_steps')}")
         log = git("log", "-1", "--format=%s").stdout.strip()
-        tracked = git("ls-files", f"docs/project/changes/{d.name}").stdout
-        check(log == f"docs(task): record {d.name}" and "report.md" in tracked and not git("status", "--porcelain").stdout.strip(),
+        tracked = git("ls-files", f"docs/project/changes/{d.name}", "docs/project/specs").stdout
+        check(log == f"docs(task): record {d.name}" and "report.md" in tracked and "specs/rabat.md" in tracked
+              and not git("status", "--porcelain").stdout.strip(),
               f"C-7: close in Auto commits the task files with the report, the tree is clean: {log} {tracked} "
               f"{git('status', '--porcelain').stdout}")
         check("do not run it again" in r.stdout, f"C-8: close says finish is done: {r.stdout[-300:]}")

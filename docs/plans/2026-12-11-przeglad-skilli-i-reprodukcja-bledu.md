@@ -265,6 +265,8 @@ przy wadze normal i full). Nic do zrobienia.
 
 ## 8. Jedna aktualna specyfikacja modułu, rosnąca ze zmian (pilotaż)
 
+**Zrobione 2026-12-11 (kod pilotażu):** `module_spec.py`, `close` składa, `plan` podpowiada, `tf status` ostrzega; pilotaż rusza po wpisaniu modułu w `specs.modules` (plan wykonania niżej).
+
 ### Problem
 Każde zadanie ma własny `docs/project/changes/<KEY>/spec.md`; po zamknięciu zostaje w archiwum, a następne zadanie
 przegląda tylko „Similar earlier tasks”. Nie ma jednego miejsca „jak moduł działa dziś”. OpenSpec składa każdą
@@ -296,6 +298,38 @@ bez `spec.md` (mała zmiana) nic nie dopisuje.
 - Proza czy spis kryterium → test (U. Barbini: prawdziwą specyfikacją są testy, bo nie da się w nich opisać rzeczy
   niemożliwej). Wariant spisu: plik modułu trzyma tylko kryterium (jedno zdanie) i nazwę testu; sprawdzenie, że test
   istnieje i przechodzi, jest mechaniczne, dryf prozy znika. Rozstrzygnąć w pilotażu.
+
+### Decyzje człowieka (2026-12-11)
+Granica modułu: mapa w konfiguracji. Format: spis kryterium → test. Pilotaż tylko na modułach z mapy. Zmiana modułu
+poza tf-task: ostrzeżenie w `tf status`, bez blokady.
+
+### Plan wykonania (2026-12-11, przed kodem)
+Pliki: nowy `core/factory/module_spec.py` (silnik, sama biblioteka standardowa), `core/factory/spec_check.py`
+(znacznik `[replaces <KEY> AC-n]`, sekcja `## Removed`, SPEC-012), `core/skills/tf/scripts/run_state.py` (`close`
+składa po zielonym trace; `plan` — uwaga o specyfikacji modułu), `core/factory/task_state.py` (`tf status` —
+ostrzeżenie o dryfie), `core/factory/config.yaml` (klucz `specs.modules`, domyślnie pusty), referencje tf-task
+(spec i close), GUIDE, testy `test_module_spec.py` (+ `test_spec_check.py`). Kolejność: testy (czerwone) → silnik →
+spec_check → `close` i `plan` → `tf status` → dokumentacja → bramka skilli.
+- **Konfiguracja:** `specs.modules: {<nazwa>: [<prefiks ścieżki>, …]}` w `.tf/config/config.yaml`. Bez wpisu nic się
+  nie dzieje (pilotaż na wskazanych modułach).
+- **Przypisanie kryterium do modułu:** wiersze kawałków w `plan.md` (`criteria: AC-1 · files: …`) — kryterium należy
+  do każdego modułu, w którego prefiksie leży któryś plik jego kawałków (zmiana przekrojowa → kilka plików).
+- **Plik `docs/project/specs/<nazwa>.md`:** tabela `| Requirement | Criterion | Test | Task |` — identyfikator
+  `<KEY> AC-n`, kryterium w jednym zdaniu (skrót), test z trace (`plik::nazwa` albo `plik`), zadanie i data; pod nią
+  `## History` (zastąpienia z „previously: …”, usunięcia z powodem). Złożenie idempotentne: ponowny `close` tego
+  samego zadania podmienia jego wiersze.
+- **ADDED / MODIFIED / REMOVED:** nowe AC → wiersze; AC ze znacznikiem `[replaces <KEY> AC-m]` usuwa wiersz `<KEY> AC-m`
+  i zapisuje go w historii; `## Removed` w spec.md (`- <KEY> AC-m: <powód>`) usuwa wiersz z powodem. Kryterium bez
+  testu w trace nie wchodzi (komunikat). Zadanie bez `spec.md` albo bez modułu z mapy — nic.
+- **SPEC-012:** pozycja `## Removed` bez formy `<KEY> AC-n: <powód>` albo `[replaces …]` w złej formie → błąd.
+- **Odczyt przy planie:** `run_state.py plan` wypisuje dla modułów dotkniętych plikami planu liczbę wymagań i plik
+  specyfikacji, a gdy „Unchanged” w spec.md nie wymienia żadnego z nich — uwagę (bez blokady). „Similar earlier tasks”
+  już porównuje terminy ze spec.md wcześniejszych zadań, więc tam nie dokładam nic.
+- **Sprawdzenie i dryf:** `module_spec.py check` — test każdego wymagania istnieje (plik, a gdy jest nazwa — nazwa w
+  pliku). `module_spec.py drift` — commity głównej linii od utworzenia pliku modułu, które zmieniają jego ścieżki bez
+  plików zadania (`docs/project/changes/`) i nie są wydaniem. `tf status` pokazuje oba jako ostrzeżenia (do 3 commitów).
+- **Miary pilotażu** (pkt 4 propozycji) już są w `tf metrics` (rewizje, zmiany ponowne, koszt) — bez nowego kodu;
+  decyzja o wycofaniu po kilku tygodniach.
 
 ## 9. Przegląd zamiaru przed kodem — już jest; zostaje tylko pomiar
 

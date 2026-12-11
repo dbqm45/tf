@@ -1615,11 +1615,25 @@ def task_rows(root: Path) -> list[dict]:
     return rows
 
 
+def module_spec_lines(root: Path) -> list[str]:
+    """Warnings of module_spec.py (plan point 8); nothing when the pilot is off or the script is missing."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("tf_module_spec_ts", Path(__file__).resolve().with_name("module_spec.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.status_lines(root)
+    except Exception:  # noqa: BLE001 — a warning must never break the list of tasks
+        return []
+
+
 def cmd_list(root: Path, as_json: bool, show_all: bool = False) -> int:
     rows = task_rows(root)
     if as_json:
         print(json.dumps(rows, ensure_ascii=False, indent=1))
         return 0
+    for line in module_spec_lines(root):       # the module-spec pilot: a module changed without a task, a lost test
+        print(line)
     if not rows:
         print(f"No tasks in {CHANGES}/. You create the first one with: tf task start <KEY> --title \"<title>\"")
         return 0
