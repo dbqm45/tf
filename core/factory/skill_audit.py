@@ -28,6 +28,7 @@ or operations that don't match the Skill's stated purpose"):
           missing-file (the skill promises a file that does not exist), long-base64, binary-file, name-invalid,
           description-missing, description-too-long, xml-in-frontmatter
   medium  unpinned-dependency (requirements*.txt or package.json without an exact version)
+  installer and tf update: high foreign-unverified (a skill with skill-origin.json without a current class B verdict)
   provenance level: high origin-missing, upstream-diff-risky; medium origin-incomplete, upstream-diff,
           late-new-author, copy-of
   low     network (documented), description-no-when, no-examples, body-too-long, ref-no-toc, ref-nested, ref-ambiguous, pycache,
@@ -100,7 +101,7 @@ SSS = {"broad-allowed-tools": "SSS-1", "frontmatter-hooks": "SSS-1", "shell-inje
        "curl-pipe-shell": "SSS-4", "dynamic-exec": "SSS-4", "long-base64": "SSS-4", "binary-file": "SSS-4",
        "prompt-injection": "SSS-5", "hidden-unicode": "SSS-5", "missing-file": "SSS-7", "suppressed": "SSS-7",
        "origin-missing": "SSS-8", "origin-incomplete": "SSS-8", "upstream-diff": "SSS-8", "upstream-diff-risky": "SSS-8",
-       "late-new-author": "SSS-8", "copy-of": "SSS-8", "unpinned-dependency": "SSS-9"}
+       "late-new-author": "SSS-8", "copy-of": "SSS-8", "foreign-unverified": "SSS-8", "unpinned-dependency": "SSS-9"}
 ORIGIN_FILE = "skill-origin.json"
 ORIGIN_FIELDS = ("source", "sha", "license")
 REGISTRY = Path(".claude") / "skill-security.json"
@@ -462,6 +463,18 @@ def verify(root: Path, d: Path) -> tuple[bool, str]:
     if rec.get("class") != "B":
         return False, f"{name}: class {rec.get('class')} — not to be used in the project"
     return True, f"{name}: class B ({rec.get('by')}, {rec.get('at')})"
+
+
+def foreign_findings(root: Path, d: Path) -> list[dict]:
+    """A foreign skill (with skill-origin.json) without a current class B verdict in <root>/.claude/skill-security.json:
+    one high finding — the installer and `tf update` refuse it (SA3). An own skill (no skill-origin.json): nothing."""
+    if not (d / ORIGIN_FILE).is_file():
+        return []
+    ok, msg = verify(root, d)
+    if ok:
+        return []
+    return [finding("high", "foreign-unverified", ORIGIN_FILE, 0,
+                    f"a foreign skill needs a current class B verdict in this project: {msg}")]
 
 
 def find_skills(path: Path) -> list[Path]:

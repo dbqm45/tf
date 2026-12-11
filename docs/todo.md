@@ -138,8 +138,9 @@ skopiowany i przerobiony”, według spisanego standardu. Plan: `docs/plans/2026
 silnik jako program w Pythonie rozszerzający `skill_audit.py`, procedura jako skill).
 - [x] SA1 standard SSS 1.0 w repo + identyfikator SSS w ustaleniach `skill_audit.py` — zrobione (sprawdzone 2026-12-11): `core/factory/SKILL_SECURITY.md` SSS-1…9, pole `sss` w ustaleniach `skill_audit.py`.
 - [x] SA2 poziom provenance (pochodzenie, diff do oryginału, sygnały z `git log`, podobieństwo do znanych skilli) — zrobione (sprawdzone 2026-12-11): `skill_audit.py --level provenance` (SSS-8: `skill-origin.json`, diff do `--upstream`, podobieństwo do `--known`).
-- [ ] SA3 werdykt z odciskiem treści, egzekwowany przez instalator i `tf update` dla skilli obcych
-  **Stan 2026-12-11:** jest odcisk i werdykt (`skill_audit.py` `fingerprint`, `--record`, `verify`, `.claude/skill-security.json`); brakuje egzekwowania: `install.py` `audit_external` i `update.py` `audit_new` robią tylko audyt statyczny, nie wymagają werdyktu klasy B ani nie porównują odcisku.
+- [x] SA3 werdykt z odciskiem treści, egzekwowany przez instalator i `tf update` dla skilli obcych — zrobione
+  2026-12-11: `skill_audit.py` `foreign_findings` (ustalenie high `foreign-unverified`, SSS-8), `install.py`
+  `audit_external` i `update.py` `audit_new` z rejestrem projektu; testy SS-9 i SS-10 w `test_skill_security.py`.
 - [ ] SA4 poziom dynamic (kontener bez sieci, kanarki, dziennik dostępu i egress) — płatny, za zgodą
 - [ ] SA5 poziom semantic (przegląd modelem bez narzędzi, cytaty sprawdzane skryptem) — płatny, za zgodą
 - [ ] SA6 zakres włączania na modelu (scenariusze „poza celem” w `skill_gate --model`) — płatny, za zgodą

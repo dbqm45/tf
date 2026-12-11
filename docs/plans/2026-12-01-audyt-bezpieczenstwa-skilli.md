@@ -133,3 +133,25 @@ Verdict: C (untrusted) — 3 high · 1 medium. Not installable. Report: .tf/repo
 | SA5 | `--level semantic`: przegląd modelem bez narzędzi, cytaty sprawdzane skryptem | płatny, za zgodą |
 | SA6 | SSS-6 na modelu: scenariusze „poza celem” w ewaluacji skilla (rozszerzenie `skill_gate --model`) | płatny, za zgodą |
 | SA7 | Klasy zaufania z warstwy firmy (później z ustawień firmy w Suite, plan `2026-12-01-suite-etap-1.md`) | S5 Suite dla wersji z Suite |
+
+## Plan wykonania SA3 (2026-12-11, przed kodem)
+**Zrobione 2026-12-11** według planu poniżej.
+
+Stan: werdykt z odciskiem jest (`skill_audit.py --record`, `--verify`, `--verify-all`, `.claude/skill-security.json`),
+`tf doctor` tylko ostrzega. Instalator (`install.py` `audit_external`) i `tf update` (`update.py` `audit_new`) robią
+sam audyt statyczny i nie patrzą na werdykt.
+- **`skill_audit.py`:** `foreign_findings(root, d)` — skill z `skill-origin.json` bez aktualnego werdyktu klasy B
+  w `<root>/.claude/skill-security.json` daje ustalenie **high** `foreign-unverified` (SSS-8) z powodem z `verify`
+  (brak werdyktu, skill zmieniony od werdyktu, klasa C) i poleceniem zapisu werdyktu. Skill bez `skill-origin.json`
+  (własny, klasa A) — nic.
+- **Instalator:** `audit_external(packs, available, root)` dodaje `foreign_findings` dla skilli zewnętrznych
+  nakładek, z rejestrem projektu docelowego; ustalenie high, więc instalacja odmawia jak dziś przy high.
+- **`tf update`:** `audit_new(new_root, root)` (domyślnie katalog bieżący) dodaje `foreign_findings` dla skilli nowej
+  wersji. Dalej jak przy każdym high: `--yes` zatrzymuje bez `--accept-audit`, tryb interaktywny pyta, automatyczna
+  i zespołowa aktualizacja stają. Starsze zainstalowane `skill_audit.py` bez `foreign_findings` — bez zmiany
+  (sprawdzenie `hasattr`).
+- **Testy** (`test_skill_security.py`): SS-9 instalator — skill obcy bez werdyktu blokuje, z aktualnym werdyktem B
+  przechodzi, zmieniony po werdykcie blokuje, własny bez `skill-origin.json` przechodzi; SS-10 `audit_new` — to samo
+  dla skilli nowej wersji.
+- **Dokumentacja:** `SKILL_SECURITY.md` (gdzie werdykt jest egzekwowany), docstringi `install.py` i `update.py`,
+  `docs/todo.md` SA3.
