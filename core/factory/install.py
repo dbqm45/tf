@@ -23,7 +23,8 @@ a directory with `pack.yaml`, a directory whose subdirectories hold packs (`*/pa
 (`https://…`, `file://…`, `…/repo.git`; `#<ref>` pins a tag or branch, without it the latest `vX.Y.Z` tag, else the
 default branch) searched the same way. The same contract applies as to `packs/`: `kind` and id prefix, `requires.core`
 (checked by `.tf/factory/build.py check`), the skill gate. Their skills pass `skill_audit.py` first (high severity
-stops the install). The sources are remembered in the manifest (and the team lock), so updates fetch the packs again;
+stops the install; a foreign skill, with `skill-origin.json`, needs a current class B verdict in the project's
+`.claude/skill-security.json`). The sources are remembered in the manifest (and the team lock), so updates fetch the packs again;
 `--drop-pack-dir <source>` forgets one (remove its packs with `--remove`). A pack id taken by the factory is refused.
 
 The core is always installed. Packs (`packs/pack-*`) are chosen interactively on the first install (or with
@@ -291,9 +292,14 @@ def fetch_pack_source(src: str, tmp: Path) -> tuple[Path | None, str]:
     return (dest, "") if r.returncode == 0 else (None, r.stderr.strip()[-400:])
 
 
-def audit_external(packs: list[str], available: dict) -> tuple[int, list[str]]:
-    """skill_audit.py (from this factory version) on the skills of external packs: (number of high findings, rows)."""
-    spec = importlib.util.spec_from_file_location("tf_skill_audit_src", CORE / "factory" / "skill_audit.py")
+def audit_external(packs: list[str], available: dict, root: Path | None = None) -> tuple[int, list[str]]:
+    """skill_audit.py (from this factory version) on the skills of external packs: (number of high findings, rows).
+    A foreign skill (skill-origin.json) also needs a current class B verdict in the target project's
+    .claude/skill-security.json (SA3)."""
+    tool = CORE / "factory" / "skill_audit.py"
+    if not tool.is_file():   # run from an installed copy (.tf/factory/install.py): the audit next to it
+        tool = Path(__file__).resolve().parent / "skill_audit.py"
+    spec = importlib.util.spec_from_file_location("tf_skill_audit_src", tool)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     high, lines = 0, []
@@ -301,7 +307,7 @@ def audit_external(packs: list[str], available: dict) -> tuple[int, list[str]]:
         if not available[pid].get("_external") or not (available[pid]["_dir"] / "skills").is_dir():
             continue
         for d in mod.find_skills(available[pid]["_dir"] / "skills"):
-            for f in mod.audit_skill(d)["findings"]:
+            for f in mod.audit_skill(d)["findings"] + mod.foreign_findings(root or Path.cwd(), d):
                 if f["severity"] in ("high", "medium"):
                     high += f["severity"] == "high"
                     lines.append(f"  {'✗' if f['severity'] == 'high' else '⚠'} {pid}/{d.name}: {f['code']} — "
@@ -1219,7 +1225,7 @@ def _main(argv: list[str], tmp: Path) -> int:
     if unknown:
         print(f"✗ Unknown packs: {', '.join(unknown)}. Available: {', '.join(available) or '—'}")
         return 2
-    high, findings = audit_external(packs, available)
+    high, findings = audit_external(packs, available, dst_root)
     if findings:
         print(f"Skill audit of external packs ({len(findings)} findings, high severity: {high}):")
         print("\n".join(findings[:30]) + ("\n  …" if len(findings) > 30 else ""))

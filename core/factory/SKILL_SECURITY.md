@@ -32,6 +32,11 @@ an id are quality advice (Anthropic's recommendations for good skills), not secu
   fingerprint: any change to the skill's files voids it.
 - **Class C, untrusted:** a high-severity finding, or no verdict. Not used in a project; analysed only in a container.
 
+Where the verdict is enforced: the installer refuses an external pack whose foreign skill has no current class B
+verdict in the target project's `.claude/skill-security.json`, and `tf update` treats such a skill in the new version as
+a high-severity finding (`foreign-unverified`, SSS-8): `--yes` stops without `--accept-audit`, an interactive update
+asks, automatic and team updates stop. `tf doctor` warns about the project's own foreign skills (`--verify-all`).
+
 A foreign skill is one with a `skill-origin.json` file next to its SKILL.md:
 
 ```json

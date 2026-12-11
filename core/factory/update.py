@@ -18,6 +18,7 @@ Updates the team factory in this project, like a software update (standard libra
                                                              # app load it) or the opt-in plugin layout (only `tf code`)
 Before updating, the skills of the new version are audited (`skill_audit.py` from the INSTALLED version, not the
 downloaded one): high-severity findings stop an update with `--yes` and need explicit confirmation interactively.
+A foreign skill (with `skill-origin.json`) without a current class B verdict in `.claude/skill-security.json` is one.
 
 Source of the new version (first available): `--source`, environment variable `TEAM_FACTORY`, the `source` entry
 in `.claude/factory-manifest.json`. Relative paths are resolved from the current directory. It can be:
@@ -341,8 +342,10 @@ def changelog_since(new: Path, current: str) -> str:
     return "\n".join(out).strip()
 
 
-def audit_new(new_root: Path) -> tuple[int, list[str]]:
-    """Audit of the downloaded version's skills with the tool from the installed version (the downloaded tool could lie)."""
+def audit_new(new_root: Path, root: Path | None = None) -> tuple[int, list[str]]:
+    """Audit of the downloaded version's skills with the tool from the installed version (the downloaded tool could lie).
+    A foreign skill (skill-origin.json) also needs a current class B verdict in the project's
+    .claude/skill-security.json (SA3; an older installed tool without that check: the static audit only)."""
     import importlib.util
     tool = Path(__file__).resolve().parent / "skill_audit.py"
     skill_dirs = [d for d in [new_root / "core" / "skills", *sorted((new_root / "packs").glob("*/skills")),
@@ -353,8 +356,9 @@ def audit_new(new_root: Path) -> tuple[int, list[str]]:
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     high, lines = 0, []
+    foreign = getattr(mod, "foreign_findings", lambda _root, _d: [])
     for d in [x for sd in skill_dirs for x in mod.find_skills(sd)]:
-        for f in mod.audit_skill(d)["findings"]:
+        for f in mod.audit_skill(d)["findings"] + foreign(root or Path.cwd(), d):
             if f["severity"] in ("high", "medium"):
                 high += f["severity"] == "high"
                 lines.append(f"  {'✗' if f['severity'] == 'high' else '⚠'} {d.name}: {f['code']} — {f['file']}:{f['line']} "
@@ -630,7 +634,7 @@ def _auto_run(root: Path, manifest: dict, env, now: float, timeout: float) -> di
             new = fetch(f"{src}#v{target}", Path(t))
         except SystemExit as e:
             return done("install_failed", error=str(e.code))
-        high, findings = audit_new(new)
+        high, findings = audit_new(new, root)
         if high:
             return done("audit_blocked", findings=findings)
         backup(root, now)
@@ -783,7 +787,7 @@ def ci_run(root: Path, src: str, env: dict | None = None) -> int:
     print(f"Updating the team factory {current} → {target}")
     with tempfile.TemporaryDirectory(prefix="tf-ci-") as t:
         new = fetch(f"{src}#v{target}", Path(t))
-        high, findings = audit_new(new)
+        high, findings = audit_new(new, root)
         if high:
             print(f"✗ Skill audit of version {target}: high-severity findings — update stopped:")
             print("\n".join(findings[:30]))
@@ -1035,7 +1039,7 @@ def main(argv: list[str]) -> int:
         if opts.get("--check"):
             return 0
 
-        high, findings = audit_new(new)
+        high, findings = audit_new(new, ROOT)
         if findings:
             print(f"Skill audit of the new version ({len(findings)} findings, high severity: {high}):")
             print("\n".join(findings[:30]) + ("\n  …" if len(findings) > 30 else "") + "\n")

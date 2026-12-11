@@ -190,6 +190,47 @@ def main() -> int:
         check(r.returncode == 2 and "pdf-forms" in r.stdout and "evil" in r.stdout and "own-skill" not in r.stdout,
               f"SS-8: foreign skills without a current verdict are listed, own skills are not: {r.stdout}")
 
+        # SS-9: the installer enforces class B for the foreign skills of an external pack (SA3)
+        import importlib.util
+
+        def load(path: Path, name: str):
+            spec = importlib.util.spec_from_file_location(name, path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+        inst = load(ROOT / ".tf" / "factory" / "install.py", "tf_install_sa3")
+        pack = t / "packs" / "pack-acme"
+        ext = make(pack / "skills", "pdf-forms", origin=ORIGIN)
+        make(pack / "skills", "own-tool", GOOD.replace("name: pdf-forms", "name: own-tool"))
+        target = t / "target"
+        (target / ".claude").mkdir(parents=True)
+        available = {"pack-acme": {"_external": True, "_dir": pack}}
+        high, lines = inst.audit_external(["pack-acme"], available, target)
+        check(high >= 1 and any("foreign-unverified" in ln and "pdf-forms" in ln for ln in lines)
+              and not any("own-tool" in ln for ln in lines),
+              f"SS-9a: a foreign skill without a verdict blocks the install, an own one does not: {high} {lines}")
+        r = run(str(ext), "--level", "provenance", "--record", "--by", "human:ala", cwd=target)
+        high, lines = inst.audit_external(["pack-acme"], available, target)
+        check(r.returncode == 0 and high == 0 and not any("foreign-unverified" in ln for ln in lines),
+              f"SS-9b: a current class B verdict lets it install: {r.stdout} {high} {lines}")
+        (ext / "SKILL.md").write_text(GOOD + "\nOne more line.\n", encoding="utf-8")
+        high, lines = inst.audit_external(["pack-acme"], available, target)
+        check(high >= 1 and any("foreign-unverified" in ln and "changed" in ln for ln in lines),
+              f"SS-9c: a skill changed after its verdict blocks again: {high} {lines}")
+
+        # SS-10: tf update enforces it for the foreign skills of the new version (the project's registry)
+        upd = load(ROOT / ".tf" / "factory" / "update.py", "tf_update_sa3")
+        new = t / "new"
+        fresh = make(new / "packs" / "pack-y" / "skills", "pdf-tools", GOOD.replace("name: pdf-forms", "name: pdf-tools"),
+                     origin=ORIGIN)
+        high, lines = upd.audit_new(new, target)
+        check(high >= 1 and any("foreign-unverified" in ln for ln in lines),
+              f"SS-10a: an update bringing a foreign skill without a verdict stops: {high} {lines}")
+        run(str(fresh), "--level", "provenance", "--record", "--by", "human:ala", cwd=target)
+        high, lines = upd.audit_new(new, target)
+        check(high == 0 and not any("foreign-unverified" in ln for ln in lines),
+              f"SS-10b: with a current verdict the update goes on: {high} {lines}")
+
     if fails:
         print("\n".join(f"✗ {f}" for f in fails))
         return 1
