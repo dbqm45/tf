@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.7.0] — 2026-12-11
+### Added
+- **core:** flag models without a skill review and compare with/without (#507)
+
 ## [25.6.0] — 2026-12-11
 ### Added
 - **core:** measure the eval judge against human labels (#506)
