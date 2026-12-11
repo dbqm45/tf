@@ -24,6 +24,8 @@ uzupełnienie punktu 12.
 
 ## 1. Przegląd skilli po zmianie modelu: z nimi i bez nich
 
+**Zrobione 2026-12-11 (część bez kosztu):** `skill_review.py` (status, thresholds, run, report), linia na starcie sesji i w `tf doctor`, zmiana modelu w `metrics.py --after-update`. Przebieg na modelu czeka na zgodę; krok 7 po pierwszym przeglądzie (plan wykonania niżej).
+
 ### Problem
 Skill i reguła są spisane pod model, z którym je pisano. Mocniejszy model może już robić to sam, a wtedy tekst
 tylko zajmuje kontekst albo zawęża jego wybór. Artykuł o skillach cytuje Anthropic: z promptu systemowego Claude
@@ -79,6 +81,41 @@ nigdy w CI.
 - Wartości progów z pkt 6 (szum ewaluacji przy kilku scenariuszach na skill jest duży; McNemar przy małej liczbie
   zmienionych par rzadko da istotność — wtedy werdykt „nie rozstrzygnięte”, nie „bez różnicy”).
 - Czy to samo robić dla `core/CLAUDE.md` i reguł z `.claude/rules/` (ewaluacja przepływu bez nich).
+
+### Decyzje człowieka (2026-12-11)
+- Progi „ostrożne”: zaliczony tylko w każdym z 3 powtórzeń (pass^3); McNemar dokładny, alfa 0,05; poniżej 6 par ze
+  zmienionym wynikiem — „nie rozstrzygnięte”; „bez różnicy” tylko przy ≤ 10% zmienionych par i ≥ 10 parach.
+- Wyzwalacz w projektach: modele faktycznie używane w ostatnich 30 dniach (`usage.jsonl`, tylko bieżące z
+  `models_current`), dla których fabryka nie ma zapisu przeglądu.
+
+### Plan wykonania (2026-12-11, przed kodem)
+Pliki: nowy `core/factory/skill_review.py`, nowy `core/factory/skill_reviews.json` (zapis przeglądów, jedzie z
+fabryką do `.tf/factory/`), `core/factory/metrics.py`, `core/hooks/update_notice.py`, `core/factory/tf.py` (doctor),
+test `core/tests/test_skill_review.py`, README ewaluacji, GUIDE, PUBLIC_API.
+Kolejność: test (czerwony) → `skill_review.py` → `metrics.py` → wyzwalacze → dokumentacja.
+- Krok 0 (`/doctor prompt-audit`) — nie budujemy: komendy nie ma w CLI; człowiek może ją uruchomić w sesji.
+- **Wyzwalacz** `skill_review.py status [--days 30]`: modele z `.tf/logs/usage.jsonl` z ostatnich dni, które są w
+  `models_current`, minus modele z `skill_reviews.json` → jedna linia „nowy model … — przegląd skilli fabryki z nim i
+  bez niego nie był robiony” (bez automatycznego uruchamiania). Pokazują ją start sesji (`update_notice.py`) i
+  `tf doctor`. Bez `usage.jsonl` — cisza.
+- **Progi przed przebiegiem** `skill_review.py thresholds --model <m>`: plik `<data>-<model>-thresholds.json` z chwilą
+  zapisu i progami z decyzji. Zmiana względem propozycji: w repo fabryki w `docs/evals/skill-review/` (śledzony w git,
+  tam są wyniki ewaluacji), poza nim `.tf/reports/skill-review/`.
+- **Przebieg** `skill_review.py run --model <m> --thresholds <plik> [--skills tf,tf-task] [--yes]`: odmawia bez pliku
+  progów, przy innym modelu w pliku; uruchamia `run_skill_evals.py --baseline --repeats <k> --only trigger` (płatny,
+  pyta jak dotąd) i składa raport.
+- **Raport** `skill_review.py report --thresholds <plik> <wyniki.jsonl…>`: odmawia, gdy plik progów jest młodszy niż
+  wyniki. Per skill: pary scenariuszy z obu ramion (pass^k; scenariusz z mniej niż k powtórzeniami w ramieniu — poza
+  porównaniem, liczony osobno), b (ze skillem tak, bez nie), c (odwrotnie), p McNemara, werdykt helps / no difference /
+  harms / undecided, rozmiar SKILL.md w tokenach (≈ znaki/4). Raport `<data>-<model>-review.md` i wpis w
+  `skill_reviews.json` (model → data, raport, werdykty). Decyzja o skróceniu — człowiek, przez core-skill-authoring.
+- **Sygnał bierny** `metrics.py --after-update`: druga linia — zmiana modelu głównego wątku z `usage.jsonl` (pierwsze
+  pojawienie się modelu, którym jest ostatni wpis, po wcześniejszych wpisach innego), te same wskaźniki przed i po
+  (wspólna funkcja z porównaniem po aktualizacji fabryki).
+- Krok 7 (`.claude/repo` z i bez w flow-evals) — w tym samym płatnym przebiegu, po pierwszym przeglądzie; nie teraz.
+- **Testy** bez sieci: McNemar (6/0 → p 0,031; 5/0 → 0,0625), werdykty w czterech przypadkach, pass^k i niepełne
+  powtórzenia, odmowy (bez progów, inny model, progi młodsze niż wyniki), raport i zapis przeglądu, `status` (model
+  przejrzany, model spoza `models_current`, wpis starszy niż 30 dni), linia startu sesji, zmiana modelu w metrykach.
 
 ## 2. Przy błędzie najpierw test, który go odtwarza
 

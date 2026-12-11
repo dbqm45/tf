@@ -264,6 +264,13 @@ machine without your credentials.
   and hook errors. With a clear deterioration it gives the command to go back to the previous version
   (`python3 .tf/factory/update.py --rollback`). The factory does not roll itself back: with few changes this indicator
   can be random, so the decision is yours.
+- **After a model change:** the same command adds a line when the main thread's model changed (from
+  `.tf/logs/usage.jsonl`): the same measures before and after the change. The session start and `tf doctor` show one
+  line when a model you used in the last 30 days has no skill review — the factory's skills were not compared with and
+  without them on that model (`python3 .tf/factory/skill_review.py status`). The review runs in the factory repository:
+  `skill_review.py thresholds --model <m>` first (the verdict thresholds, saved before the run), then `run` (paid, only
+  with your consent); the report gives each skill a verdict — helps, no difference, harms or undecided — and you decide
+  what to shorten.
 - **The factory's effectiveness:** `tf metrics [--weeks 4] [--revert-days 7] [--no-gh]` → `.tf/reports/metrics.md`
   and `metrics.json`: the share of reverted changes, accepted and pending changes, the cost per accepted change, the
   median PR time (from `gh`, unless `--no-gh`) and the causes of fixes. The factory itself adds the cause of a fix in

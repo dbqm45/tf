@@ -827,8 +827,15 @@ def cmd_doctor(fix: bool, repo: str | None) -> int:
     if health.is_file():   # degradation after a factory update (step H29, D13) — a warning only, exit code unchanged
         u = subprocess.run([sys.executable, str(health), "--after-update"], capture_output=True, text=True,
                            encoding="utf-8", errors="replace", env={**os.environ, "CLAUDE_PROJECT_DIR": str(Path.cwd())})
-        if u.stdout.startswith("⚠"):
-            print(u.stdout.strip())
+        for line in u.stdout.splitlines():   # the factory update and the model change (plan point 1)
+            if line.startswith("⚠"):
+                print(line)
+    review = Path(".tf") / "factory" / "skill_review.py"
+    if review.is_file():   # a model in use without a skill review — information, does not change the doctor result
+        s = subprocess.run([sys.executable, str(review), "status"], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", env={**os.environ, "CLAUDE_PROJECT_DIR": str(Path.cwd())})
+        if s.stdout.strip():
+            print(s.stdout.strip())
     lint = Path(".claude") / "skills" / "core-agent-instructions" / "scripts" / "instructions_lint.py"
     if lint.is_file():   # the project's instruction files card (step H21) — information, does not change the doctor result
         print(instructions_summary(lint))

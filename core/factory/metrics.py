@@ -227,6 +227,12 @@ def update_health(repo: Path, now: datetime | None = None, days: int = 14, rever
         new = json.loads((repo / ".claude" / "factory-manifest.json").read_text(encoding="utf-8")).get("version") or "?"
     except (OSError, ValueError, AttributeError):
         new = "?"
+    res = compare_windows(repo, at, now, days, revert_days)
+    return {"update": at.isoformat(), "from": old, "to": new, **res}
+
+
+def compare_windows(repo: Path, at: datetime, now: datetime, days: int = 14, revert_days: int = 7) -> dict:
+    """The same measures in a window after `at` and one of the same length before it (a factory update, a model change)."""
     span = min(timedelta(days=days), max(now - at, timedelta(0)))
     log = git_log(repo)
     reverts = _reverts(log)
@@ -248,9 +254,49 @@ def update_health(repo: Path, now: datetime | None = None, days: int = 14, rever
         warnings.append(f"hook blocks: {before['blocks']} before, {after['blocks']} after")
     if after["errors"] >= MIN_ERRORS and after["errors"] > 2 * before["errors"]:
         warnings.append(f"hook errors: {before['errors']} before, {after['errors']} after")
-    return {"update": at.isoformat(), "from": old, "to": new, "window_days": round(span.total_seconds() / 86400, 1),
+    return {"window_days": round(span.total_seconds() / 86400, 1),
             "before": before, "after": after, "warnings": warnings, "notes": notes,
             "rollback": ROLLBACK if warnings else None}
+
+
+def _main_model(r: dict) -> str | None:
+    models = r.get("models") if isinstance(r.get("models"), dict) else {}
+    models = {m: v for m, v in models.items() if m and not m.startswith("<") and m != "unknown"}
+    return max(models, key=lambda m: models[m] or 0) if models else None
+
+
+def model_change(repo: Path, now: datetime | None = None, days: int = 14, revert_days: int = 7) -> dict:
+    """Plan point 1, the passive signal: the main thread's model changed (`usage.jsonl`) — the first record of the model
+    of the latest record, after records of another model — and the same measures before and after it."""
+    now = now or datetime.now(timezone.utc)
+    recs = []
+    for r in _usage(repo) or []:
+        ts = _parse(r.get("ts")) if isinstance(r, dict) else None
+        model = _main_model(r) if ts and r.get("agent", "main") == "main" else None
+        if model:
+            recs.append((ts, model))
+    recs.sort()
+    if not recs:
+        return {"change": None}
+    latest = recs[-1][1]
+    i = len(recs) - 1
+    while i > 0 and recs[i - 1][1] == latest:
+        i -= 1
+    if i == 0:
+        return {"change": None}
+    at, prev = recs[i][0], recs[i - 1][1]
+    return {"change": at.isoformat(), "from": prev, "to": latest, **compare_windows(repo, at, now, days, revert_days)}
+
+
+def model_text(res: dict) -> str:
+    if not res.get("change"):
+        return ""
+    head = (f"after the model change {res['from']} → {res['to']} ({res['change'][:10]}, windows of {res['window_days']} "
+            "days)")
+    if res["warnings"]:
+        return (f"⚠ {head}: {'; '.join(res['warnings'])}. Check the skills with the new model "
+                "(skill_review.py status; the review itself is paid and needs the human's consent).")
+    return f"✓ {head}: no regression" + (f" ({'; '.join(res['notes'])})" if res.get("notes") else "")
 
 
 def health_text(res: dict) -> str:
@@ -603,7 +649,11 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd()).resolve()
     if args.after_update:
         res = update_health(root, revert_days=args.revert_days)
-        print(json.dumps(res, ensure_ascii=False, indent=1) if args.json else health_text(res))
+        mc = model_change(root, revert_days=args.revert_days)
+        if args.json:
+            print(json.dumps({**res, "model_change": mc}, ensure_ascii=False, indent=1))
+        else:
+            print(health_text(res) + (("\n" + model_text(mc)) if model_text(mc) else ""))
         return 0
     if not (root / ".git").exists() and subprocess.run(["git", "-C", str(root), "rev-parse"], capture_output=True).returncode:
         print("✗ This is not a git repository.")
