@@ -103,17 +103,17 @@ def main() -> int:
         check(r.returncode == 0 and (q / ".claude" / "skills" / "tf" / "SKILL.md").is_file() and not (q / ".tf" / "plugin").exists(),
               f"MG-9: --layout default zostawia stary układ: {r.returncode} {r.stdout[-300:]}")
 
-        # tf onboard wpisuje polecenia projektu do reguł fabryki we wtyczce, a aktualizacja ich nie kasuje
+        # tf init wpisuje polecenia projektu do reguł fabryki we wtyczce, a aktualizacja ich nie kasuje
         o = base / "onboard"
         o.mkdir()
         subprocess.run(["git", "init", "-q", str(o)], check=True)
         (o / "package.json").write_text(json.dumps({"name": "x", "scripts": {"test": "node -e 1"}}), encoding="utf-8")
         install(o, base)
-        r = subprocess.run([sys.executable, ".tf/factory/tf.py", "onboard", "--yes"], cwd=o, capture_output=True, text=True,
+        r = subprocess.run([sys.executable, ".tf/factory/tf.py", "init", "--yes", "--offline"], cwd=o, capture_output=True, text=True,
                            timeout=600, env=env(base))
         rules = (o / ".tf" / "plugin" / "RULES.md").read_text(encoding="utf-8")
         check("npm test" in rules and not (o / "CLAUDE.local.md").exists(),
-              f"MG-11: tf onboard wpisuje polecenia do .tf/plugin/RULES.md, nie tworzy CLAUDE.local.md: {r.stdout[-300:]} {rules[:300]!r}")
+              f"MG-11: tf init wpisuje polecenia do .tf/plugin/RULES.md, nie tworzy CLAUDE.local.md: {r.stdout[-300:]} {rules[:300]!r}")
         install(o, base)
         check("npm test" in (o / ".tf" / "plugin" / "RULES.md").read_text(encoding="utf-8"),
               "MG-12: aktualizacja zachowuje polecenia projektu w RULES.md")

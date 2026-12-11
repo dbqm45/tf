@@ -182,9 +182,9 @@ def shards(names: list[str], n: int, durations: dict[str, float] | None = None) 
 FULL_PREFIXES = (".github/", "tools/workspace.py", "core/factory/build.py",
                  "core/factory/install.py", "core/factory/packs.py", "core/factory/config.yaml", "core/factory/update.py",
                  "core/factory/_vendor/", "core/settings.json")
-# Not installed into the project; the `repo` and `addons` jobs always run their tests in full. A workspace test is
+# Not installed into the project; the `repo` job always runs its tests in full. A workspace test is
 # selected only if it names the file.
-OUTSIDE_PREFIXES = ("docs/", "tests/", "tools/", "scripts/", "addons/", "org/", ".githooks/")
+OUTSIDE_PREFIXES = ("docs/", "tests/", "tools/", "scripts/", "org/", ".githooks/")
 OUTSIDE_FILES = ("README.md", ".gitignore", ".gitattributes")
 # Tests of the skill gate, scenarios and hints: every skill change can move them.
 SKILL_TESTS = ("test_dev_tools.py", "test_skill_evals.py", "test_skill_gate.py", "test_skill_audit.py")

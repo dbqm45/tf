@@ -67,7 +67,7 @@ def _test_of(root: Path, rel: str, tests: set[str]) -> list[str]:
 
 
 def forbidden_imports(decisions: list[dict] | None) -> list[str]:
-    """Modules the agreed rules forbid (decisions of other add-ons with data.forbidden_import)."""
+    """Modules the agreed rules forbid (decisions with data.forbidden_import, knowledge/agreed.py)."""
     return [d["data"]["forbidden_import"] for d in decisions or [] if (d.get("data") or {}).get("forbidden_import")]
 
 

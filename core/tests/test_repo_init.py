@@ -35,7 +35,7 @@ UI = {"package.json": {**NODE, "dependencies": {"react": "^19.1.0", "@mui/materi
                               "export const Orders = () => <Stack><Button /><Card /></Stack>;\n",
       "src/pages/Invoices.tsx": "import { Button } from '@mui/material';\nimport { Card } from '../components/Card';\n"
                                 "export const Invoices = () => <Button><Card /></Button>;\n"}
-ENGINE_FILES = ("repo_init.py", "onboard.py", "analyze.py", "addons.py", "tf.py")
+ENGINE_FILES = ("repo_init.py", "analyze.py", "tf.py")
 
 
 def make(base: Path, name: str, files: dict, mode: str = "private") -> Path:
@@ -132,7 +132,7 @@ def main() -> int:
         check("Repository readiness" in read(p / ".claude" / "repo" / "readiness.md"), "R-3: readiness.md in .claude/repo/")
         check(not (p / ".tf" / "reports" / "readiness.md").exists(), "R-3: no second readiness copy in .tf/reports/")
         check((p / "verify.sh").is_file() and (p / ".claude" / "quality-gate.json").is_file(),
-              "R-3: verify.sh and the quality gate as tf onboard wrote them")
+              "R-3: verify.sh and the quality gate (the project setup)")
         check((p / ".tf" / "config" / "config.yaml").is_file(), "R-3: the .tf/ skeleton (former tf init)")
         check(not (p / ".claude" / "skills" / "repo-recipes").exists() and not (p / ".claude/skills/repo-ui").exists(),
               "R-3: no source files → no repo-recipes, no repo-ui")
@@ -199,17 +199,15 @@ def main() -> int:
         r = run(p, "--refresh")
         check(r.returncode == 0 and (p / ".claude/rules/repo/index.md").is_file(), f"R-7: empty project: {r.stdout}{r.stderr}")
 
-        # R-8 the command: tf init runs repo_init.py; tf onboard is an alias with a note
+        # R-8 the command: tf init runs repo_init.py; tf onboard and tf learn are gone (no aliases)
         p = make(base, "cmd", {"package.json": NODE})
         r = tf(p, "init", "--dry-run")
         check(r.returncode == 0 and ".claude/rules/repo/index.md" in r.stdout, f"R-8: tf init: {r.stdout}{r.stderr}")
-        r = tf(p, "onboard", "--dry-run")
-        check(r.returncode == 0 and "tf init" in r.stderr and ".claude/rules/repo/index.md" in r.stdout,
-              f"R-8: tf onboard is an alias of tf init: {r.stdout}{r.stderr}")
         check(not (p / ".claude" / "repo").exists(), "R-8: --dry-run through tf writes nothing")
-        r = tf(p, "learn")
-        check(r.returncode == 0 and (p / ".claude/rules/repo/index.md").is_file() and not (p / "verify.sh").exists(),
-              f"R-8: tf learn refreshes the repo knowledge without the onboard files: {r.stdout}{r.stderr}")
+        for gone in ("onboard", "learn", "addon"):
+            r = tf(p, gone)
+            check(r.returncode != 0 and not (p / ".claude" / "repo").exists(),
+                  f"R-8: tf {gone} is no command any more: {r.returncode} {r.stdout[-200:]}{r.stderr[-200:]}")
 
         # R-9 each step says what it does (stderr, so --json stays clean), in the order it runs
         p = make(base, "steps", {"package.json": NODE})

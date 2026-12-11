@@ -109,17 +109,11 @@ def test_no_guidelines_is_not_blocking():
     assert r.returncode == 0 and "nothing learned yet" in r.stderr, r.stderr
 
 
-def test_agreed_rule_of_an_installed_addon_blocks():
-    # an installed add-on with `provides.decisions` (e.g. the project's standards): its `hard` forbidden import blocks
+def test_agreed_rule_from_the_lint_config_blocks():
+    # a restricted import in the lint config is an agreed rule (knowledge/agreed.py): its `hard` forbidden import blocks
     root, _ = project()
-    d = root / ".tf" / "addons" / "rules"
-    d.mkdir(parents=True)
-    (d / "addon.yaml").write_text('{"name": "rules", "contract": 1, "provides": {"decisions": "out/decisions.json"}}',
-                                  encoding="utf-8")
-    (d / "out").mkdir()
-    (d / "out" / "decisions.json").write_text(json.dumps({"contract": 1, "decisions": [
-        {"id": "D-lodash", "title": "Use lodash-es instead of lodash", "strength": "hard", "evidence": [".eslintrc.json:1"],
-         "data": {"forbidden_import": "lodash", "message": "Use lodash-es instead."}}]}), encoding="utf-8")
+    (root / ".eslintrc.json").write_text(json.dumps({"rules": {"no-restricted-imports": ["error", {"paths": [
+        {"name": "lodash", "message": "Use lodash-es instead."}]}]}}), encoding="utf-8")
     assert init(root, "--refresh").returncode == 0
     (root / "apps/web/src/pages/Util.tsx").write_text("import { debounce } from 'lodash';\nexport const d = debounce;\n",
                                                       encoding="utf-8")

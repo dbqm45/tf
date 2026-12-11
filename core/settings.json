@@ -58,9 +58,6 @@
       "Bash(python3 .claude/skills/core-sweep/scripts/sweep_scan.py scan *)",
       "Bash(python3 .tf/factory/skill_gate.py *)",
       "Bash(python3 .tf/factory/skill_audit.py *)",
-      "Bash(python3 .tf/factory/addons.py list *)",
-      "Bash(python3 .tf/factory/addons.py refresh *)",
-      "Bash(python3 .tf/factory/addons.py check *)",
       "Bash(python3 .tf/factory/repo_init.py --check *)",
       "Bash(python3 .tf/factory/repo_init.py docs *)",
       "Bash(python3 .tf/factory/repo_init.py --refresh *)",
@@ -407,7 +404,7 @@
             "type": "command",
             "command": "python3",
             "args": [
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/addons_refresh.py"
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/repo_refresh.py"
             ],
             "timeout": 10
           },

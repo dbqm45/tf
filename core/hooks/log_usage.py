@@ -39,7 +39,7 @@ TIER_RE = re.compile(r"Tier:\**\s*(?:za\s+)?(niski|wysoki|too\s+low|too\s+high)"
 TIER_EN = {"too low": "too low", "too high": "too high", "niski": "too low", "wysoki": "too high"}   # recorded in English; the former Polish signal too
 KLASA_RE = re.compile(r"^[\s*_`>#-]*(?:Klasa|Class)\s*:[\s*_`]*([^\s—–,.;:*_`-]+)", re.I | re.M)
 CLASSES = ("reading", "parallel", "review", "mechanical", "decision", "other",   # core-cost-control §0
-           "addon")   # work an add-on left for the session (tf addon report counts it)
+           "init")   # work tf init left for the session (/tf-init: pages, PR reviews, the cheapest model)
 # A brief in Polish („Klasa: Przegląd”) — the same class; the log entry is always in English.
 PL_CLASSES = {"czytanie": "reading", "rownolegle": "parallel", "przeglad": "review", "mechaniczna": "mechanical",
               "decyzja": "decision", "inne": "other"}

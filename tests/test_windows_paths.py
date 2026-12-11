@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STR_RELATIVE = re.compile(r"\bstr\(\s*[\w.()\[\]]*\.relative_to\(")
 SYMLINK = re.compile(r"\.symlink_to\(|\bos\.symlink\(")
 LF_WRITERS = ("core/skills/tf/scripts/run_report.py", "core/skills/tf/scripts/run_state.py", "core/factory/spec_check.py",
-              "core/factory/task_state.py", "core/hooks/project_record.py", "core/factory/onboard.py")
+              "core/factory/task_state.py", "core/hooks/project_record.py", "core/factory/knowledge/project.py")
 POSIX_SIGNAL = re.compile(r"\bsignal\.SIG(?:KILL|HUP|PIPE|ALRM|USR1|USR2|CHLD|QUIT|STOP|CONT|TSTP)\b")
 
 
@@ -35,7 +35,7 @@ def main() -> int:
             if SYMLINK.search(line) and "def link_or_copy" not in line and "link-ok" not in line:
                 fails.append(f"{f.relative_to(ROOT).as_posix()}:{i}: a symbolic link without a fallback — use link_or_copy "
                              "(or mark a test that needs a real link with `# link-ok` and skip it when linking fails)")
-    for base in ("core", "packs", "modes", "addons"):
+    for base in ("core", "packs", "modes"):
         for f in sorted((ROOT / base).rglob("*.py")):
             for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
                 at_load = not line[:1].isspace() or re.match(r"\s*(async\s+)?def\s", line)

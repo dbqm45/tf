@@ -232,7 +232,7 @@ def render_conventions(k: dict) -> dict[str, str]:
 
 
 def render_conventions_json(k: dict) -> str:
-    """High-confidence conventions offered to a decisions add-on (`provides.conventions`); candidates there too."""
+    """High-confidence conventions, listed for a human or a standards page to confirm; candidates there too."""
     high = [c for c in _conventions(k["items"]) if c["data"]["confidence"] == "high"]
     return json.dumps({"contract": 1, "generator": k["generator"], "generated": k["generated"],
                        "note": "observed conventions: guidance, a second source for a written rule, never a rule alone",

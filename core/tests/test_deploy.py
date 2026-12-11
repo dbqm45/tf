@@ -11,7 +11,9 @@ from pathlib import Path
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / ".tf" / "factory" / "tf.py").is_file())
 TASK = ROOT / ".tf" / "factory" / "task_state.py"
-ONBOARD = ROOT / ".tf" / "factory" / "onboard.py"
+INIT = ROOT / ".tf" / "factory" / "repo_init.py"   # tf init (the operations card is part of its project setup)
+os.environ["TF_INIT_OFFLINE"] = "1"
+os.environ["TF_NO_PLUGIN_REGISTER"] = "1"
 SCRIPTS = ROOT / ".claude" / "skills" / "tf" / "scripts"
 CHANGES = Path("docs") / "project" / "changes"
 CARD = Path(".tf") / "config" / "operations.json"
@@ -202,24 +204,24 @@ def main() -> int:
         (p / "package.json").write_text(json.dumps(NODE), encoding="utf-8")
         (p / "package-lock.json").write_text("{}", encoding="utf-8")
         card(p, None, tracker={"type": "jira", "prefix": "EBO"})
-        r = call(p, ONBOARD, "--yes")
+        r = call(p, INIT, "--yes")
         c = json.loads((p / CARD).read_text(encoding="utf-8"))
         check(r.returncode == 0 and c.get("tracker") == {"type": "jira", "prefix": "EBO"} and "flags" in c
               and c.get("deploy", {}).get("smoke") == "npm run smoke"
               and all(k in c.get("deploy", {}) for k in ("rollback", "rollback_minutes", "smoke", "approval", "logs")),
-              f"DP-18: onboard adds the deploy section with the detected smoke test and leaves the tracker alone: {c}")
+              f"DP-18: tf init adds the deploy section with the detected smoke test and leaves the tracker alone: {c}")
         check("deploy" in r.stdout and "rollback" in r.stdout and "npm run smoke" in r.stdout,
-              f"DP-19: onboard says what it detected and what to fill in in the deployment part: {r.stdout}")
+              f"DP-19: tf init says what it detected and what to fill in in the deployment part: {r.stdout}")
         c.setdefault("deploy", {})["rollback"] = ROLLBACK
         (p / CARD).write_text(json.dumps(c, ensure_ascii=False), encoding="utf-8")
-        call(p, ONBOARD, "--yes")
+        call(p, INIT, "--yes")
         check(json.loads((p / CARD).read_text(encoding="utf-8")) == c,
-              "DP-20: a repeated onboard does not overwrite a filled-in card")
+              "DP-20: a repeated tf init does not overwrite a filled-in card")
         p = Path(t) / "onb2"
         (p / "scripts").mkdir(parents=True)
         (p / "scripts" / "smoke.sh").write_text("#!/bin/sh\ncurl -fsS localhost/health\n", encoding="utf-8")
         (p / "Makefile").write_text("test:\n\tpytest\n", encoding="utf-8")
-        call(p, ONBOARD, "--yes")
+        call(p, INIT, "--yes")
         c = json.loads((p / CARD).read_text(encoding="utf-8")) if (p / CARD).is_file() else {}
         check(c.get("deploy", {}).get("smoke") == "./scripts/smoke.sh",
               f"DP-21: scripts/smoke.sh detected as a smoke test: {c.get('deploy')}")

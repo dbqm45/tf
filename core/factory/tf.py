@@ -28,12 +28,8 @@ tf — the team factory command: install, update, packs, health check (standard 
                               # estimate; /tf-init in Claude Code does it, --merge checks the answers' quotes
   tf docs <tech> "<topic>" [--version <v>] [--json]
                               # the official documentation of the version this project uses (indexed by tf init)
-  tf onboard …, tf learn      # aliases of tf init (tf learn: the add-ons' learn, then tf init --refresh)
   tf cooldown [--fix]         # the package manager's 7-day version cooldown the /tf-task loop requires; --fix writes it
                               # (.npmrc, pnpm-workspace.yaml, .yarnrc.yml, [tool.uv] in pyproject.toml)
-  tf addon list | add <name|path|git URL> | remove <name> | sync | check [--base <ref>]
-                              # add-ons: independent packages in .tf/addons/<name>/ the factory uses through a
-                              # contract (addon.yaml); e.g. tf addon add standards (.tf/factory/addons.py)
   tf new skill <name> "<description>" [--role <role>]
                               # your own skill from the template, with a scenario file (.tf/factory/build.py new-skill)
   tf skill check <name>       # quality gate of a skill: structure, scenarios, audit (.tf/factory/skill_gate.py)
@@ -854,12 +850,6 @@ def cmd_doctor(fix: bool, repo: str | None) -> int:
     unsent = proposals_warning(Path.cwd())   # factory proposals not sent yet — information, does not change the result
     if unsent:
         print(unsent)
-    addons_py = Path(".tf") / "factory" / "addons.py"
-    if addons_py.is_file() and (Path(".tf") / "addons").is_dir():   # dodatki — informacja, nie zmienia wyniku
-        a = subprocess.run([sys.executable, str(addons_py), "list"], capture_output=True, text=True, encoding="utf-8",
-                           errors="replace")
-        if a.stdout.strip():
-            print(a.stdout.strip())
     missing = sorted(set(re.findall(r"tf add (pack-[a-z0-9-]+)", out)))
     stale = "stale" in out or "stale" in out
     if fix and stale:
@@ -983,10 +973,6 @@ def main(argv: list[str]) -> int:
             print("✗ Usage: tf flag check <KEY> [--base <branch>] [--json]   (set the flag with: tf task flag <KEY> set <key>)")
             return 2
         return engine("flag_check.py", rest)
-    if cmd == "onboard":   # part of tf init; the alias stays for one major version
-        if need_project():
-            print("ℹ tf onboard is now part of tf init — running: tf init " + " ".join(rest), file=sys.stderr)
-        return engine("repo_init.py", rest)
     if cmd == "code":
         return cmd_code(rest)
     if cmd == "cloud-setup":
@@ -998,14 +984,6 @@ def main(argv: list[str]) -> int:
             return 2
         script = Path(".claude") / "skills" / "tf" / "scripts" / "security_scan.py"
         return subprocess.run([sys.executable, str(script), "cooldown", *rest]).returncode
-    if cmd == "addon":
-        return engine("addons.py", rest)
-    if cmd == "learn":     # the add-ons' learn, then the repository knowledge as tf init --refresh writes it
-        if not need_project():
-            return 2
-        print("ℹ tf learn is now part of tf init (tf init --refresh after the add-ons' learn)", file=sys.stderr)
-        rc = engine("addons.py", ["learn", *rest])
-        return engine("repo_init.py", ["--refresh"]) or rc
     if cmd == "metrics":
         if not need_project():
             return 2

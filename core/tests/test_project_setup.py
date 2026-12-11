@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""`tf onboard` tests (.tf/factory/onboard.py): detecting the project's commands from files, a readiness report in plain language,
-writing `.claude/quality-gate.json` — without running anything in the project. python3 tests/test_onboard.py"""
+"""The project setup of `tf init` (.tf/factory/repo_init.py with knowledge/project.py): detecting the project's commands
+from files, a readiness report in plain language, writing `.claude/quality-gate.json` — without running anything in the
+project. python3 .claude/tests/test_project_setup.py"""
 import json
 import os
 import shutil
@@ -12,7 +13,7 @@ os.environ["TF_NO_PLUGIN_REGISTER"] = "1"
 os.environ["TF_INIT_OFFLINE"] = "1"      # tf init never fetches documentation in tests   # installs here never call the real Claude Code CLI (plugin_register.py)
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / ".tf" / "factory" / "tf.py").is_file())
-ONBOARD = ROOT / ".tf" / "factory" / "onboard.py"
+INIT = ROOT / ".tf" / "factory" / "repo_init.py"
 CTF = ROOT / ".tf" / "factory" / "tf.py"
 
 NODE = {"name": "app", "scripts": {"test": "vitest run", "lint": "eslint .", "typecheck": "tsc --noEmit",
@@ -30,7 +31,7 @@ def make(base: Path, name: str, files: dict) -> Path:
 
 
 def run(project: Path, *args: str):
-    return subprocess.run([sys.executable, str(ONBOARD), *args], cwd=project, capture_output=True, text=True,
+    return subprocess.run([sys.executable, str(INIT), *args], cwd=project, capture_output=True, text=True,
                           stdin=subprocess.DEVNULL, timeout=60, env={**os.environ, "CLAUDE_PROJECT_DIR": str(project)})
 
 
@@ -55,8 +56,8 @@ def main() -> int:
         if not cond:
             fails.append(msg)
 
-    if not ONBOARD.is_file():
-        print(f"✗ missing {ONBOARD}")
+    if not INIT.is_file():
+        print(f"✗ missing {INIT}")
         return 1
     with tempfile.TemporaryDirectory() as t:
         base = Path(t)
@@ -105,7 +106,7 @@ def main() -> int:
               and "npm test" in r.stdout, f"O-10: without --yes and without a terminal only a proposal: {r.stdout}{r.stderr}")
         r = run(p, "--yes")
         gate = p / ".claude" / "quality-gate.json"
-        report = p / ".tf" / "reports" / "readiness.md"
+        report = p / ".claude" / "repo" / "readiness.md"
         want = "npm test" if os.name == "nt" else "./verify.sh"
         check(r.returncode == 0 and gate.is_file() and json.loads(gate.read_text()).get("command") == want,
               f"O-11: --yes writes the verification command to the gate ({want}): {r.stdout}{r.stderr}")
@@ -158,7 +159,7 @@ def main() -> int:
             check(v.is_file() and os.access(v, os.X_OK) and -1 not in order and order == sorted(order)
                   and "set -e" in body and "npm run build" not in body,
                   f"O-21: verify.sh executable, in the order lint -> types -> tests, without build: {body}")
-            text = (p / ".tf" / "reports" / "readiness.md").read_text(encoding="utf-8")
+            text = (p / ".claude" / "repo" / "readiness.md").read_text(encoding="utf-8")
             blocking = text.split("## What the factory blocks", 1)[-1].split("## ", 1)[0]
             n = sum(1 for ln in blocking.splitlines() if ln.startswith("- "))
             check(n == 5 and "npm run lint" in blocking and "npm run typecheck" in blocking and "Only warns" in text
@@ -219,7 +220,7 @@ def main() -> int:
         fresh = "<!-- team-factory:begin -->" + block.split("<!-- team-factory:begin -->", 1)[1].split("na końcu")[0]
         out = keep(fresh, md) if keep else ""
         check("Test: `uv run pytest`" in out and "npm" not in out and "### Stack" in out,
-              f"O-28: an update keeps the commands written by tf onboard: {out}")
+              f"O-28: an update keeps the commands written by tf init: {out}")
         out = keep(fresh.replace("### Stack\n- x", "### Stack\n- nowe"), block) if keep else ""
         check("npm test" in out and "adapt to your project" in out and "- nowe" in out,
               f"O-29: an unadapted section (with the 'adapt to your project' note) is replaced with the current one: {out}")
@@ -228,7 +229,7 @@ def main() -> int:
               f"O-29b: the template commands come from the new block, not the old template: {out}")
         check(keep and keep(fresh, "bez bloku") == fresh, "O-30: the first write of the block unchanged")
 
-        # private installation: the files from tf onboard stay local, the working tree clean (the /tf-task loop requires it)
+        # private installation: the files from tf init stay local, the working tree clean (the /tf-task loop requires it)
         if shutil.which("git") and os.name != "nt":
             def git(repo, *a):
                 return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=repo,
@@ -296,31 +297,30 @@ def main() -> int:
         card = json.loads((p / ".tf" / "config" / "operations.json").read_text(encoding="utf-8"))
         check("preview" not in card, f"O-43: a project that is not a web frontend gets no preview entry: {card}")
 
-        # tf onboard passes its arguments to the script in the project
+        # tf init passes its arguments to the script in the project
         p = make(base, "tf", {"package.json": NODE, "package-lock.json": "{}",
                               ".claude/factory-manifest.json": {"version": "1.0.0"}})
         (p / ".tf" / "factory").mkdir(parents=True)
-        shutil.copy(ONBOARD, p / ".tf" / "factory" / "onboard.py")
-        shutil.copy(ONBOARD.parent / "repo_init.py", p / ".tf" / "factory" / "repo_init.py")   # tf onboard = tf init
-        shutil.copytree(ONBOARD.parent / "knowledge", p / ".tf" / "factory" / "knowledge",
+        shutil.copy(INIT, p / ".tf" / "factory" / "repo_init.py")
+        shutil.copytree(INIT.parent / "knowledge", p / ".tf" / "factory" / "knowledge",
                         ignore=shutil.ignore_patterns("__pycache__"))
-        if (ONBOARD.parent / "_vendor").is_dir():   # the vendored PyYAML, as an install has it (CI has no system yaml)
-            shutil.copytree(ONBOARD.parent / "_vendor", p / ".tf" / "factory" / "_vendor",
+        if (INIT.parent / "_vendor").is_dir():   # the vendored PyYAML, as an install has it (CI has no system yaml)
+            shutil.copytree(INIT.parent / "_vendor", p / ".tf" / "factory" / "_vendor",
                             ignore=shutil.ignore_patterns("__pycache__"))
-        r = subprocess.run([sys.executable, str(CTF), "onboard", "--json"], cwd=p, capture_output=True, text=True,
+        r = subprocess.run([sys.executable, str(CTF), "init", "--json"], cwd=p, capture_output=True, text=True,
                            stdin=subprocess.DEVNULL, timeout=60)
         try:
             ok = cmds(json.loads(r.stdout)).get("test") == "npm test"
         except ValueError:
             ok = False
-        check(ok, f"O-19: tf onboard (an alias of tf init) passes its arguments: {r.stdout}{r.stderr}")
-        r = subprocess.run([sys.executable, str(CTF), "onboard"], cwd=base / "empty", capture_output=True, text=True,
+        check(ok, f"O-19: tf init passes its arguments: {r.stdout}{r.stderr}")
+        r = subprocess.run([sys.executable, str(CTF), "init"], cwd=base / "empty", capture_output=True, text=True,
                            stdin=subprocess.DEVNULL, timeout=60)
         check(r.returncode == 2 and "tf install" in r.stdout, f"O-20: without the factory in the directory -> an install hint: {r.stdout}")
 
     for f in fails:
         print(f"✗ {f}")
-    print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} tf onboard tests")
+    print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} tf init project setup tests")
     return 1 if fails else 0
 
 

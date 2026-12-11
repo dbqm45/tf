@@ -397,7 +397,7 @@ def main() -> int:
         check(r.returncode == 0 and ".git/hooks/pre-commit" in r.stdout,
               f"WO-33: a git hook changed during the run → warning: {r.stdout}")
 
-        # the quality-gate command (verify.sh from tf onboard, outside git in a private install) reaches the worktree
+        # the quality-gate command (verify.sh from tf init, outside git in a private install) reaches the worktree
         v = project(base, "verify")
         (v / "verify.sh").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         (v / "verify.sh").chmod(0o755)

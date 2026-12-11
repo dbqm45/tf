@@ -1,10 +1,10 @@
-"""The code facts `tf init` learns by script (formerly the dna add-on): stack with exact versions from lockfiles, UI
+"""The code facts `tf init` learns by script: stack with exact versions from lockfiles, UI
 building blocks and styling, exemplar files with their tests, the official documentation of those versions (network,
 unless offline), and the code conventions the cheapest model may infer in the session (step 4: pending items).
 
   build(root, cache, online)            → knowledge {contract, generator, generated, commit, fingerprint, items,
                                           coverage, pending, layers}
-  fingerprint(root, cache)              → what build depends on; the same value means nothing to learn again
+  fingerprint(root, cache, decisions)   → what build depends on; the same value means nothing to learn again
   write(k, out, root) / cmd_learn(root, out)  → knowledge.json and the Markdown views in a directory, checked by verify
   docs_query(cache, k, tech, topic)     → a fragment of the official documentation of the project's version
   run_check(root, k, base)              → findings of a change against the learned UI and exemplars (exit 1: blocks)
@@ -80,30 +80,6 @@ def _commit(root: Path) -> str | None:
     return (r.stdout.strip() or None) if r.returncode == 0 else None
 
 
-def decision_files(root: Path) -> list[Path]:
-    """Agreed rules of installed add-ons (`provides.decisions` in addon.yaml) or TF_ADDON_DECISIONS: the exemplars and
-    the check follow them (a `hard` one always, a `soft` one in new files)."""
-    out = [Path(p) for p in (os.environ.get("TF_ADDON_DECISIONS") or "").split(os.pathsep) if p]
-    for meta in sorted((root / ".tf" / "addons").glob("*/addon.yaml")):
-        try:
-            rel = ((yaml.safe_load(meta.read_text(encoding="utf-8")) or {}).get("provides") or {}).get("decisions")
-        except (OSError, yaml.YAMLError):
-            continue
-        if isinstance(rel, str):
-            out.append(meta.parent / rel)
-    return [p for p in out if p.is_file()]
-
-
-def load_decisions(root: Path) -> list[dict]:
-    out = []
-    for p in decision_files(root):
-        try:
-            out += json.loads(p.read_text(encoding="utf-8")).get("decisions") or []
-        except (OSError, ValueError):
-            pass
-    return out
-
-
 def build(root: Path, cache: Path | None = None, online: bool = False, today: str | None = None,
           docs_opts: dict | None = None, decisions: list[dict] | None = None) -> dict:
     cache = cache or root / ".tf" / "cache" / "init"
@@ -115,7 +91,7 @@ def build(root: Path, cache: Path | None = None, online: bool = False, today: st
     items += blocks
     coverage["read"] += cov["read"]
     coverage["skipped"] += cov["skipped"]
-    examples, cov = exemplars.exemplars(root, items, load_decisions(root) + list(decisions or []))
+    examples, cov = exemplars.exemplars(root, items, list(decisions or []))
     items += examples
     coverage["read"] += cov["read"]
     facts, cov = docs.build(root, items, REGISTRY, cache, online, today, docs_opts)
@@ -127,7 +103,7 @@ def build(root: Path, cache: Path | None = None, online: bool = False, today: st
     coverage["read"] += cov["read"]
     coverage["skipped"] += cov["skipped"]
     return {"contract": 1, "generator": GENERATOR, "generated": today, "commit": _commit(root),
-            "fingerprint": fingerprint(root, cache), "items": items, "coverage": coverage, "pending": pending,
+            "fingerprint": fingerprint(root, cache, decisions), "items": items, "coverage": coverage, "pending": pending,
             "layers": {"stack": True, "ui": bool(blocks), "exemplars": bool(examples), "docs": bool(facts),
                        "conventions": bool(conv)}}
 
@@ -147,9 +123,12 @@ def _walk(root: Path, cap: int = 5000) -> list[str]:
     return out
 
 
-def fingerprint(root: Path, cache: Path) -> str:
-    """HEAD, the changed and untracked files (path, size, mtime), the settings and the model's saved answers."""
+def fingerprint(root: Path, cache: Path, decisions: list[dict] | None = None) -> str:
+    """HEAD, the changed and untracked files (path, size, mtime), the settings, the model's saved answers and the agreed
+    rules the exemplars and the check follow."""
     h = hashlib.sha256(GENERATOR.encode())
+    h.update(json.dumps(sorted(str(d.get("id")) + "|" + str(d.get("strength")) for d in decisions or []),
+                        ensure_ascii=False).encode())
     h.update((_commit(root) or "").encode())
     try:
         r = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=root, capture_output=True,
@@ -159,7 +138,7 @@ def fingerprint(root: Path, cache: Path) -> str:
         changed = None
     if changed is None:   # not a git repository: every file counts (capped), else a change would go unseen
         changed = _walk(root)
-    extra = [*sorted(cache.glob("model/conventions-*.json")), *decision_files(root)]   # session answers, agreed rules
+    extra = sorted(cache.glob("model/conventions-*.json"))   # the session's answers
     own = (".tf/", ".claude/", "verify.sh")                   # written by the factory and tf init
     for p in sorted({*(root / c for c in changed if not c.startswith(own)), *extra, config_path(root)}):
         try:
@@ -244,4 +223,4 @@ def docs_query(cache: Path, k: dict, tech: str, topic: str, version: str | None 
 
 
 def run_check(root: Path, k: dict, base: str, decisions: list[dict] | None = None) -> dict:
-    return check.check(root, k, base, load_decisions(root) + list(decisions or []))
+    return check.check(root, k, base, list(decisions or []))

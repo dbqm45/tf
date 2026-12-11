@@ -131,13 +131,13 @@ def main() -> int:
         check(WARNING in r.stdout and "update.py --layout default" in r.stdout,
               f"LD-5: tf doctor warns about the plugin layout: {r.stdout[:600]}")
 
-        # your skill inside the plugin and a command entered by tf onboard in RULES.md
+        # your skill inside the plugin and a command entered by tf init in RULES.md
         (plug / "skills" / "plugin-own").mkdir(parents=True)
         (plug / "skills" / "plugin-own" / "SKILL.md").write_text("---\nname: plugin-own\ndescription: Mine.\n---\nY\n",
                                                                 encoding="utf-8")
         (plug / "notes.txt").write_text("mine\n", encoding="utf-8")
         rules = (plug / "RULES.md").read_text(encoding="utf-8")
-        head, tail = rules.split("### Commands\n", 1)                # the project's commands, as tf onboard writes them
+        head, tail = rules.split("### Commands\n", 1)                # the project's commands, as tf init writes them
         (plug / "RULES.md").write_text(head + "### Commands\n- Test: `make check-all`\n" + tail[tail.index("\n### "):],
                                        encoding="utf-8")
 

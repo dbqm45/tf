@@ -374,7 +374,6 @@ TF_ROUTES: dict[str, tuple[str | None, list[str]]] = {
     "spec": (".tf/factory/spec_check.py", []),
     "trace": (".tf/factory/trace_check.py", []),
     "flag": (".tf/factory/flag_check.py", []),
-    "onboard": (".tf/factory/repo_init.py", []),
     "code": (".tf/factory/tf.py", []),
     "cloud-setup": (".tf/factory/tf.py", []),
     "work": (".tf/factory/work.py", []),
@@ -384,8 +383,6 @@ TF_ROUTES: dict[str, tuple[str | None, list[str]]] = {
     "token": (".tf/factory/suite_login.py", ["token"]),
     "logout": (".tf/factory/suite_login.py", ["logout"]),
     "cooldown": (".claude/skills/tf/scripts/security_scan.py", ["cooldown"]),
-    "addon": (".tf/factory/addons.py", []),
-    "learn": (".tf/factory/addons.py", ["learn"]),
     "metrics": (".tf/factory/metrics.py", []),
 }
 TF_SKILL = {"check": ".tf/factory/skill_gate.py", "audit": ".tf/factory/skill_audit.py"}

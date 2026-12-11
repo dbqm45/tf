@@ -110,7 +110,7 @@ def run_claude(argv: list[str], cwd: Path, env: dict, timeout_s: float, out: Pat
 # --- the profiler -----------------------------------------------------------------------------------------------
 
 SCRIPT_RE = re.compile(r"(?:^|[\s/])(run_state|run_report|intake|security_scan|plan_drift|pr_budget|ui_snap|task_weight|"
-                       r"project_record|tf|requirements_lint|semver|skill_gate|onboard|dashboard_live)\.py\b(?:\s+(?:\S+/)*?"
+                       r"project_record|tf|requirements_lint|semver|skill_gate|repo_init|dashboard_live)\.py\b(?:\s+(?:\S+/)*?"
                        r"(?:(?:\.tf/runs/\S+|--\S+|\"[^\"]*\")\s+)*([a-z][\w-]*))?")
 TEST_RE = re.compile(r"\b(npm (run )?test|node --test|verify\.sh|pytest|run_tests\.py|unittest|test_lock\.py|vitest|jest|go test)\b")
 

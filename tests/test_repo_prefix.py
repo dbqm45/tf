@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """The prefix `repo-` belongs to the project: `tf init` writes `.claude/skills/repo-*/` and `.claude/rules/repo/` there,
 and a factory update must never ship (and then remove) a file with that name. No layer of the factory (core, packs,
-modes, add-ons) has a skill, rule or facet with it. python3 tests/test_repo_prefix.py"""
+modes) has a skill, rule or facet with it. python3 tests/test_repo_prefix.py"""
 import sys
 from pathlib import Path
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "core" / "factory").is_dir())
 sys.path.append(str(ROOT / "core" / "factory" / "_vendor"))   # the engine's vendored PyYAML (CI has no system one)
 import yaml  # noqa: E402
-LAYERS = [ROOT / "core", *sorted((ROOT / "packs").glob("*")), *sorted((ROOT / "modes").glob("*")),
-          *sorted((ROOT / "addons").glob("*"))]
+LAYERS = [ROOT / "core", *sorted((ROOT / "packs").glob("*")), *sorted((ROOT / "modes").glob("*"))]
 
 
 def main() -> int:

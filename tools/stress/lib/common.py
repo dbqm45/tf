@@ -172,7 +172,7 @@ _TEMPLATES: dict[tuple, Path] = {}
 
 
 def template(fixture: str, work: Path, layout: str = "default", packs: str = "none") -> Path:
-    """The fixture committed in a fresh git repository with the factory installed and onboarded, built once per
+    """The fixture committed in a fresh git repository with the factory installed and tf init run, built once per
     (fixture, layout, packs) and copied for each scenario — the install is not what most scenarios measure."""
     key = (fixture, layout, packs)
     if key in _TEMPLATES:
@@ -195,7 +195,7 @@ def template(fixture: str, work: Path, layout: str = "default", packs: str = "no
         raise RuntimeError(f"install failed: {(p.stdout + p.stderr)[-800:]}")
     install_s = time.time() - t
     if not (dest / ".claude" / "quality-gate.json").exists():
-        run([sys.executable, ".tf/factory/tf.py", "onboard", "--yes"], dest, env=clean_env(), timeout=300)
+        run([sys.executable, ".tf/factory/tf.py", "init", "--yes", "--offline"], dest, env=clean_env(), timeout=300)
     (dest / ".stress-install.json").write_text(json.dumps({"install_s": round(install_s, 2)}))
     git(dest, "config", "user.name", "tf-stress")
     git(dest, "config", "user.email", "tf-stress@example.invalid")

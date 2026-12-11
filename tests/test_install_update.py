@@ -330,7 +330,7 @@ def main() -> int:
         subprocess.run(["git", "init", "-q"], cwd=proj, check=True)
         r = subprocess.run([sys.executable, str(ROOT / "core" / "factory" / "install.py"), str(proj), "--yes",
                             "--layout", "plugin"], capture_output=True, text=True, timeout=300)
-        gone = [".tf/factory/packs.py", ".claude/hooks/factory_rules.py", ".claude/hooks/addons_refresh.py",
+        gone = [".tf/factory/packs.py", ".claude/hooks/factory_rules.py", ".claude/hooks/repo_refresh.py",
                 ".tf/plugin/hooks/hooks.json", ".tf/plugin/.claude-plugin/plugin.json"]
         for rel in gone:
             (proj / rel).unlink()

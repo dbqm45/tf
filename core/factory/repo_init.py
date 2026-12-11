@@ -8,18 +8,18 @@ tf init — learn the project once and write what was learned into `.claude/`, i
   tf init --dry-run          # proposal only, writes nothing
   tf init --json             # what was recognized, for scripts; writes nothing
   tf init --sources          # ask again where the standards are (in a terminal)
-  tf init --refresh          # only the repository knowledge, no question, no onboarding files (session start, tf learn)
+  tf init --refresh          # only the repository knowledge, no question, no project setup files (the session start hook)
   tf init --offline          # no network: the documentation only from installed packages
   tf init --check [--base <ref>] [--json]   # the change against what was learned; exit 1 when a finding blocks
   tf init --pending [--json] # what waits for the session (/tf-init), with a token and cost estimate
   tf init --merge            # take in the session's answers (quotes checked), then what still waits
   tf docs <tech> "<topic>"   # the documentation of the project's version (repo_init.py docs …)
 
-One pass: the `.tf/` skeleton (analyze.py), the project's commands and readiness (onboard.py), the code facts
+One pass: the `.tf/` skeleton (analyze.py), the project's commands and readiness (project.py), the code facts
 (knowledge/: the stack from lockfiles and manifests, UI building blocks, exemplar files, the documentation of these
 versions — fetched from the package registries unless --offline — and the conventions question for the model, kept in
-.tf/cache/init/pending.json), where the standards are (knowledge/sources.py). The installed add-ons learn first; their agreed
-rules (`provides.decisions`) steer the exemplars and --check. What it writes — the repository knowledge, which a factory
+.tf/cache/init/pending.json), where the standards are (knowledge/sources.py) and the agreed rules (knowledge/agreed.py),
+which steer the exemplars and --check. What it writes — the repository knowledge, which a factory
 update never removes (not in the install manifest):
 
   .claude/rules/repo/index.md        ≤ 15 lines without `paths`: Claude Code loads it in every session, like CLAUDE.md
@@ -36,12 +36,12 @@ update never removes (not in the install manifest):
   .claude/repo/code.json              the code facts with evidence path:line (rebuilt when the code changed)
   .claude/repo/readiness.md           the readiness report
 
-and, as `tf onboard` did (now its alias), with consent: verify.sh, .claude/quality-gate.json, the operations card, the
+and, with consent, the project setup (knowledge/project.py): verify.sh, .claude/quality-gate.json, the operations card, the
 version cooldown and the commands in the instructions file. A file of the repository knowledge the human changed since
 `tf init` wrote it is kept, and the run says so; a file no longer produced is removed when unchanged. The prefix `repo-`
 belongs to the project: the factory ships no skill with it. Git: a private install keeps the knowledge local
 (.git/info/exclude), a shared one commits it. Standard library + the vendored PyYAML; the network only for documentation.
-Exit code (as tf onboard): 0 — a test command exists; 1 — none (the factory cannot check changes) or --verify is red;
+Exit code: 0 — a test command exists; 1 — none (the factory cannot check changes) or --verify is red;
 2 — invocation error; --refresh: always 0. Each step is announced on stderr ("→ Reading the code…").
 """
 from __future__ import annotations
@@ -66,7 +66,7 @@ sys.dont_write_bytecode = True
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import onboard  # noqa: E402
+from knowledge import project  # noqa: E402
 from knowledge import sources as std  # noqa: E402
 
 CONTRACT = 1
@@ -98,7 +98,7 @@ def code_facts(root: Path, online: bool, say, decisions: list[dict] | None = Non
         old = json.loads((root / CODE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         old = None
-    if old and not online and old.get("fingerprint") == learn.fingerprint(root, cache):
+    if old and not online and old.get("fingerprint") == learn.fingerprint(root, cache, decisions):
         say("Reading the code: nothing changed since the last tf init")
         return old
     say("Reading the code: stack from lockfiles, UI building blocks, exemplar files"
@@ -138,8 +138,8 @@ def stack_of(code: dict) -> list[dict]:
 def recognize(root: Path, quiet: bool = False, online: bool = False, code: dict | None = None) -> dict:
     say = (lambda _t: None) if quiet else step
     say("Collecting commands and readiness (test, lint, types, build, CI, lockfile)")
-    det = onboard.detect(root)
-    verify = onboard.uses_verify(root, det)
+    det = project.detect(root)
+    verify = project.uses_verify(root, det)
     say("Finding standards sources (tool configs, ADR, documents, skills, wiki links)")
     found_sources = std.resolve(root, std.discover(root), std.load(root))
     from knowledge import agreed, learn, model
@@ -151,7 +151,7 @@ def recognize(root: Path, quiet: bool = False, online: bool = False, code: dict 
     planned = model.plan((code.get("pending") or []) + rules_["pending"], cfg,
                          learn.factory_config(root).get("prices_usd_per_mtok"))
     return {"contract": CONTRACT, "generated": dt.date.today().isoformat(), "families": det["families"],
-            "commands": det["commands"], "verification": onboard.VERIFY if verify else None,
+            "commands": det["commands"], "verification": project.VERIFY if verify else None,
             "facts": det["facts"], "missing": det["missing"], "verdict": det["verdict"],
             "stack": stack_of(code), "sources": found_sources, "decisions": rules_["items"],
             "rules_coverage": rules_["coverage"],
@@ -294,7 +294,7 @@ def index(k: dict, names: list[str]) -> str:
         lines.append(f"- Ecosystems: {', '.join(k['families'])}.")
     if k["verification"]:
         lines.append(f"- Verification: `{k['verification']}`.")
-    cmds = [f"{onboard.LABELS[c]} `{k['commands'][c]['command']}`" for c in onboard.KINDS if c in k["commands"]]
+    cmds = [f"{project.LABELS[c]} `{k['commands'][c]['command']}`" for c in project.KINDS if c in k["commands"]]
     if cmds:
         lines.append("- Commands: " + " · ".join(cmds) + ".")
     else:
@@ -326,7 +326,7 @@ def render(k: dict) -> dict[str, str]:
     names = sorted({rel.split("/")[2] for rel in files})
     files.update(rules(k))
     files[INDEX] = index(k, names)
-    files[READINESS] = onboard.report(k["_det"], k["_verify"])
+    files[READINESS] = project.report(k["_det"], k["_verify"])
     return files
 
 
@@ -392,13 +392,13 @@ def apply(root: Path, k: dict, files: dict[str, str], p: dict) -> None:
 
 def exclude(root: Path) -> None:
     """A private install keeps the repository knowledge local, like the rest of the factory; a shared one commits it."""
-    if onboard._json(root / ".claude" / "factory-manifest.json").get("mode", "private") != "private":
+    if project._json(root / ".claude" / "factory-manifest.json").get("mode", "private") != "private":
         return
-    code, path = onboard._git(root, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
+    code, path = project._git(root, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
     if code != 0 or not path:
         return
     target = Path(path)
-    have = onboard._read(target).splitlines()
+    have = project._read(target).splitlines()
     new = [ln for ln in EXCLUDE if ln not in have]
     if new:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -411,23 +411,6 @@ def describe(p: dict) -> list[str]:
     say += [f"• {rel} — kept: changed by hand (to regenerate it: delete it)" for rel in p["kept"]]
     say += [f"• {rel} — removed: no longer recognized" for rel in p["remove"]]
     return say
-
-
-def _stat(paths: list[Path]) -> list[tuple[str, int]]:
-    return [(str(p), p.stat().st_mtime_ns) for p in paths if p.is_file()]
-
-
-def learn_addons(root: Path) -> None:
-    """The installed add-ons' `learn`: their output (`provides.knowledge`) feeds the repo-* skills."""
-    try:
-        import addons
-    except Exception:  # noqa: BLE001 — no PyYAML or a broken engine file: init goes on without the add-ons
-        return
-    names = [a["name"] for a in addons.installed(root) if a.get("ok") and (a["meta"].get("provides") or {}).get("learn")]
-    if names:
-        step(f"Learning with add-ons: {', '.join(names)} (may read the network or leave work for the session)")
-        addons.learn(root, None)
-        addons.sync(root, quiet=True)
 
 
 def skeleton(root: Path) -> None:
@@ -590,12 +573,12 @@ def main(argv: list[str]) -> int:
     if "--json" in flags:
         print(json.dumps({key: v for key, v in k.items() if not key.startswith("_")}, ensure_ascii=False, indent=2))
         return code
-    print(onboard.report(k["_det"], k["_verify"]))
+    print(project.report(k["_det"], k["_verify"]))
     interactive = os.environ.get("TF_INIT_ASK") == "1" or sys.stdin.isatty()
     if interactive and not flags & {"--yes", "--dry-run"} and ("--sources" in flags or std.load(root) is None):
         k = ask_sources(root, k)
-    say, onboard_files = onboard.proposal(root, k["_det"])
-    onboard_files.pop(root / ".tf" / "reports" / "readiness.md", None)
+    say, setup_files = project.proposal(root, k["_det"])
+    setup_files.pop(root / ".tf" / "reports" / "readiness.md", None)
     say = [s for s in say if "readiness.md" not in s]
     files = render(k)
     p = plan(root, files)
@@ -613,21 +596,17 @@ def main(argv: list[str]) -> int:
             print("Nothing was written.")
             return code
     step("Writing project setup (verify.sh, quality gate, operations card, version cooldown)")
-    for path, text in onboard_files.items():
+    for path, text in setup_files.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(text.encode("utf-8"))
         if path.name == "verify.sh":
             path.chmod(0o755)
-    cooldown = onboard.cooldown_fix(root)
+    cooldown = project.cooldown_fix(root)
     if cooldown:
         print("✓ The package manager's version cooldown (7 days, N10): " + "; ".join(cooldown))
-    from knowledge import learn
-    rules_before = _stat(learn.decision_files(root))
-    learn_addons(root)
     online = "--offline" not in flags and os.environ.get("TF_INIT_OFFLINE") != "1"
-    # again: the code is read once more for the documentation (network) or when the add-ons' agreed rules changed
-    reuse = not online and _stat(learn.decision_files(root)) == rules_before
-    k = recognize(root, quiet=True, online=online, code=k["_code"] if reuse else None)
+    # again only for the documentation (network): the proposal read the code offline
+    k = recognize(root, quiet=True, online=online, code=None if online else k["_code"])
     files = render(k)
     p = plan(root, files)
     step("Writing repository knowledge (.claude/rules/repo/, .claude/skills/repo-*, .claude/repo/)")
@@ -639,17 +618,17 @@ def main(argv: list[str]) -> int:
         print(model.summary(k["_pending"]))
     for line in describe({**p, "write": {}}):
         print("  " + line)
-    note = onboard.settle_files(root)
+    note = project.settle_files(root)
     if note:
         print(note)
     if "--verify" in flags:
-        command = onboard._json(root / ".claude" / "quality-gate.json").get("command")
+        command = project._json(root / ".claude" / "quality-gate.json").get("command")
         if not command:
             print("⚠ Nothing to run: the quality gate has no command.")
             return 1
         command = command if isinstance(command, str) else " ".join(map(str, command))
         step(f"Running the verification once: {command}")
-        ok, tail = onboard.run_verify(root, command)
+        ok, tail = project.run_verify(root, command)
         print(f"✓ Verification passes: `{command}`." if ok
               else f"✗ Verification does not pass: `{command}`. Fix it before the first task.\n--- output ---\n{tail}")
         return code if ok else 1

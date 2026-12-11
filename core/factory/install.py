@@ -462,7 +462,7 @@ class Plan:
             self.files.pop(rel, None)
 
     def verify_required(self) -> list[str]:
-        """After the whole install (pack migrations, the build, add-ons): factory files the factory needs that are gone
+        """After the whole install (pack migrations, the build): factory files the factory needs that are gone
         again — e.g. removed by a pack's migrations.py — are written back. Returns them (the caller says so)."""
         lost = [rel for rel in self.files if (rel.startswith(REQUIRED + REQUIRED_PLUGIN) or skill_stays(self.root, rel))
                 and not (self.root / rel).exists()]

@@ -11,9 +11,8 @@ collects the input, validates the answer and records it.
                the snippet cited for them (whitespace ignored). `high` needs three such files and fewer
                counter-examples than examples; otherwise it becomes `medium`. At most MAX_CONVENTIONS are kept.
   3. output  — items `kind: convention`, `status: candidate`: guidance, not rules. Agreed rules (decisions) and the
-               surrounding code win over them. High-confidence ones are offered to a decisions add-on in
-               out/conventions.json (`provides.conventions`), where they stay candidates until a written source or a
-               human confirms them.
+               surrounding code win over them. High-confidence ones are also listed in
+               out/conventions.json, where they stay candidates until a written source or a human confirms them.
 """
 from __future__ import annotations
 

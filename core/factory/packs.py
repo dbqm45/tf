@@ -84,7 +84,6 @@ def deep_merge(base: dict, over: dict) -> dict:
 # keys — the rest is factory assembly (dimensions, agents), which the company pack does not rearrange.
 ORG_CONFIG_KEYS = ("autonomy", "tiers", "profiles", "default_profile", "work", "loop", "steps", "task",
                    "commit_language", "models_approved", "isolation", "isolation_min", "isolation_allow_domains",
-                   "addons",   # addons.<name>: settings the core passes to that add-on
                    "init")     # init: what tf init reads (standards accept, pr_reviews, pages, model limits)
 ORG_OPERATIONS_KEYS = ("tracker",)
 

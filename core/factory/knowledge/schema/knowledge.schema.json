@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "dna/knowledge.schema.json",
   "title": "dna knowledge (contract 1)",
-  "description": "Canonical output of the dna add-on: out/knowledge.json. Markdown files in out/ are generated from it. lib/verify.py checks the same rules without a JSON Schema library.",
+  "description": "Canonical output of the code reading of tf init (knowledge/learn.py): out/knowledge.json. Markdown files in out/ are generated from it. lib/verify.py checks the same rules without a JSON Schema library.",
   "type": "object",
   "required": ["contract", "generator", "generated", "items", "coverage"],
   "properties": {

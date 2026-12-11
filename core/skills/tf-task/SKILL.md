@@ -71,8 +71,8 @@ Exit 3 = a recorded STOP (a dirty tree: the human's edits stay; the cooldown: `t
 The intake stage is recorded by `--begin`; follow its `Mode:` line. Can it be done without guessing: **who, what, why**;
 **acceptance criteria** checkable by a test; **scope** (what we skip). `scout` collects the repository's state
 (`plik:linia`).
-- **Project knowledge:** `docs/project/00-reconstruction/standards/INDEX.md`, `domain.md` and add-on
-  guidelines (`references/addons.md`; stage 3: `tf init --check`): apply them in the plan and code.
+- **Project knowledge:** `docs/project/00-reconstruction/standards/INDEX.md`, `domain.md`, the
+  repo-* skills (`references/repo-knowledge.md`; stage 3: `tf init --check`): apply in plan and code.
 - No acceptance criteria → up to 3 questions; with `--auto` → STOP with them. Each question and the answer
   verbatim: `run_state.py qa <katalog> "<pytanie>" "<odpowiedź>" --by human:<id>`.
 - **The shape of the story** (`requirements_lint.py --story` in `--begin`, (pack-it)): AC-001…004 → an **[assumption]** or a question in the plan. STORY-001 (several actions or actors) → ask about a
@@ -140,7 +140,7 @@ after a failed gate the next one (at most two).
    exception. You do not merge. After the PR: `run_state.py stage <katalog> done --pr <numer>`.
 5. **The task's files — one commit** on `story/<slug>` (unless `close` did), also after a STOP. Show time, cost.
 6. **Lessons:** observation → evidence → rule; project: `tf task close … --evidence`; a new convention:
-   `run_state.py convention` (references/addons.md); factory: `tf proposals add` (core-agent-retro).
+   `run_state.py convention` (references/repo-knowledge.md); factory: `tf proposals add` (core-agent-retro).
 
 ## Who does what
 | Step | Who | Tier |
