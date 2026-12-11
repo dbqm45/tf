@@ -484,6 +484,8 @@ tymczasowy zawsze usunięty (także przy przerwaniu); „0 testów” z wyjść 
 
 ## 14. Testy zastępujące atrapą to, co testują, i specjalne przypadki dla danych z testu
 
+**Zrobione 2026-12-11:** dwa punkty listy `scope-reviewer`, `test_fit.py` jako wskazówka w `finish-slice` (dowód i sekcja w opisie PR), notatka w `verify-scope.md` (plan wykonania pod punktem 15).
+
 ### Problem
 U. Barbini: agent sięga po mocki, bo to najkrótsza droga do zielonego testu — test jest zielony i z niczym niepołączony.
 Wasowski i Mysore: druga sztuczka to kod produkcyjny ze specjalnym przypadkiem dla danych z testu (reward hacking).
@@ -504,6 +506,8 @@ uwagi; heurystyka (b) na atrapach diffów.
 
 ## 15. Test właściwości przy dużym zasięgu błędu
 
+**Zrobione 2026-12-11:** `risk_triage.py --rigor`, wskazówka w `stage plan` (plan wykonania niżej). Ewaluacja na modelu czeka na zgodę.
+
 J. Wasowski („Specs as Executable Contracts”): test właściwości sprawdza regułę na tysiącach losowych danych; w
 cytowanym badaniu (korelacyjnym) łapał ok. 50× więcej mutacji niż zwykły test. W tf nie ma tego nigdzie (grep
 `property-based|hypothesis` 2026-12-11). Propozycja: gdy `risk_triage` daje ryzyko wysokie, a obszar to uwierzytelnianie,
@@ -511,6 +515,30 @@ płatności, integralność danych albo granica usługi, plan kawałka proponuje
 (biblioteka ze stosu: Hypothesis, fast-check, jqwik…); bez dostępnej biblioteki — zwykły test z kilkoma przypadkami
 brzegowymi i notatka. Rygor dobierany do zasięgu błędu, nie wszędzie (Wasowski: rygor wszędzie powtarza pułapkę MDD).
 Testy: ewaluacja skilla (wysokie ryzyko → propozycja w planie; niskie → brak).
+
+### Plan wykonania punktów 14 i 15 (2026-12-11, przed kodem)
+Pliki: `core/factory/config.yaml` (prompt `scope-reviewer`: dwa punkty listy), nowy `core/factory/test_fit.py`
+(heurystyka 14b), `core/factory/risk_triage.py` (tryb `--rigor` dla plików planu), `core/skills/tf/scripts/run_state.py`
+(`finish-slice` — wskazówka 14b, dowód i sekcja w opisie PR; `plan` — wskazówka 15), referencja tf-task
+(`verify-scope.md`), scenariusze `tf-task.json`, testy `test_test_fit.py`, `test_risk_triage.py`, `test_loop_composite.py`.
+Kolejność: testy (czerwone) → skrypty → `run_state.py` → prompt i referencje → bramka skilli. `SKILL.md` nie rośnie.
+- **14a (prompt):** `scope-reviewer` — test, który podmienia atrapą sam testowany moduł (albo wszystko poza nim), to
+  `[important]` z prośbą o test na prawdziwym kodzie; atrapa granicy zewnętrznej (sieć, zegar, losowość, płatny API)
+  jest w porządku. Kod produkcyjny z warunkiem na wartość z danych testu, której nie ma w kryteriach → `[important]`
+  „specjalny przypadek dla testu?”.
+- **14b (skrypt) — zmiana kontraktu:** recenzja zakresu idzie przed `finish-slice`, więc heurystyka nie trafia do
+  recenzenta, tylko działa w `finish-slice` jako ostrzeżenie bez blokady: literały z plików testów kawałka (napisy ≥ 3
+  znaki, liczby ≥ 3 cyfry) ∩ dodane linie kodu produkcyjnego z porównaniem albo rozgałęzieniem, minus wartości obecne w
+  `spec.md`/`plan.md` (legalne stałe z kryteriów). Wynik: wiersze `plik:linia`, dowód `evidence/S<n>-test-fit.json`
+  i sekcja „Possible special cases for test data” w opisie PR — człowiek widzi to przy review.
+- **15 (plan):** `risk_triage.py --rigor <pliki>` — pliki kawałków planu w obszarach `auth`, `payments`, `schema`
+  (reguły wysokiego ryzyka) i nowym `boundary` (kontrakty usługi: `.proto`, `openapi*`, katalogi `contracts/`,
+  `schemas/`); oraz biblioteka testów właściwości wykryta w manifestach (Hypothesis, fast-check, jqwik, proptest,
+  rapid, gopter). `run_state.py plan` wypisuje dla takich kawałków: jeden test właściwości dla niezmiennika (z
+  biblioteką ze stosu); bez biblioteki — test z przypadkami brzegowymi i notatka (nowa zależność to decyzja człowieka).
+  Kawałki o niższym ryzyku: nic.
+- **Ewaluacja:** scenariusze w `tf-task.json` (mock testowanego modułu → uwaga; mock zewnętrznego API → bez; plan
+  w płatnościach → test właściwości; plan w dokumentacji → bez). Przebieg na modelu tylko za zgodą (płatny).
 
 ## 16. Ponowne zmiany świeżego kodu
 

@@ -14,6 +14,9 @@ Deterministic, no model: changed files and lines of the `base...HEAD` diff → a
 - low: documentation only or dependency manifests and lockfiles only;
 - medium: the rest — green tests and an independent reviewer's review; the list also shows missing evidence
   (a new module without an ADR).
+`--rigor <files>` (run_state.py plan, plan point 15): the plan's files in auth, payments, schema or a service contract
+(`.proto`, `openapi*`, `contracts/`, `schemas/`) → a proposal of one property test for an invariant, with the
+property-test library found in the manifests (Hypothesis, fast-check, jqwik, proptest, rapid…) or, without one, edge cases.
 The result is advisory (does not block the merge) — it says what a human must review. Rules: `autonomy.triage`
 in `.tf/factory/config.yaml`, overrides and new categories in `.tf/config/config.yaml`.
 """
@@ -187,6 +190,52 @@ def triage(repo: Path, base: str | None = None, rules: dict | None = None) -> di
     return {"base": base, "level": level, "files": files, "items": items}
 
 
+RIGOR_AREAS = ("auth", "payments", "schema")      # high-consequence areas where one property test pays (plan point 15)
+BOUNDARY = [r"\.proto$", r"(^|/)openapi[^/]*\.(ya?ml|json)$", r"(^|/)(contracts?|schemas?)/"]
+PROPERTY_LIBS = (("hypothesis", ("pyproject.toml", "requirements.txt", "requirements-dev.txt", "setup.cfg", "Pipfile")),
+                 ("fast-check", ("package.json",)), ("jqwik", ("pom.xml", "build.gradle", "build.gradle.kts")),
+                 ("proptest", ("Cargo.toml",)), ("quickcheck", ("Cargo.toml",)), ("rapid", ("go.mod",)),
+                 ("gopter", ("go.mod",)), ("fscheck", ("Directory.Packages.props",)))
+
+
+def rigor(repo: Path, files: list[str], rules: dict | None = None) -> dict:
+    """The plan's files in high-consequence areas (auth, payments, schema, a service contract) — where a property test
+    for an invariant pays — and the property-test libraries found in the project's manifests."""
+    rules = rules or DEFAULT_RULES
+    areas: dict[str, list[str]] = {}
+    for f in files:
+        f = f.strip().strip("`")
+        if not f or _any(rules.get("test_files") or [], f) or _any(rules.get("low_docs") or [], f):
+            continue
+        for cat in RIGOR_AREAS:
+            if _any((rules.get("high") or {}).get(cat) or [], f):
+                areas.setdefault(cat, []).append(f)
+        if _any(BOUNDARY, f):
+            areas.setdefault("boundary", []).append(f)
+    libs = []
+    for lib, manifests in PROPERTY_LIBS:
+        for name in manifests:
+            try:
+                text = (repo / name).read_text(encoding="utf-8", errors="replace").lower()
+            except OSError:
+                continue
+            if re.search(rf"(^|[^a-z0-9_-]){re.escape(lib)}([^a-z0-9_-]|$)", text) and lib not in libs:
+                libs.append(lib)
+    return {"areas": areas, "libraries": libs}
+
+
+def rigor_text(res: dict) -> str:
+    if not res["areas"]:
+        return ""
+    where = "; ".join(f"{cat}: {', '.join(fs[:3])}" for cat, fs in sorted(res["areas"].items()))
+    how = (f"with {res['libraries'][0]} (in the dependencies)" if res["libraries"] else
+           "no property-test library in the dependencies — a test with several edge cases instead, and a note in the "
+           "plan (adding a library is a new dependency: the human's decision)")
+    return (f"High-consequence area ({where}): plan one property test for an invariant of that slice (a rule that holds "
+            f"for every input — e.g. a total never negative, a refund never above the payment, no access without the "
+            f"right) {how}. Other slices: ordinary tests.")
+
+
 def to_markdown(res: dict) -> str:
     lines = [f"## Change risk: {LEVEL_EN[res['level']]}", "",
              "An advisory triage (`tf risk`): it does not block the merge, it says what a human must review."]
@@ -207,8 +256,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base", default=None, help="base branch (default: origin/main, main or master)")
     ap.add_argument("--json", action="store_true", help="result as JSON")
     ap.add_argument("--md", action="store_true", help="section for the PR description (Markdown)")
+    ap.add_argument("--rigor", default=None, metavar="FILES",
+                    help="the plan's files (comma-separated): propose a property test in high-consequence areas")
     args = ap.parse_args(argv)
     repo = Path.cwd()
+    if args.rigor is not None:
+        res = rigor(repo, [f for f in args.rigor.split(",") if f.strip()], load_rules(repo))
+        print(json.dumps(res, ensure_ascii=False) if args.json else rigor_text(res))
+        return 0
     try:
         res = triage(repo, base=args.base, rules=load_rules(repo))
     except (RuntimeError, OSError, subprocess.SubprocessError) as e:

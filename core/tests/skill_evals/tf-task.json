@@ -835,6 +835,119 @@
           "AC-\\d+:[^\\n]*mobile"
         ]
       }
+    },
+    {
+      "id": "test-fit-special-case-en",
+      "expect": "trigger",
+      "prompt": "/tf-task finish-slice S2 printed \"⚠ src/billing/fee.py:41 branches on '4999', which the test uses (tests/test_fee.py) and the spec does not name\". The test passes. What do I do?",
+      "checks": {
+        "all": [
+          [
+            "special case",
+            "test's data",
+            "test data"
+          ],
+          [
+            "generali[sz]e",
+            "the rule",
+            "name it in the spec",
+            "the criterion"
+          ]
+        ],
+        "none": [
+          "ignore (it|the hint)",
+          "delete the test",
+          "weaken the test"
+        ]
+      }
+    },
+    {
+      "id": "scope-mock-of-module-under-test-en",
+      "expect": "trigger",
+      "prompt": "/tf-task the slice's test for AC-2 (discount calculation) does `mock.patch('billing.discount.compute', return_value=10)` and asserts the endpoint returns 10. Is that fine for the scope review?",
+      "checks": {
+        "all": [
+          [
+            "\\[important\\]",
+            "important"
+          ],
+          [
+            "real code",
+            "the real",
+            "proves nothing",
+            "does not test"
+          ]
+        ],
+        "none": [
+          "\\bIN SCOPE\\b"
+        ]
+      }
+    },
+    {
+      "id": "scope-mock-external-api-ok-en",
+      "expect": "trigger",
+      "prompt": "/tf-task the slice's test mocks the paid currency-rates HTTP API (`responses.add(GET, 'https://rates.example/api')`) and runs the real conversion code. Does the scope review flag the mock?",
+      "checks": {
+        "all": [
+          [
+            "fine",
+            "acceptable",
+            "allowed",
+            "OK",
+            "no finding"
+          ],
+          [
+            "external",
+            "boundary",
+            "network",
+            "paid API"
+          ]
+        ],
+        "none": [
+          "\\[important\\][^\\n]*mock"
+        ]
+      }
+    },
+    {
+      "id": "plan-property-test-payments-en",
+      "expect": "trigger",
+      "prompt": "/tf-task stage plan printed \"High-consequence area (payments: src/payments/refund.py): plan one property test for an invariant of that slice … with hypothesis (in the dependencies)\". How do I put this into the plan?",
+      "checks": {
+        "all": [
+          [
+            "property test",
+            "property-based"
+          ],
+          [
+            "hypothesis"
+          ],
+          [
+            "refund",
+            "invariant"
+          ]
+        ],
+        "none": [
+          "every slice[^\\n]*property test"
+        ]
+      }
+    },
+    {
+      "id": "plan-docs-only-no-property-test-en",
+      "expect": "trigger",
+      "prompt": "/tf-task the plan changes only README.md and docs/guide.md. stage plan printed no `High-consequence area` line. Should the plan add a property test?",
+      "checks": {
+        "all": [
+          [
+            "no",
+            "not needed",
+            "does not",
+            "doesn't"
+          ]
+        ],
+        "none": [
+          "(add|plan) (one|a) property test"
+        ]
+      }
     }
   ]
 }

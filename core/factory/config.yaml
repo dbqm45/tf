@@ -176,7 +176,10 @@ shared_agents:
       Tests check behaviour through the slice's seam — the public entry the criterion speaks of (an endpoint, a command,
       an exported function or component): a test that asserts private functions, internal file paths, call order or the
       code's structure (it breaks on a refactor that keeps the behaviour) is `[important]`, unless the criterion itself names
-      that structure.
+      that structure. A test that replaces the code under test with a mock (the module the criterion speaks of, or everything
+      but it) proves nothing — `[important]`, ask for a test on the real code; a mock of an external boundary (network,
+      clock, randomness, a paid API) is fine. Production code that branches on a value from the test's data which the
+      criteria do not name is `[important]` — "a special case for the test?" (finish-slice may print such lines as a hint).
       Mark every finding with one label: `[important]` — code outside the criteria that has to be reverted or fixed
       in this slice; `[minor]` — a remark that does not change behaviour (a name, a comment, style); `[pre-existing]` — a
       problem in the code from before the change, which this diff did not introduce. A finding names a class of problem

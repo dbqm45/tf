@@ -145,12 +145,35 @@ def main() -> int:
             ok = False
         if not ok:
             fails.append(f"R-cli: --json, code 0 also for high: {r.returncode} {r.stdout[:200]} {r.stderr[-300:]}")
+    # R-rigor (plan point 15): the plan's files in a high-consequence area → one property test proposed per slice;
+    # the property-test library from the project's manifests; files elsewhere → nothing
+    with tempfile.TemporaryDirectory() as t:
+        repo = Path(t)
+        write(repo, "pyproject.toml", "[project]\ndependencies = []\n[dependency-groups]\ndev = [\"hypothesis>=6\"]\n")
+        res = m.rigor(repo, ["src/billing/fee.py", "tests/test_fee.py", "src/ui/button.tsx", "api/orders.proto",
+                             "docs/readme.md"])
+        if sorted(res["areas"]) != ["boundary", "payments"] or res["areas"]["payments"] != ["src/billing/fee.py"] \
+                or res["libraries"] != ["hypothesis"]:
+            fails.append(f"R-rigor-1: payments and a service contract, hypothesis found, test files skipped: {res}")
+        if m.rigor(repo, ["src/ui/button.tsx", "README.md"])["areas"]:
+            fails.append("R-rigor-2: files outside the high-consequence areas → no proposal")
+        write(repo, "package.json", '{"devDependencies": {"fast-check": "^3.0.0"}}')
+        (repo / "pyproject.toml").unlink()
+        if m.rigor(repo, ["src/auth/session.ts"])["libraries"] != ["fast-check"]:
+            fails.append("R-rigor-3: fast-check from package.json")
+        (repo / "package.json").unlink()
+        r = subprocess.run([sys.executable, str(ENGINE / "risk_triage.py"), "--rigor", "src/auth/login.py,src/ui/a.tsx"],
+                           cwd=repo, capture_output=True, text=True, timeout=60)
+        if r.returncode != 0 or "auth" not in r.stdout or "property" not in r.stdout or "edge cases" not in r.stdout \
+                or "src/ui/a.tsx" in r.stdout:
+            fails.append(f"R-rigor-4: the CLI names the area, proposes a property test and, without a library, edge "
+                         f"cases: {r.stdout}{r.stderr}")
     tf = (ENGINE / "tf.py").read_text(encoding="utf-8")
     if "tf risk" not in tf.split('"""')[1] or '"risk"' not in tf:
         fails.append("R-tf: tf risk w pomocy i dyspozycji launchera")
     for f in fails:
         print(f"✗ {f}")
-    total = 19
+    total = 23
     print(f"{'✓' if not fails else '✗'} change risk triage: {total - len(fails)}/{total}")
     return 1 if fails else 0
 

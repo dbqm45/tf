@@ -1293,6 +1293,9 @@ def cmd_finish_slice(run_dir: Path, slice_id: str, files: str, message: str, pro
         summary.append("scan PASS" + (f" ({note})" if note else ""))
     else:
         summary.append("scan: no security_scan.py")
+    fit = test_fit_hint(run_dir, meta, slice_id, files, project)
+    if fit:
+        summary.append(fit)
     if FIX.match(message.strip()):
         args = ["repro", meta["key"], slice_id, "--files", files]
         if no_repro is not None:
@@ -2288,6 +2291,62 @@ def cmd_try(run_dir: Path, project: Path, what: str, command: list[str], timeout
     return 0 if code == 0 else 1
 
 
+def plan_slice_files(plan_md: str) -> list[str]:
+    """The files named in the slices of plan.md (`· files: a.py, b.py`), in order, without repeats."""
+    out: list[str] = []
+    for ln in plan_md.splitlines():
+        if not re.match(r"^\s*- \[[ xX]\]\s+S\d+", ln):
+            continue
+        for part in ln.split(" · "):
+            if part.strip().startswith("files:"):
+                out += [f.strip(" `") for f in part.split(":", 1)[1].split(",") if f.strip(" `") and f.strip(" `") not in out]
+    return out
+
+
+def test_fit_hint(run_dir: Path, meta: dict, slice_id: str, files: str, project: Path) -> str | None:
+    """Plan point 14b: production lines of the slice that branch on a value only its test uses (`test_fit.py`) — a
+    hint, never a gate: printed, kept as evidence `S<n>-test-fit.json` and shown in the PR description."""
+    docs = run_report.docs_dir(run_dir, meta)
+    args = ["--files", files, "--json"]
+    for name, opt in (("spec.md", "--spec"), ("plan.md", "--plan")):
+        if (docs / name).is_file():
+            args += [opt, str(docs / name)]
+    r = run_report.engine(project, "test_fit.py", *args)
+    try:
+        hits = json.loads(r.stdout) if r is not None and r.returncode == 0 else []
+    except ValueError:
+        hits = []
+    target = docs / "evidence" / f"{slice_id}-test-fit.json"
+    if not hits:
+        target.unlink(missing_ok=True)
+        return None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes((json.dumps({"slice": slice_id, "hits": hits}, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+    for h in hits[:5]:
+        print(f"⚠ {h['file']}:{h['line']} branches on {h['literal']!r}, which the test uses ({h['test']}) and the spec "
+              "does not name — a special case for the test's data? (a hint, not a gate: the PR description lists it)")
+    return f"{len(hits)} possible special case(s) for test data"
+
+
+def test_fit_section(docs: Path) -> list[str]:
+    """The PR description: the hints of test_fit.py recorded by finish-slice (none → no section)."""
+    rows = []
+    for f in sorted((docs / "evidence").glob("S*-test-fit.json")) if (docs / "evidence").is_dir() else []:
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for h in data.get("hits") or [] if isinstance(data, dict) else []:
+            rows.append(f"- {data.get('slice', '?')}: `{as_data(h.get('file'), 200)}:{h.get('line')}` branches on "
+                        f"{code_span(h.get('literal'))}, which the test uses ({as_data(h.get('test'), 200)}) and the spec "
+                        "does not name")
+    if not rows:
+        return []
+    return ["", "## Possible special cases for test data", "",
+            "A script's hint (`test_fit.py`), not a verdict: check that the code does not special-case the test's values."] \
+        + [""] + rows
+
+
 def tried_section(docs: Path, weight: str | None) -> list[str]:
     out = ["", "## Tried as a user", ""]
     try:
@@ -2439,6 +2498,7 @@ def pr_body(run_dir: Path, meta: dict, project: Path, base: str | None) -> tuple
 
     out += visual_section(visual_check(run_dir, docs, project, found or None), project, run_dir)
     out += tried_section(docs, task.get("weight"))
+    out += test_fit_section(docs)
     out += full_suite_section(docs)
 
     sysdiff = (engine_md(project, "system_diff.py", "--md", *base_args) or "").splitlines()
@@ -3265,6 +3325,11 @@ def cmd_plan(run_dir: Path, project: Path, weight: str | None, rationale: str, f
     if hint:
         print(hint)
     key = (load(run_dir) or {}).get("key")
+    plan_md = checkpoint.read(run_report.docs_dir(run_dir, load(run_dir) or {}) / "plan.md")
+    plan_files = plan_slice_files(plan_md)
+    rg = run_report.engine(project, "risk_triage.py", "--rigor", ",".join(plan_files)) if plan_files else None
+    if rg is not None and rg.returncode == 0 and rg.stdout.strip():
+        print(rg.stdout.strip())
     ms = run_report.engine(project, "module_spec.py", "hint", key) if key else None
     if ms is not None and ms.returncode == 0 and ms.stdout.strip():
         print(ms.stdout.strip())
