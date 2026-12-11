@@ -140,6 +140,8 @@ FAIL; test przechodzący na bazie → FAIL; `--reason` → przechodzi z zapisem.
 
 ## 3. Sędzia sprawdzony na ocenach człowieka
 
+**Zrobione 2026-12-11 (narzędzia):** `judge_check.py` (sample, status, run), `JUDGE_VERSION`, `--contribution` odmawia mieszanki sędziów, pole `source`; formularz 40 odpowiedzi w `core/tests/skill_evals/labels/2026-12-11-sedzia.md` czeka na oceny człowieka, potem płatny pomiar na zgodę (plan wykonania niżej).
+
 ### Problem
 Ewaluacje skilli i przepływów oceniają odpowiedzi sędzią (model albo Jev). Sędzia, który przepuszcza wszystko, ma
 idealną zgodność na dobrych odpowiedziach i zerową na złych — a my nie wiemy, ile złych odpowiedzi nasz łapie.
@@ -175,6 +177,41 @@ sędziego; bez sieci.
 ### Otwarte
 - Ile ocen jest wykonalne dla jednej osoby (właściciel jest jedynym oceniającym — bez drugiej osoby nie zmierzymy
   zgodności oceniających; rubryka musi być na tyle jednoznaczna, żeby to nie przeszkadzało).
+
+### Decyzje człowieka (2026-12-11)
+Oceny w pliku Markdown (w repo, dowolny edytor); na start 40 odpowiedzi, zbiór można potem dopisać.
+
+### Plan wykonania (2026-12-11, przed kodem)
+Pliki: nowy `core/tests/judge_check.py`, `core/tests/run_skill_evals.py`, nowy katalog
+`core/tests/skill_evals/labels/` (plik ocen), `core/tests/skill_evals/README.md`, test `core/tests/test_judge_check.py`.
+Kolejność: test (czerwony) → `judge_check.py` → zmiany w `run_skill_evals.py` → próbka do oceny → dokumentacja.
+- **3.1 próbka** `judge_check.py sample --n 40 --seed 0`: odpowiedzi z `docs/evals/*.jsonl`, które ocenił sędzia
+  (`judged: true`), a ich scenariusz nadal istnieje. Do oceny idą tylko wymagania, których wyrażenie nie trafia — tylko
+  o nich rozstrzyga sędzia. Bez powtórek tej samej odpowiedzi. Po równo odpowiedzi, które sędzia przepuścił i odrzucił
+  (przybliżenie „dobre i złe po równo”: prawdy jeszcze nie znamy), ziarno losowania w pliku. Podział tune/test na
+  przemian po potasowaniu. Plik `labels/2026-12-11-sedzia.md`: przy każdej odpowiedzi pytanie, odpowiedź i lista
+  wymagań z polami `ocena: ?` (tak / nie / nd) i `dlaczego:`; ukryty komentarz wiąże pozycję ze źródłem
+  (plik:linia, skrót odpowiedzi).
+- **3.1 stan** `judge_check.py status <plik>`: ile ocen jest, ile brakuje, oceny bez uzasadnienia. Darmowe.
+- **3.2 pomiar** `judge_check.py run <plik> [--split test|tune|all] [--judge …] [--budget-usd] [--yes]`: sędzia
+  (ta sama funkcja co w `run_skill_evals.py`) na zapisanych odpowiedziach, bez ponownego uruchamiania skilli. TPR
+  (odsetek „spełnione” według człowieka, które sędzia przepuszcza) i TNR (odsetek „nie”, które łapie) osobno, z 95%
+  przedziałem Wilsona; „nd” i odpowiedzi, których sędzia nie ocenił, liczone osobno. Przed startem szacunek kosztu
+  i pytanie (bez `--yes`); domyślnie część testowa. Zmiana kontraktu względem propozycji: osobny skrypt obok
+  `run_skill_evals.py` (ma już 986 linii), nie opcja `--judge-check`.
+- **3.3 rozbieżności**: raport `.md` i `.json` wymienia każdą niezgodność z oceną i uzasadnieniem człowieka oraz
+  uzasadnieniem sędziego (`judge` zwraca uzasadnienia przez nową `judge_detail`). Strojenie na części `tune`,
+  wynik zmiany promptu sędziego — na `test`.
+- **3.4 źródło**: pole `source` w scenariuszu (niepusty napis: przebieg albo PR, z którego wziął się przypadek),
+  sprawdzane przez `--validate`; README: scenariusz regresji po naprawie zostaje.
+- **3.5 wersja sędziego**: `JUDGE_VERSION` = skrót treści promptu sędziego; każdy oceniony wynik zapisuje
+  `judge_version`, raport `judge_check.py` też. `--contribution` odmawia porównania plików z różnymi wersjami
+  sędziego (stare wyniki bez wersji to jedna wersja „nieznana”).
+- **Testy** bez sieci: atrapa `CLAUDE_BIN` zwracająca werdykty; próbka (równowaga, ziarno, pomija znikłe scenariusze
+  i trafione wyrażenia), parser ocen, Wilson, TPR/TNR, raport rozbieżności, odmowa bez `--yes`, odmowa porównania
+  wersji, walidacja `source`.
+- Uzupełnienie pkt 6 (scenariusze regresji dla recenzentów z poprawek człowieka) potrzebuje uruchamiania recenzenta
+  na diffie — osobna praca, po pierwszym pomiarze sędziego.
 
 ## 4. Mniej przymusu w pętli: recenzja per kawałek i próg ostrzeżenia o kontekście
 
