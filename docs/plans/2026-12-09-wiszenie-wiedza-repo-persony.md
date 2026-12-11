@@ -258,6 +258,11 @@ Każdy krok to osobny PR z TDD.
    nazwy opisowe (`product-engineer`), imiona angielskie, artyści, nazwa opisowa + imię w `title`. Zmiana nazw
    wymagałaby aliasów `stara → nowa` (`extends`, `--agent`, fazy pdi, pole `persona` w Suite) na jedną wersję główną.
 
+8. Dodatki: [zdecydowane 2026-12-11] po `tf init` znikają `tf onboard`, dodatki dna i standards oraz cały
+   mechanizm dodatków (`tf addon`, `addons.py`, `.tf/addons/`, kontrakt `addon.yaml`, hook `addons_refresh`,
+   `addons.<name>` w pakietach firmy). Bez aliasów: stare polecenie mówi „użyj tf init” i kończy się kodem 2.
+   Wersja główna. Otwarte: które możliwości dna i standards przechodzą do `tf init` (kroki 2–3 do przepisania).
+
 ## Ryzyka
 - **Bramka w tle przepuści czerwony kod do następnej tury:** wynik musi wrócić najpóźniej przy następnym Stop
   i przed PR (`verify --full` w pętli zostaje).
