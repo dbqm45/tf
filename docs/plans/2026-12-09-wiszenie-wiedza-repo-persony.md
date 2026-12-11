@@ -223,6 +223,9 @@ Każdy krok to osobny PR z TDD.
 5. Persony: presety + skille ról + wspólny wykonawca (kierunek B; dwa pomiary bez straty) zamiast `<persona>-<rola>`:
    przełączyć domyślnie od razu, czy najpierw jako opcja w `.tf/config`?
 6. Kontrakt `suite-run` 1.1: zakres pól i poziomy (zwłaszcza stack i wersje jako `metadata`).
+7. Nazwy person: [zdecydowane 2026-12-11] na razie zostają obecne imiona (`kuba`, `ola`, …). Rozważane i odłożone:
+   nazwy opisowe (`product-engineer`), imiona angielskie, artyści, nazwa opisowa + imię w `title`. Zmiana nazw
+   wymagałaby aliasów `stara → nowa` (`extends`, `--agent`, fazy pdi, pole `persona` w Suite) na jedną wersję główną.
 
 ## Ryzyka
 - **Bramka w tle przepuści czerwony kod do następnej tury:** wynik musi wrócić najpóźniej przy następnym Stop
