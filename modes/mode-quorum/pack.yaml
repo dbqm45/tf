@@ -10,7 +10,7 @@ description: "Task pre-check with Quorum (ci_for_sdlc) before work — at the st
 content_language: en
 default: false
 requires:
-  core: ">=24.28.0 <25.0.0"
+  core: ">=24.28.0 <26.0.0"
 optional_packs: [mode-pdi]   # answers to a change's findings go to its decisions.md (decision_record.py --finding); without pdi they stay in the run
 
 facets:
