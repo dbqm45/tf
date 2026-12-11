@@ -643,7 +643,7 @@ def cmd_deployed(root: Path, key: str, version: str | None, timeout: float, roll
     smoke = card.get("smoke")
     if not isinstance(smoke, str) or not smoke.strip():
         print(f"• {key}: the operations card has no smoke test (the `deploy.smoke` field in {CARD.as_posix()}) — the factory "
-              "ends at the merge and does not check the deployment.\n  Enter the smoke test command (`tf onboard` shows what "
+              "ends at the merge and does not check the deployment.\n  Enter the smoke test command (`tf init` shows what "
               f"the card is missing) and run again: tf task deployed {key}")
         return 0
     smoke = smoke.strip()
@@ -1752,7 +1752,7 @@ def main(argv: list[str]) -> int:
                       ".claude/quality-gate.json); the whole suite: --full")
         if not command:
             return fail("there is nothing to run: give --command or set the command in .claude/quality-gate.json "
-                        "(tf onboard --yes)", 2)
+                        "(tf init --yes)", 2)
         return cmd_verify(root, a.key, a.slice_id, command, files, a.timeout, a.force)
     return cmd_status(root, a.key, a.json)
 

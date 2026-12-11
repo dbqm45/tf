@@ -107,16 +107,13 @@ disappeared from the source.
 The model cost is one assignment of the sections (step 3); it depends on the size of the documents [assumption: not
 measured on company documents]. The same process works for a team overlay (`--team`).
 
-## Standards from skills through the `standards` add-on
-When the company already has standards skills (in a git repository, with links to Confluence), you do not retype them
-into the overlay. In `pack.yaml` → `org_defaults.config.addons.standards` you give the repository URL
-(`sources.<name>.git`, `ref`, `dir`) and `install: true`. In every project with the overlay `tf learn` installs the
-add-on by itself, clones the repository, reads the skills and the linked pages (the agent reads Confluence through the
-session's MCP, paragraphs without lists — a cheap model in a session with a quote check) and writes the rules into
-`.claude/rules/addon-standards-*.md`. A team overlay adds its own sources under its own name
-(`team_defaults.config.addons.standards.sources.<team>`); a project turns a source off with
-`addons.standards.sources.<name>.enabled: false` in `.tf/config/config.yaml`. `tf config show addons` shows the values
-and where they come from. Details: `addons/standards/README.md` in the factory repository.
+## The company's standards in `tf init`
+`tf init` in a project asks once where its standards are (`.claude/repo/sources.yaml`) and keeps an index, not the
+content; the pages a human confirmed (Confluence and other wikis) are read once by `/tf-init` in a session — the cheapest
+model, every quote checked — and their rules land in the skill `repo-standards`. The overlay sets the defaults for every
+project in `pack.yaml` → `org_defaults.config.init` (a team overlay in `team_defaults.config.init`), e.g.
+`pr_reviews: {max_prs: 20}`, `pages: {stale_after_days: 14}`, `model: {max_items: 12}`; a project overrides them in
+`.tf/config/config.yaml`. Standards the company keeps as skills go into the overlay itself (the steps above).
 
 ## A team overlay
 When the teams in the company work differently (e.g. the backend has its own API and migration rules, the frontend a

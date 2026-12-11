@@ -14,16 +14,22 @@ tf — the team factory command: install, update, packs, health check (standard 
                               # packages, skills not from the factory, isolation basic (exit 1 on a high finding)
                               # missing factory files (engine, hooks, skill scripts; --fix restores them),
                               # and whether the quality gate is on (.claude/quality-gate.json)
-  tf onboard [--yes] [--verify] [--dry-run] [--json]
-                              # prepare the repository: detect test/lint/type/build commands, write verify.sh, the
-                              # readiness report (.tf/reports/readiness.md) and the commands in the instructions file,
-                              # turn the quality gate on; --verify runs the verification once (.tf/factory/onboard.py)
+  tf init [--yes] [--verify] [--dry-run] [--json] [--refresh] [--sources] [--offline]
+                              # learn the project: commands, stack and versions from the lockfiles, UI building
+                              # blocks, exemplar files, the documentation of these versions (network; --offline
+                              # skips it), where the standards are (asked once; --sources asks again);
+                              # writes verify.sh and the quality gate, and the repository knowledge in .claude/
+                              # (rules/repo/index.md, skills/repo-*, repo/knowledge.json, repo/readiness.md), which
+                              # factory updates keep; --refresh: only the knowledge, no question (.tf/factory/repo_init.py)
+  tf init --check [--base <ref>] [--json]
+                              # the change against what tf init learned (UI blocks, tokens, exemplars); exit 1 blocks
+  tf init --pending [--json] | --merge
+                              # the work only a session can do (pages, PR reviews, the cheapest model) with an
+                              # estimate; /tf-init in Claude Code does it, --merge checks the answers' quotes
+  tf docs <tech> "<topic>" [--version <v>] [--json]
+                              # the official documentation of the version this project uses (indexed by tf init)
   tf cooldown [--fix]         # the package manager's 7-day version cooldown the /tf-task loop requires; --fix writes it
                               # (.npmrc, pnpm-workspace.yaml, .yarnrc.yml, [tool.uv] in pyproject.toml)
-  tf addon list | add <name|path|git URL> | remove <name> | sync | check [--base <ref>]
-                              # add-ons: independent packages in .tf/addons/<name>/ the factory uses through a
-                              # contract (addon.yaml); e.g. tf addon add dna (.tf/factory/addons.py)
-  tf learn [<name>]           # run the add-ons' `learn` (e.g. project knowledge) and wire the result in
   tf new skill <name> "<description>" [--role <role>]
                               # your own skill from the template, with a scenario file (.tf/factory/build.py new-skill)
   tf skill check <name>       # quality gate of a skill: structure, scenarios, audit (.tf/factory/skill_gate.py)
@@ -81,7 +87,7 @@ tf — the team factory command: install, update, packs, health check (standard 
   tf work --prs --budget <USD> [--key <KEY>] [--dry-run] | --prs --reset --key <KEY>
                               # one round per Auto task whose open PR has a red check, a conflict or new comments
                               # (/tf-task --pr-round: every comment answered); at most work.pr_rounds, never merges
-  tf init                     # create .tf/ — the one place for factory results (reports, register, cache, logs…)
+  tf init                     # learn the project (above); also creates .tf/ for factory results (reports, register…)
   tf analyze [--only a,b] [--since <commit>] [--top N] [--fail-on high] [--list]
                               # modular project review → .tf/reports/<module>.md with a checklist (.tf/factory/analyze.py)
                               # --fail-on critical/high/medium/low: exit 1 on an open finding that severe or worse (CI)
@@ -784,7 +790,14 @@ def cmd_doctor(fix: bool, repo: str | None) -> int:
                            encoding="utf-8", errors="replace", env={**os.environ, "CLAUDE_PROJECT_DIR": str(Path.cwd())})
         if h.stdout.strip():
             print(h.stdout.strip())
-    models = Path(".tf") / "factory" / "model_check.py"
+    timing = Path(".claude") / "hooks" / "hook_timing.py"
+    if timing.is_file():   # hooks the session waited for (plan 2026-12-09, step 1) — a warning, the result unchanged
+        h = subprocess.run([sys.executable, str(timing), "--summary", "--days", "7"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                           env={**os.environ, "CLAUDE_PROJECT_DIR": str(Path.cwd())})
+        if h.stdout.strip():
+            print(h.stdout.strip())
+    models =Path(".tf") / "factory" / "model_check.py"
     if models.is_file():   # model names in the configuration (step H20) — information, does not change the doctor result
         m = subprocess.run([sys.executable, str(models)], capture_output=True, text=True, encoding="utf-8",
                            errors="replace", env={**os.environ, "CLAUDE_PROJECT_DIR": str(Path.cwd())})
@@ -837,12 +850,6 @@ def cmd_doctor(fix: bool, repo: str | None) -> int:
     unsent = proposals_warning(Path.cwd())   # factory proposals not sent yet — information, does not change the result
     if unsent:
         print(unsent)
-    addons_py = Path(".tf") / "factory" / "addons.py"
-    if addons_py.is_file() and (Path(".tf") / "addons").is_dir():   # dodatki — informacja, nie zmienia wyniku
-        a = subprocess.run([sys.executable, str(addons_py), "list"], capture_output=True, text=True, encoding="utf-8",
-                           errors="replace")
-        if a.stdout.strip():
-            print(a.stdout.strip())
     missing = sorted(set(re.findall(r"tf add (pack-[a-z0-9-]+)", out)))
     stale = "stale" in out or "stale" in out
     if fix and stale:
@@ -895,10 +902,14 @@ def main(argv: list[str]) -> int:
                                 *[a for a in rest if a == "--json"]])
     if cmd == "doctor":
         return cmd_doctor("--fix" in rest, repo or REPO or None)
-    if cmd in ("init", "analyze"):
+    if cmd == "init":
+        return engine("repo_init.py", rest)
+    if cmd == "docs":      # the documentation of the project's version, indexed by tf init
+        return engine("repo_init.py", ["docs", *rest])
+    if cmd == "analyze":
         if not need_project():
             return 2
-        sub = ["init"] if cmd == "init" else (["list"] if "--list" in rest else ["run", *rest])
+        sub = ["list"] if "--list" in rest else ["run", *rest]
         return subprocess.run([sys.executable, str((Path(".tf") / "factory") / "analyze.py"), *sub]).returncode
     if cmd == "risk":
         if not need_project():
@@ -962,10 +973,6 @@ def main(argv: list[str]) -> int:
             print("✗ Usage: tf flag check <KEY> [--base <branch>] [--json]   (set the flag with: tf task flag <KEY> set <key>)")
             return 2
         return engine("flag_check.py", rest)
-    if cmd == "onboard":
-        if not need_project():
-            return 2
-        return subprocess.run([sys.executable, str((Path(".tf") / "factory") / "onboard.py"), *rest]).returncode
     if cmd == "code":
         return cmd_code(rest)
     if cmd == "cloud-setup":
@@ -977,10 +984,6 @@ def main(argv: list[str]) -> int:
             return 2
         script = Path(".claude") / "skills" / "tf" / "scripts" / "security_scan.py"
         return subprocess.run([sys.executable, str(script), "cooldown", *rest]).returncode
-    if cmd == "addon":
-        return engine("addons.py", rest)
-    if cmd == "learn":
-        return engine("addons.py", ["learn", *rest])
     if cmd == "metrics":
         if not need_project():
             return 2

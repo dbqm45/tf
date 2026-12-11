@@ -145,4 +145,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    try:  # how long this hook took → .tf/logs/hook-timings.jsonl (tf doctor)
+        from hook_timing import track
+        track()
+    except ImportError:  # an older install without hook_timing.py
+        pass
     main()

@@ -78,7 +78,7 @@ TEST_CMD_RE = re.compile(
     r"\b((npm|pnpm|yarn|bun)( run)? (test|test:\S+)|npx (vitest|jest|playwright test|mocha)|vitest|jest|mocha"
     r"|pytest|python3? -m (pytest|unittest)|mvnw? (\S+ )*(test|verify)|gradlew? (\S+ )*test|go test|cargo test"
     r"|dotnet test|nx (test|run-many|affected)\b[^\n]*test|ng test|deno test|rspec|phpunit|tox"
-    # node's own runner, the verify.sh `tf onboard` writes, make/just wrappers, run_tests.py scripts (tf stress, T004-T018)
+    # node's own runner, the verify.sh `tf init` writes, make/just wrappers, run_tests.py scripts (tf stress, T004-T018)
     r"|node (?:--\S+ )*--test|verify\.sh|make (?:-\S+ )*(?:test|check)\w*|just (?:test|check)\w*"
     r"|run_tests\.py|run_state\.py\s+verify)\b"
     # Tests as standalone scripts: python3 tests/test_x.py, py -3 .claude\tests\test_x.py, a loop over tests/test_*.py.
@@ -597,4 +597,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    try:  # how long this hook took → .tf/logs/hook-timings.jsonl (tf doctor)
+        from hook_timing import track
+        track()
+    except ImportError:  # an older install without hook_timing.py
+        pass
     sys.exit(main())

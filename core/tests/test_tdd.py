@@ -84,7 +84,7 @@ def main() -> int:
         for out in ("Error: Cannot find module '../src/price' imported from src/price.test.ts", "Tests  1 failed"):
             r = call("PostToolUseFailure", "Bash", {"command": "npx vitest run"}, {"stdout": out})
             check(r is None, f"real red without a warning: {out!r}: {r}")
-        # 2b. runner spellings (tf stress T004-T018): node's own runner, the verify.sh tf onboard writes, make, run_tests.py
+        # 2b. runner spellings (tf stress T004-T018): node's own runner, the verify.sh tf init writes, make, run_tests.py
         for i, cmd in enumerate(("node --test src/price.test.ts", "./verify.sh", "make test", "python3 run_tests.py tests/x.py")):
             post_edit("src/price.test.ts", session=f"rn{i}")
             run_tests(failed=True, cmd=cmd, session=f"rn{i}")

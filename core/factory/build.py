@@ -1091,6 +1091,8 @@ def validate() -> tuple[list[str], list[str]]:
     for name, s in skills.items():
         if name != s["_dir"]:
             errors.append(f"skill {s['_dir']}: name '{name}' ≠ the folder name")
+        if name.startswith("repo-") and not name.startswith(skill_prefixes(cfg)):   # written by tf init: the project's
+            continue
         if not name.startswith(skill_prefixes(cfg)):   # a project skill from outside the factory — we do not judge it by factory rules
             warnings.append(f"skill {name}: outside the factory (no dimension prefix) — skipped in validation; "
                             "for a persona to use it, give it a prefix from .tf/config/config.yaml → facets")
@@ -1344,11 +1346,6 @@ def cmd_build():
               f"{TARGETS['managed-agents'].relative_to(ROOT)}/ — nothing was sent; plan and upload: "
               "python3 .tf/factory/build.py managed-apply [--yes]")
     errors, warnings = validate()
-    try:   # add-ons (.tf/addons/): wire their output in; a broken add-on never fails the build
-        import addons as addons_mod  # noqa: E402
-        warnings += addons_mod.sync(ROOT, quiet=True)
-    except Exception as e:  # noqa: BLE001
-        warnings.append(f"add-ons not synced: {e}")
     for w in warnings:
         print(f"  ⚠ {w}")
     for e in errors:

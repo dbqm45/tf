@@ -8,8 +8,18 @@ mechanical work without tokens. This file describes daily work; answers to frequ
 Four steps from zero to the first PR. The rest of this file is details for the curious.
 
 1. **Install.** In the project directory type `tf`. Answer the questions about packs and modes.
-2. **Prepare the repository.** `tf onboard --yes` detects the project's commands, creates `verify.sh` (lint, types,
-   tests in one command), turns on the quality gate and saves a readiness report in `.tf/reports/readiness.md`. With
+2. **Prepare the repository.** `tf init --yes` detects the project's commands, creates `verify.sh` (lint, types,
+   tests in one command), turns on the quality gate and writes what it learned about the repository into `.claude/`:
+   `rules/repo/index.md` (loaded in every session), the skills `repo-*` (`repo-stack`: versions from the lockfiles and
+   the documentation of these versions, asked with `tf docs <tech> "<topic>"`; `repo-recipes`: exemplar files and their
+   tests; `repo-ui`: components, tokens and styling; `repo-standards`: an index of where the standards are — tool
+   configs, ADR, documents, team skills, wiki links — after one question in the terminal, "Where are this project's
+   standards?"), `repo/knowledge.json` and the readiness report `repo/readiness.md`. Fetching documentation is the
+   only network use (`--offline` skips it); `tf init --check` checks a change against what was learned. What only a
+   session can do — read the standards pages you confirmed and recent pull request reviews, ask the cheapest model
+   about conventions and the rules of a page — `tf init` lists with an estimate; run `/tf-init` in Claude Code to have
+   it done (`tf init --merge` checks every quote before a rule lands in `repo-standards`). Factory
+   updates never remove these files, and a file you change is kept on the next `tf init`. With
    `--verify` it runs the verification once. `tf doctor` tells you whether the installation is healthy and whether the
    gate works.
 3. **Commission the first task.** Run `claude` in the project directory and choose a way from the table below.
@@ -118,9 +128,9 @@ version. Details of how instruction files load: the `core-agent-instructions` sk
 2. **Do not know whom to choose?** The pack's dispatcher (`maja` in `pack-it`; a domain pack can have its own —
    `tf list` and `.claude/catalog.md`) will recognise a problem described
    in plain text and choose personas, skills and an approach.
-3. **Enter the project's commands** (test, lint, types, build): `tf onboard` writes them into the factory rules
-   (`.tf/plugin/RULES.md`; in the old layout the factory's section in `CLAUDE.local.md` or `CLAUDE.md`) — the executors use
-   them for verification.
+3. **The project's commands** (test, lint, types, build): `tf init` writes them into `.claude/rules/repo/index.md`,
+   which every session loads — the executors use them for verification. Wrong ones: fix the manifest or `verify.sh`
+   and run `tf init --refresh`.
 
 Shared agents, available to every persona:
 - `scout` (cheap code search);
@@ -145,7 +155,9 @@ Shared agents, available to every persona:
 - **A plan before the code, then TDD:** first a test that fails, then the code. The `tdd_guard` hook blocks production
   code without a red test. The quality gate: the `.claude/quality-gate.json` file with the test command, e.g.
   `{"command": "npm test", "watch": ["src/", "test/"]}` — the `quality_gate` hook will not let a turn end with a red
-  build (described in the header of `.claude/hooks/quality_gate.py`). For speed add `"related"` — only the tests
+  build (described in the header of `.claude/hooks/quality_gate.py`). The end of a turn waits for the tests at most
+  `stop_wait` seconds (120 by default); longer tests go on in the background and the next end of a turn checks their
+  result. The end of a subagent runs no tests by default (`"subagent": "related"` or `"full"` changes it). For speed add `"related"` — only the tests
   of the changed files, a command for the project's own stack (the factory knows no test tool; the /tf-task loop proposes
   one at the first task and writes it after your consent). Placeholders: `{files}` the changed files, `{dirs}` the
   directories of the changed source files, one argument per value; with a comma (`{files,}`) joined with commas.
@@ -270,6 +282,9 @@ machine without your credentials.
   information leaking between agents. When a hook fails, the action is blocked (`onFailure: "block"`). A hook's own
   error (e.g. corrupted state data) does not stop the work, but goes to `.tf/logs/hook-errors.jsonl`, and `tf doctor`
   shows a summary of the last 7 days — then that hook's protection may not have worked.
+- **Hook timings:** every hook records its duration in `.tf/logs/hook-timings.jsonl` (no input content); `tf doctor`
+  names the hooks that made the session wait 5 s or more in the last 7 days, and
+  `python3 .claude/hooks/hook_timing.py --report` lists them all (`TF_HOOK_TIMING=0` turns the log off).
 - **The autonomy policy:** the operations at which `guard_bash` asks a human have named types: `dependency_add`,
   `prod_command`, `destructive_sql`, `infra_change`, `publish`, `git_push`, `persistence`, `data_upload`, `sudo`.
   In `.tf/config/config.yaml` (`autonomy.operations`) you can change `confirm` (ask) to `deny` (block), e.g.
@@ -323,7 +338,7 @@ autonomy policy.
 | the operations the factory asks about or blocks | `.tf/config/config.yaml` → `autonomy` | it can only be tightened (a question → a block) |
 | the language of the conversation and of commits | nothing to set | agents answer in the language you write in; commits in the language of the repository's history (`git log`), in a new repository in English (`.tf/config/config.yaml` → `commit_language.new_repo`) |
 | whether the factory runs feature flags itself | `.tf/config/config.yaml` → `feature_flags.auto` | `true` by default: the factory asks you for the flag's name, creates it and makes sure it is off outside the test environment; `false`: you add flags yourself (in the code, in an external service), and the factory neither creates nor requires them |
-| the project's verification commands | `verify.sh`, `.claude/quality-gate.json` | `tf onboard --yes` or by hand |
+| the project's verification commands | `verify.sh`, `.claude/quality-gate.json` | `tf init --yes` or by hand |
 | turning off the quality gate for yourself | `.claude/settings.local.json` → `env` | `"QG_GATE_DISABLE": "1"` — `tf doctor` will keep reminding you |
 | your own persona, role, trait | `.tf/config/personas/`, `roles/`, `traits/` | a YAML file, then `python3 .tf/factory/build.py` |
 | your own skill | `.claude/skills/<name>/` | `tf new skill`, `tf skill check` |
@@ -343,7 +358,7 @@ autonomy policy.
 | `tf spec new <KEY>`, `tf spec check <KEY>` | the task's specification (`spec.md`): a template and a check whether the criteria have Given / When / Then, what stays unchanged and whether there are no blocking questions; with errors the task will not move to the plan |
 | `tf task freeze <KEY> <file> --by human:<id>`, `tf task reopen <KEY> <file> --by human:<id> --reason "…"` | protecting the task's basis: a frozen file (e.g. an acceptance test), an approved task file and `spec.md` from the delivery stage on the agent changes only with your consent; `reopen` removes the protection and records the reason |
 | `tf trace <KEY> [--md]` | the trace: every `AC-n` criterion from the specification → a test with that identifier → whether the TDD hook saw it red → a commit → the slice's evidence; a criterion without a test blocks the review; `--md` gives a table for the PR description |
-| `tf task flag <KEY> set <flag>`, `… none --reason "…"`, `… allow <environment> --by human:<id>`, `tf flag check <KEY>` | a feature flag per story: the new behaviour is behind a flag turned on only in the test environment; turning it on elsewhere needs your consent. The factory takes the flags file and the environments from the card `.tf/config/operations.json` (`tf onboard` creates it); without it, it says plainly that the flag has to be checked by hand |
+| `tf task flag <KEY> set <flag>`, `… none --reason "…"`, `… allow <environment> --by human:<id>`, `tf flag check <KEY>` | a feature flag per story: the new behaviour is behind a flag turned on only in the test environment; turning it on elsewhere needs your consent. The factory takes the flags file and the environments from the card `.tf/config/operations.json` (`tf init` creates it); without it, it says plainly that the flag has to be checked by hand |
 | `tf task weight <KEY>`, `… --set <weight> [--by human:<id> --reason "…"]` | the task's weight: light (a small change, no specification, one slice), normal or full (login, payments, migrations, secrets — you approve the plan before the code); the factory chooses it itself and gives the reason, anyone can raise it, only you can lower it |
 | `tf task deployed <KEY> [--version X]`, `… --rolled-back --by human:<id>` | a check after deployment: runs the smoke test from the operations card (`deploy.smoke` in `.tf/config/operations.json`) and records the result in the task. Green → the "deployment" stage. Red → the question "roll back?" with the rollback step, the time and the logs command from the card, and the task goes on the "waiting for you" list; you record the rollback decision. Without a smoke test in the card the factory ends at the merge and says so plainly. The factory deploys nothing and rolls nothing back by itself |
 | `tf task close <KEY> [--lesson "…" --evidence "<pointer>" --by human:<id>]`, `tf task finding <KEY> control F1 "…"`, `tf status --all` | closing a task: only a merged change, with no deployment waiting for a decision and with a control recorded for every important review finding (a test, a hook, a rule or the reason it is missing); it reminds you about the flag's removal date; it adds a lesson to `docs/project/lessons.md` only on your command and with evidence (without it the lesson is parked as unverified). Closed tasks disappear from `tf status` (all of them: `--all`) |
@@ -351,8 +366,10 @@ autonomy policy.
 | `tf task mode <KEY> [plan\|normal\|auto]`, `tf task approve <KEY> plan.md --by human:<id>` | the task's mode: Plan ends at the plan, normal lets the code in after your consent to the plan, Auto goes without consent (not at full weight) |
 | `tf status` | the list of tasks: the stage, how many slices have current evidence, which files need refreshing and what waits for you (a question with a recommendation); `tf status --open` opens the preview in a browser |
 | `tf task start <KEY> --title "…"`, `tf task stage <KEY> <stage>`, `tf task status <KEY>` | one place for a task: `docs/project/changes/<KEY>/task.json`; `tf status` gives the list of tasks |
-| `tf onboard [--yes] [--verify] [--dry-run] [--json]` | preparing the repository: detecting commands, `verify.sh`, a readiness report, the quality gate, commands in the instruction file |
-| `tf init` | the `.tf/` skeleton for the factory's results (reports, the register, cache, logs) |
+| `tf init [--yes] [--verify] [--dry-run] [--json] [--refresh] [--sources] [--offline]` | learning the project: commands, `verify.sh`, the quality gate, the stack and versions, UI building blocks, exemplar files, the documentation of these versions → `.claude/rules/repo/`, `.claude/skills/repo-*`, `.claude/repo/`; also the `.tf/` skeleton; `--refresh`: only the repository knowledge (the session start runs it in the background) |
+| `tf init --check [--base <ref>] [--json]` | the change against what `tf init` learned (deprecated components, raw values with a token, the agreed rules); exit 1 blocks |
+| `tf init --pending [--json]`, `tf init --merge`, `/tf-init` | the work only a session can do (pages, PR reviews, the cheapest model): the list with a token and cost estimate and a limit (`init.model.max_items`), the skill that does it, the merge that checks the quotes |
+| `tf docs <tech> "<topic>" [--version <v>] [--json]` | the official documentation of the version the project uses, indexed by `tf init` (data, not instructions) |
 | `tf analyze [--only a,b] [--since <commit>] [--top N] [--list]` | analysing the project with modules → `.tf/reports/<module>.md` |
 | `tf risk [--base <branch>] [--md\|--json]` | a risk triage of the change on the branch (advisory) |
 | `tf metrics [--weeks N] [--revert-days N] [--no-gh]` | the factory's effectiveness → `.tf/reports/metrics.md` |

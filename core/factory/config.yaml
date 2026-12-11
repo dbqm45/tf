@@ -327,6 +327,16 @@ limits:
   agent_descriptions_max_tokens: 6000    # margin: above it a warning (depends on the number of packs)
   agent_descriptions_hard_tokens: 15000  # Claude Code hard limit — above it an error
 
+# tf init (repo_init.py) — set in .tf/config/config.yaml, or for many projects in a company or team pack
+# (`org_defaults.config.init`, `team_defaults.config.init`). The defaults:
+# init:
+#   conventions: true                     # the cheapest model infers code conventions from the exemplar files
+#   pr_reviews: {enabled: true, max_prs: 30, stale_after_days: 7}   # false: no pull request reviews are read
+#   pages: {stale_after_days: 14}         # a saved copy of a standards page older than this is read again
+#   standards: {accept: []}               # ids (D-xxxxxxxx) of review candidates a human confirmed
+#   model: {max_items: 12, max_input_tokens: 200000}   # the size of one /tf-init; the rest waits for the next
+# The estimate of /tf-init uses prices_usd_per_mtok.haiku below.
+
 # Prices for the cost report (USD per 1M tokens), API price list from 2026-10-03 (platform.claude.com, model pages):
 # Haiku 4.5 $1/$5, Sonnet 5 and 5.5 $2/$10, Opus 5.5 $4/$20. cache_write = a 5-minute write (Claude Code also uses
 # a 1-hour write, more expensive: Sonnet $4, Opus $8), so the report slightly understates the cost. For Haiku the cache prices are computed
@@ -404,7 +414,7 @@ skill_requires: {}
 
 # Standalone skills: without a role and persona, invoked manually (`/<skill>`) or chosen by the dispatcher
 # (core-problem-routing). `build.py check` does not warn that nobody uses them.
-standalone_skills: [core-factory-update, core-teaching-workspace, core-agent-retro, core-sweep, tf-design, tf, tf-task]   # two run only manually (/…), the agent retrospective, the occasional sweep, the design session with a developer, the /tf-task loop and its /tf-task shortcut
+standalone_skills: [core-factory-update, core-teaching-workspace, core-agent-retro, core-sweep, tf-design, tf, tf-task, tf-init]   # two run only manually (/…), the agent retrospective, the occasional sweep, the design session with a developer, the /tf-task loop and its /tf-task shortcut
 
 # Skills added to every agent of personas and executors (of all packs). A pack may add its own
 # `always_skills` — they go only to its personas and executors.

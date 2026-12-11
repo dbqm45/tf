@@ -2,10 +2,6 @@
 
 <!-- This file loads into EVERY agent and subagent — keep it short (token cost). -->
 
-## Commands
-- Test: `npm test` · Lint: `npm run lint` · Typecheck: `npm run typecheck` · Build: `npm run build`
-  (adapt to your project — executors use them for verification)
-
 ## Stack
 - `python3 .claude/hooks/detect_stack.py` checks the technology versions (also automatically at session start); apply technology skills within the project's version range.
 
@@ -58,7 +54,7 @@
   (procedure: core-agent-security).
 - You write production code with TDD: first the test, a run (red), then the code. The
   `tdd_guard` hook blocks code without a red test and warns when a test is weakened; you do not weaken tests to make them pass.
-  With the `.claude/quality-gate.json` file the `quality_gate` hook does not end a turn or a subagent with a red build and tests;
+  With the `.claude/quality-gate.json` file the `quality_gate` hook does not end a turn with a red build and tests (slow tests: checked at the next turn's end);
   you record an intended red test in `.claude/quality-gate.expected-red`. You run tests through
   `python3 .claude/hooks/test_lock.py -- <command>`, so they do not collide with the gate in a shared build directory.
   You start a delivery step from a plan (files, order, tests) written before the code (core-delivery-lifecycle); when

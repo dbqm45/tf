@@ -84,15 +84,19 @@
   "offline": "2026-11-20"
  },
  "tf": {
-  "fingerprint": "6584c58ef33af199",
-  "offline": "2026-12-01"
+  "fingerprint": "6cb2446300c8ff55",
+  "offline": "2026-12-11"
  },
  "tf-design": {
   "fingerprint": "edd9580ed1e26326",
   "offline": "2026-11-21"
  },
+ "tf-init": {
+  "fingerprint": "e891e989cecb4057",
+  "offline": "2026-12-11"
+ },
  "tf-task": {
-  "fingerprint": "d67e250c9a0ea0ae",
-  "offline": "2026-12-05"
+  "fingerprint": "1156d11c5950dc3b",
+  "offline": "2026-12-11"
  }
 }

@@ -20,7 +20,7 @@ cooldown — version cooldown (N10): npm min-release-age, pnpm minimumReleaseAge
            uv exclude-newer ≥ 7 days and a lockfile in git. --fix writes the missing or too short settings itself
            (.npmrc; pnpm-workspace.yaml when the project has one, else .npmrc; .yarnrc.yml; [tool.uv] in pyproject.toml),
            keeps every other line, then checks again. A lockfile outside git is only reported (git add is yours).
-           Run by the human (`tf cooldown --fix`, `tf onboard --yes`): the agent does not change these settings.
+           Run by the human (`tf cooldown --fix`, `tf init --yes`): the agent does not change these settings.
 
 A missing scanner with the project's decision (`tf config security.scanner off --by human:<id> --reason "<why>"`,
 `security.scanner` in .tf/config/config.yaml) is recorded in the verdict's notes ("scanner off by decision (who, when)")

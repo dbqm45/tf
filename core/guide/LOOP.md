@@ -193,10 +193,10 @@ first slice and after the last (`ui_snap.py`, local headless Chromium/Chrome/Edg
 no keys), looks at them against the acceptance criteria and writes the verdict per criterion. A mismatch is a red result
 (back to the slice). The PR gets a `## Visual check` section (identical / changed / mismatches), the dashboard shows the
 before/after pairs. No browser or no dev server: the PR says "skipped" and why. You force it with `--visual` or switch it
-off with `--no-visual` in the `/tf-task` command. `tf onboard` writes the `preview` part of the operations card (`url`, `start`,
+off with `--no-visual` in the `/tf-task` command. `tf init` writes the `preview` part of the operations card (`url`, `start`,
 `routes`) for a web frontend. The screenshots stay in `.tf/runs/<KEY>/screens/`, outside git.
 
-**After the merge.** The operations card has a deployment part (`deploy`), which `tf onboard` creates: `smoke` (the
+**After the merge.** The operations card has a deployment part (`deploy`), which `tf init` creates: `smoke` (the
 smoke test command), `rollback` and `rollback_minutes` (how to roll back and how long it takes), `approval` (what the
 human approves), `logs` (the logs command). After a deployment you run `tf task deployed <KEY> [--version X]`: the
 factory runs the smoke test and records the result in the task (`evidence/deploy-<n>.json`). A green result moves the
@@ -247,7 +247,7 @@ Requirements for the product:
   named in the first line of the product's `CLAUDE.md`; the loop and CI run the same one (templates in mode-pdi).
 - **A 7-day version cooldown (N10):** `.npmrc` `min-release-age=7` (npm ≥ 11.10), `pnpm-workspace.yaml`
   `minimumReleaseAge: 10080` (minutes, pnpm ≥ 10.17), `.yarnrc.yml` `npmMinimalAgeGate`, `[tool.uv]
-  exclude-newer = "7 days"`; the lockfile in git. `security_scan.py cooldown` checks this at the start of the run; `tf cooldown --fix` (or `tf onboard --yes`) writes
+  exclude-newer = "7 days"`; the lockfile in git. `security_scan.py cooldown` checks this at the start of the run; `tf cooldown --fix` (or `tf init --yes`) writes
   the missing settings for you. A
   pnpm caveat: Dependabot updates the lockfile without a cooldown, and `pnpm install --frozen-lockfile` in CI then ends
   with `ERR_PNPM_NO_MATURE_MATCHING_VERSION` (pnpm/pnpm#11203, #12450) — Dependabot PRs with versions younger than

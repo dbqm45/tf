@@ -18,7 +18,7 @@ An instruction that no longer matches the code sends the model down a path it ca
        own prompt names only agents it can start; every `Agent(...)` entry exists; both layouts build the same agents;
   C-5  tools a skill tells the model to use (AskUserQuestion, ToolSearch, Agent) are in the `tools:` of those agents
        (`claude --agent <name>` gets only the listed tools);
-  C-6  the script commands of the loop skills (tf, tf-task, tf-design) are covered by `permissions.allow` in both
+  C-6  the script commands of the loop skills (tf, tf-task, tf-design, tf-init) are covered by `permissions.allow` in both
        layouts, so an unattended run does not stop at a permission prompt.
 
 Placeholders (`<KEY>`, `<dir>`, `…`, `[--flag]`, `a|b`) are tolerated: a placeholder is never a subcommand, a flag in
@@ -357,7 +357,8 @@ TF_ROUTES: dict[str, tuple[str | None, list[str]]] = {
     "add": (None, []), "remove": (None, []), "list": (None, []),
     "language": (None, []), "commit-language": (None, []),
     "doctor": (".tf/factory/tf.py", []),
-    "init": (".tf/factory/analyze.py", ["init"]),
+    "init": (".tf/factory/repo_init.py", []),
+    "docs": (".tf/factory/repo_init.py", ["docs"]),
     "analyze": (".tf/factory/analyze.py", ["run"]),
     "risk": (".tf/factory/risk_triage.py", []),
     "diff": (".tf/factory/system_diff.py", []),
@@ -373,7 +374,6 @@ TF_ROUTES: dict[str, tuple[str | None, list[str]]] = {
     "spec": (".tf/factory/spec_check.py", []),
     "trace": (".tf/factory/trace_check.py", []),
     "flag": (".tf/factory/flag_check.py", []),
-    "onboard": (".tf/factory/onboard.py", []),
     "code": (".tf/factory/tf.py", []),
     "cloud-setup": (".tf/factory/tf.py", []),
     "work": (".tf/factory/work.py", []),
@@ -383,8 +383,6 @@ TF_ROUTES: dict[str, tuple[str | None, list[str]]] = {
     "token": (".tf/factory/suite_login.py", ["token"]),
     "logout": (".tf/factory/suite_login.py", ["logout"]),
     "cooldown": (".claude/skills/tf/scripts/security_scan.py", ["cooldown"]),
-    "addon": (".tf/factory/addons.py", []),
-    "learn": (".tf/factory/addons.py", ["learn"]),
     "metrics": (".tf/factory/metrics.py", []),
 }
 TF_SKILL = {"check": ".tf/factory/skill_gate.py", "audit": ".tf/factory/skill_audit.py"}
@@ -529,7 +527,7 @@ TOOL_PHRASES = {
     "Agent": re.compile(r"\brun_in_background\b|\bthe Agent tool\b"),
 }
 # The loop skills: they run unattended (`claude -p`, tf work), so their script commands need allow rules (C-6).
-LOOP_SKILLS = ("tf", "tf-task", "tf-design")
+LOOP_SKILLS = ("tf", "tf-task", "tf-design", "tf-init")
 # A command that records a human's decision (`--by human:<id>`): the model runs it after the human answered, and the
 # permission prompt is a second confirmation by design, so it needs no allow rule.
 HUMAN_DECISION = re.compile(r"--by human:")

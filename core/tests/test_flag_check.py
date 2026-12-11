@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of the per-task feature flag (`tf task flag`, .tf/factory/flag_check.py, the operations card from `tf onboard`).
+"""Tests of the per-task feature flag (`tf task flag`, .tf/factory/flag_check.py, the operations card from `tf init`).
 python3 .claude/tests/test_flag_check.py"""
 import json
 import os
@@ -11,7 +11,9 @@ from pathlib import Path
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / ".tf" / "factory" / "tf.py").is_file())
 SCRIPT = ROOT / ".tf" / "factory" / "flag_check.py"
 TASK = ROOT / ".tf" / "factory" / "task_state.py"
-ONBOARD = ROOT / ".tf" / "factory" / "onboard.py"
+INIT = ROOT / ".tf" / "factory" / "repo_init.py"   # tf init (the operations card is part of its project setup)
+os.environ["TF_INIT_OFFLINE"] = "1"
+os.environ["TF_NO_PLUGIN_REGISTER"] = "1"
 CHANGES = Path("docs") / "project" / "changes"
 SPEC = ("# Spec\n\n## Acceptance criteria\n\n- AC-1: Given postój 12 godzin, when kierowca płaci, then opłata wynosi 45 zł.\n"
         "\n## Unchanged\n\n- Stawka godzinowa.\n\n## Out of scope\n\n- Abonamenty.\n")
@@ -154,26 +156,26 @@ def main() -> int:
               f"F-24: a flag recorded in the task is checked even with the automation off: {r.stdout}")
         (p / ".tf" / "config" / "config.yaml").unlink()
 
-    with tempfile.TemporaryDirectory() as t:      # the operations card from tf onboard
+    with tempfile.TemporaryDirectory() as t:      # the operations card from tf init
         p = Path(t)
         git(p, "init", "-q", "-b", "main")
         write(p, "package.json", json.dumps({"scripts": {"test": "node -e 0"}}))
         write(p, "config/flags.json", json.dumps({"dev": {"x": False}, "prod": {"x": False}}))
-        r = run(p, ONBOARD, "--yes")
+        r = run(p, INIT, "--yes")
         card = p / ".tf" / "config" / "operations.json"
         data = json.loads(card.read_text(encoding="utf-8")) if card.is_file() else {}
         check(data.get("flags", {}).get("file") == "config/flags.json" and data["flags"].get("envs") == ["dev", "prod"]
               and data["flags"].get("test_env") == "dev" and "operations.json" in r.stdout,
-              f"F-18: onboard detects the flag file, the environments and the test environment: {data} {r.stdout[-300:]}")
+              f"F-18: tf init detects the flag file, the environments and the test environment: {data} {r.stdout[-300:]}")
         card.write_text(json.dumps(CARD), encoding="utf-8")
-        run(p, ONBOARD, "--yes")
+        run(p, INIT, "--yes")
         after = json.loads(card.read_text(encoding="utf-8"))
         check({k: v for k, v in after.items() if k != "deploy"} == CARD,
-              f"F-19: onboard does not change the card's existing fields (since step G3 it only adds the missing deploy section): {after}")
-        run(p, ONBOARD, "--yes")
-        check(json.loads(card.read_text(encoding="utf-8")) == after, "F-19b: a repeated onboard changes nothing in the card")
+              f"F-19: tf init does not change the card's existing fields (since step G3 it only adds the missing deploy section): {after}")
+        run(p, INIT, "--yes")
+        check(json.loads(card.read_text(encoding="utf-8")) == after, "F-19b: a repeated tf init changes nothing in the card")
         card.write_text(json.dumps({"tracker": {"type": "jira"}}), encoding="utf-8")
-        r = run(p, ONBOARD, "--yes")
+        r = run(p, INIT, "--yes")
         data = json.loads(card.read_text(encoding="utf-8"))
         check(data.get("tracker") == {"type": "jira"} and data.get("flags", {}).get("file") == "config/flags.json"
               and "operations.json" in r.stdout,
@@ -181,7 +183,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as t:
         p = Path(t)
         write(p, "package.json", json.dumps({"scripts": {"test": "node -e 0"}}))
-        r = run(p, ONBOARD, "--yes")
+        r = run(p, INIT, "--yes")
         card = p / ".tf" / "config" / "operations.json"
         data = json.loads(card.read_text(encoding="utf-8")) if card.is_file() else {}
         check(data.get("flags", {}).get("file") is None and "flag" in r.stdout.lower(),

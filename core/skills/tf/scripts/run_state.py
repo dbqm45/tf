@@ -33,7 +33,7 @@ and the dashboard generator. The state is written by the script, not the model �
         --message "<type>(<scope>): <description>" [--command "<command>"] [--full] [--force] [--review pass|incomplete]
   python3 .claude/skills/tf/scripts/run_state.py tick <katalog-przebiegu> S2
   python3 .claude/skills/tf/scripts/run_state.py park <run-directory> "<matter for a decision>"
-  python3 .claude/skills/tf/scripts/run_state.py fetch <run-directory> begin|end [--what intake|addon|design]
+  python3 .claude/skills/tf/scripts/run_state.py fetch <run-directory> begin|end [--what intake|init|design]
   python3 .claude/skills/tf/scripts/run_state.py block <run-directory> S2 --question "<question for the human>"
   python3 .claude/skills/tf/scripts/run_state.py answer <run-directory> S2 "<answer>" --by human:<id>
   python3 .claude/skills/tf/scripts/run_state.py qa <run-directory> "<question>" "<the human's answer, verbatim>" --by human:<id>
@@ -145,7 +145,7 @@ Decided by the run (the approach, the flag, the human's answers, revisions — e
 with the recommended answer first. `plan` prints it at the plan gate (without --auto), `close` before the PR question.
 
 `convention` records a standard candidate: a convention the code follows (with `file:line` evidence) that no standard or
-add-on decision names. A run never edits the standards; the candidate goes to the task's `conventions.jsonl` (committed
+agreed rule (repo-standards) names. A run never edits the standards; the candidate goes to the task's `conventions.jsonl` (committed
 with the task files). `conventions` counts them across the tasks of docs/project/changes/: one seen in
 `checkpoint.CANDIDATE_TASKS` different tasks (within `CANDIDATE_DAYS`) is ready to propose to the human, and the brief
 before the PR lists it.
@@ -519,9 +519,9 @@ def cmd_gate_related(run_dir: Path, project: Path, command: str | None, rational
     try:
         cfg = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return fail(".claude/quality-gate.json is missing or not JSON — there is no gate to narrow (tf onboard --yes)")
+        return fail(".claude/quality-gate.json is missing or not JSON — there is no gate to narrow (tf init --yes)")
     if not isinstance(cfg, dict) or not cfg.get("command"):
-        return fail(".claude/quality-gate.json has no `command` — there is no gate to narrow (tf onboard --yes)")
+        return fail(".claude/quality-gate.json has no `command` — there is no gate to narrow (tf init --yes)")
     rationale = " ".join(rationale.split())
     if not rationale:
         return fail("give the evidence: --rationale \"<which build file, how you checked it on one file>\"")
@@ -1342,8 +1342,8 @@ def cmd_conventions(project: Path, everything: bool) -> int:
               else "No standard candidates recorded.")
         return 0
     print(("Standard candidates" if everything else f"Standard candidates seen in {checkpoint.CANDIDATE_TASKS}+ tasks")
-          + " — the human decides; an accepted one goes to the project's standards (the standards add-on or "
-            "docs/project/00-reconstruction/standards), a rejected one to docs/project/lessons.md:")
+          + " — the human decides; an accepted one goes to the project's standards (a standards page tf init "
+            "reads or docs/project/00-reconstruction/standards), a rejected one to docs/project/lessons.md:")
     print("\n".join(lines))
     return 0
 
@@ -2459,7 +2459,7 @@ def cmd_fetch(run_dir: Path, action: str, what: str) -> int:
     """A tracker or MCP read the model makes (a direct call or an `mcp-runner` brief): `begin` opens a span in `fetches`
     of run.json, `end` closes the last open one of the same kind. `run_report.py finish` shows their time."""
     if not FETCH_WHAT.fullmatch(what):
-        return fail(f"--what \"{what}\": a short lowercase name (intake, addon, design)")
+        return fail(f"--what \"{what}\": a short lowercase name (intake, init, design)")
     meta = load(run_dir)
     if meta is None:
         return fail(f"no {run_dir / 'run.json'} — `run_report.py start` creates the run")
