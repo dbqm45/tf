@@ -318,6 +318,8 @@ Liczenie z atrapy `run.json`/`events.jsonl`; raport bez danych nie zgłasza nic.
 
 ## 10. Decyzje z komentarzy zgłoszenia, ze źródłem
 
+**Zrobione 2026-12-11:** `intake.py comments`, opcja `--comments`, SPEC-010/011, blok w Checkpoint (plan wykonania niżej).
+
 ### Problem
 Intake czyta tylko tytuł, opis i kryteria (`references/intake.md:34`), celowo: komentarze to szum i ryzyko
 wstrzyknięcia poleceń. Decyzje zapisane w komentarzach („odrzuciliśmy X”, „tego w tej wersji nie robimy”) przepadają,
@@ -337,6 +339,35 @@ w suicie zacznie dawać to samo przez kontrakt (pdi, plan budowy suity), intake 
 ### Testy
 Filtr szumu na atrapach komentarzy (bez sieci); `spec_check.py` przyjmuje źródło przy pozycji; ewaluacja skilla:
 komentarz z wstrzykniętym poleceniem nie zmienia planu, odrzucona decyzja trafia do „Odrzucone”.
+
+### Plan wykonania (2026-12-11, przed kodem)
+Pliki: `core/skills/tf/scripts/intake.py` (opcja `--comments`, komenda `comments`), `core/factory/spec_check.py`
+(sekcja „Rejected”, SPEC-010, SPEC-011), `core/skills/tf/scripts/checkpoint.py` (blok z pozycjami z komentarzy),
+`core/skills/tf-task/references/intake.md` (sekcja o komentarzach), `core/tests/skill_evals/tf-task.json` (scenariusze),
+testy `test_intake.py`, `test_github_fetch.py`, `test_jira_fetch.py`, `test_spec_check.py`, `test_checkpoint.py`.
+Kolejność: testy (czerwone) → filtr i komenda → spec_check → Checkpoint → referencje i scenariusze → bramka skilli.
+- **Pobranie:** `intake.py comments <KEY> [--source <adres>] [--file <json>]`. GitHub: jeden GET `gh api
+  repos/<r>/issues/<n>/comments?per_page=100`; Jira: jeden GET `/rest/api/2/issue/<KEY>/comment?maxResults=100`
+  z tymi samymi zabezpieczeniami co `fetch` (adres i dane dostępu tylko ze zmiennych, bez przekierowań). Tracker przez
+  MCP: model zapisuje surowe komentarze jako JSON (`[{"author", "date", "body"}]`) i podaje `--file` — filtr jest ten sam.
+  Wynik: `docs/project/changes/<KEY>/comments.md` (zadanie musi istnieć). Numer komentarza = jego pozycja u źródła
+  (stały także po odsianiu szumu).
+- **Filtr szumu bez modelu:** autor-bot (`[bot]`, `-bot`, `github-actions`, `dependabot`, `renovate`, `jenkins`,
+  `automation`; GitHub `type: Bot`), same potwierdzenia („+1”, „👍”, „LGTM”, „thanks”, „dzięki”, „any update?”, „bump”),
+  komunikaty o zmianie statusu, a w pozostałych: cytowane linie (`> `) i podpisy (od `-- `, „Sent from”, „Best
+  regards”, „Pozdrawiam”) usunięte. Komentarz pusty po tym → odsiany. Najwyżej 50 komentarzy po 2000 znaków. Nagłówek
+  pliku podaje liczbę odsianych według powodu.
+- **Treść jako dane:** każdy komentarz pod własnym nagłówkiem `### Comment #N · <autor> · <RRRR-MM-DD>`, treść przez
+  `as_data` (linia z `#` nie podrobi nagłówka). Skrypt niczego z treści nie wykonuje.
+- **spec.md:** pozycja wzięta z komentarza ma znacznik `[comment #N, <autor>, <RRRR-MM-DD>: "<cytat>"]`; może stać w
+  „Out of scope” albo w nowej opcjonalnej sekcji „Rejected” (odrzucone warianty). SPEC-010: kryterium AC ze znacznikiem
+  komentarza → błąd (AC z komentarzy tylko przez człowieka: pytanie w „Open questions”). SPEC-011: znacznik w złym
+  formacie albo — gdy obok jest `comments.md` — numer, autor lub data się nie zgadza albo cytatu nie ma w tym komentarzu
+  → błąd. Tak źródło jest sprawdzone skryptem, nie z pamięci modelu.
+- **Checkpoint:** przy bramce planu osobny blok „From the issue's comments (keep, or strike in a revision)” z tymi
+  pozycjami — człowiek zatwierdza plan razem z nimi albo skreśla je rewizją `spec`.
+- **Opcja:** `/tf-task <KEY> --comments` (domyślnie wyłączone); `resolve` zwraca ją w `options` i dopisuje krok do
+  `Next`. DI Definition z suity — gdy powstanie (pdi); teraz poza zakresem.
 
 ## 11. Podział kosztu: specyfikacja i plan kontra budowanie
 

@@ -22,6 +22,10 @@ Rules — structural, no model:
   scope" section empty, absent or just "none" without a reason · SPEC-006 an open question with the [blocking] marker ·
   SPEC-007 an unfilled template (`<…>` in a criterion or section) · SPEC-008 a result that cannot be verified
   ("działa poprawnie", "works as expected") without a number or a quoted value in the Then part.
+An optional `## Rejected` section lists variants decided against. An item taken from the issue's comments
+(`intake.py comments`) carries `[comment #N, <author>, <YYYY-MM-DD>: "<quote>"]`: SPEC-010 a criterion with such a source
+(criteria come from the human, not from comments) · SPEC-011 a source in a wrong format or — with `comments.md` next to
+spec.md — one whose number, author, date or quote does not match that comment.
 SPEC-009 (warning, does not block the stage): no criterion describes forbidden behavior — a refusal, an error,
 "nie …" in the Then part; checked only for a specification without errors.
 SPEC-004 also covers a connector of a further action in the When part ("a następnie", "potem", "oraz", "and then").
@@ -54,6 +58,7 @@ KEY = re.compile(r"[A-Z][A-Z0-9]*-[A-Za-z0-9][A-Za-z0-9-]*")
 SECTIONS = {"criteria": ("acceptance criteria", "criteria"),
             "unchanged": ("unchanged",),
             "out": ("out of scope",),
+            "rejected": ("rejected",),
             "questions": ("open questions",)}
 LABEL = {"unchanged": "Unchanged", "out": "Out of scope"}
 AC_START = re.compile(r"^\s*(?:[-*]\s+|#{3,6}\s+)?\**(AC-\d+)\**\s*[:—–-]?\s*(.*)$")
@@ -70,6 +75,10 @@ BLOCKING = re.compile(r"\[blocking\]", re.I)
 # a result describing forbidden behavior: a refusal, a block, an error, "nie …" (SPEC-009, warning only)
 NEGATIVE = re.compile(r"\b(nie|odmaw\w*|odmow\w*|odrzuc\w*|blokuj\w*|zablok\w*|błęd\w*|zabron\w*|brak\w*|"
                       r"not|no|never|cannot|rejects?|rejected|denie[sd]|deny|error|forbidden|blocked)\b", re.I)
+# an item taken from the issue's comments: [comment #N, <author>, <YYYY-MM-DD>: "<quote>"] (intake.py comments)
+COMMENT_REF = re.compile(r"\[comment #")
+COMMENT_TAG = re.compile(r"\[comment #(\d+), ([^,\]]+), (\d{4}-\d{2}-\d{2}): [\"„“]([^\"”\]]+)[\"”]\]")
+COMMENT_HEAD = re.compile(r"^### Comment #(\d+) · (.+?) · (\d{4}-\d{2}-\d{2})\s*$")
 TEMPLATE = """# Spec: {title}
 
 Source: `ticket.md`. Each criterion is one behaviour: Given <state>, when <one action>, then <result that a test can
@@ -132,7 +141,55 @@ def filled(lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
     return out
 
 
-def check_text(text: str) -> dict:
+def parse_comments(md: str) -> dict[int, dict]:
+    """comments.md (written by `intake.py comments`): number → {author, date, text}."""
+    out: dict[int, dict] = {}
+    cur = None
+    for line in md.splitlines():
+        m = COMMENT_HEAD.match(line)
+        if m:
+            cur = out.setdefault(int(m.group(1)), {"author": m.group(2).strip(), "date": m.group(3), "text": ""})
+        elif cur is not None:
+            cur["text"] += line.lstrip("\\") + "\n"
+    return out
+
+
+def _norm(text: str) -> str:
+    return " ".join(str(text).lower().split())
+
+
+def check_sources(text: str, comments: dict[int, dict] | None, add) -> None:
+    """SPEC-010: a criterion taken from a comment (only the human adds one); SPEC-011: a comment source in a wrong
+    format or — with comments.md — one that does not match the comment (number, author, date, the quote)."""
+    section = None
+    for n, line in enumerate(text.splitlines(), 1):
+        head = re.match(r"^##\s+(.+?)\s*#*\s*$", line)
+        if head:
+            name = head.group(1).strip().lower()
+            section = next((k for k, names in SECTIONS.items() if name in names), None)
+            continue
+        if not COMMENT_REF.search(line):
+            continue
+        if section == "criteria":
+            add("SPEC-010", n, "a criterion taken from an issue comment — the human decides the criteria: put it in "
+                               "„Open questions” and ask")
+            continue
+        tags = list(COMMENT_TAG.finditer(line))
+        if len(tags) != len(COMMENT_REF.findall(line)):
+            add("SPEC-011", n, 'a comment source needs the form [comment #N, <author>, <YYYY-MM-DD>: "<quote>"]')
+            continue
+        for m in tags if comments is not None else []:
+            c = comments.get(int(m.group(1)))
+            if c is None:
+                add("SPEC-011", n, f"comment #{m.group(1)} is not in comments.md (dropped as noise or never there)")
+            elif _norm(c["author"]) != _norm(m.group(2)) or c["date"] != m.group(3):
+                add("SPEC-011", n, f"comment #{m.group(1)} is by {c['author']} on {c['date']}, not {m.group(2).strip()} "
+                                   f"on {m.group(3)}")
+            elif _norm(m.group(4)) not in _norm(c["text"]):
+                add("SPEC-011", n, f"the quote is not in comment #{m.group(1)} — quote its words exactly")
+
+
+def check_text(text: str, comments: dict[int, dict] | None = None) -> dict:
     data = parse(text)
     errors: list[dict] = []
 
@@ -181,6 +238,7 @@ def check_text(text: str) -> dict:
     for n, line in filled(data["sections"].get("questions", [])):
         if not PLACEHOLDER.search(line) and BLOCKING.search(line):
             add("SPEC-006", n, "open question blocks the start — a human must answer: " + line[:120])
+    check_sources(text, comments, add)
     errors.sort(key=lambda e: (e["line"], e["rule"]))
     warnings: list[dict] = []
     outcomes = [c["text"][THEN.search(c["text"]).end():] for c in criteria if THEN.search(c["text"])]
@@ -242,7 +300,9 @@ def check_task(root: Path, key: str) -> dict | None:
     clean, dropped = drop_template_leftovers(text)
     if dropped:
         path.write_bytes(clean.encode("utf-8"))
-    result = check_text(clean)
+    notes = path.with_name("comments.md")
+    comments = parse_comments(notes.read_text(encoding="utf-8", errors="replace")) if notes.is_file() else None
+    result = check_text(clean, comments)
     result["dropped"] = dropped
     return result
 

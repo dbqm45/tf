@@ -229,7 +229,11 @@ def compose(*, run_dir: str, meta: dict, task: dict, spec_md: str, plan_md: str,
     lines = [f"Checkpoint — {key} · {gate}", f"Done: {one_line(done)}", f"Next: {nxt}"]
     if review:
         lines.append("Review: " + " · ".join(review))
-    for title, items in (("Open risks", risks), ("Fixed by the run", fixed), ("Decided by the run", decided)):
+    # Taken from the issue's comments (intake.py comments): the human keeps them by approving, or strikes them in a revision
+    sourced = [one_line(re.sub(r"^\s*[-*]\s+", "", ln), 240) for ln in spec_md.splitlines()
+               if "[comment #" in ln and re.match(r"^\s*[-*]\s+", ln)] if gate == "plan" else []
+    for title, items in (("Open risks", risks), ("Fixed by the run", fixed), ("Decided by the run", decided),
+                         ("From the issue's comments (keep, or strike in a spec revision)", sourced)):
         shown = capped(items)
         if shown:
             lines.append(f"{title}: {len(set(i for i in items if i))}")
