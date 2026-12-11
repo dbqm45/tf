@@ -11,6 +11,8 @@ na prawdziwych przebiegach i jakość eskalacji agenta są w pdi (AN9, AN10); st
 w streszczeniu N. Babicha „Claude Prompting 2.0”; liczby z artykułu, oryginału nie czytałem), Dazbo
 „Harness Engineering: Building Efficient Loops” i N. Babich „Claude Code's Biggest Bottleneck”: punkty 4–7
 i krok 0 w punkcie 1.
+**Uzupełnienie 2026-12-11 (czwarta partia)** po artykule J. Wasowskiego o OpenSpec (Thoughtworks Technology Radar
+vol. 35): punkty 8 i 9.
 
 ## 1. Przegląd skilli po zmianie modelu: z nimi i bez nich
 
@@ -214,8 +216,55 @@ jak dziś, z jedną linią przypomnienia.
 ### Testy
 Rozpoznanie kawałka UI; wymaganie dowodu przy `ui_check`; `--reason`; brak konfiguracji = bez zmian.
 
+## 8. Jedna aktualna specyfikacja modułu, rosnąca ze zmian (pilotaż)
+
+### Problem
+Każde zadanie ma własny `docs/project/changes/<KEY>/spec.md`; po zamknięciu zostaje w archiwum, a następne zadanie
+przegląda tylko „Similar earlier tasks”. Nie ma jednego miejsca „jak moduł działa dziś”. OpenSpec składa każdą
+zmianę (ADDED / MODIFIED / REMOVED) w jedną specyfikację; jego słabość to dyscyplina archiwizacji (u jednego
+praktyka 9 z 39 zakończonych zmian nigdy nie trafiło do archiwum; Radar ostrzega też przed zalewem generowanego
+Markdownu). Dowody korzyści słabe: benchmark dostawcy (Uvik), jeden model — mniej defektów (0,40 wobec 0,86 na
+scalony ticket), ale opłacało się dopiero przy zmianach w ≥3 plikach.
+
+### Propozycja
+1. **Składanie robi kod, nie dyscyplina:** krok `close` w `run_state.py` dopisuje kryteria zadania do
+   `docs/project/specs/<moduł>.md` (moduł z plików w planie; kilka modułów → kilka plików): nowe `AC` jako
+   wymagania, zmienione zastępują poprzednie z dopiskiem „Previously: …” i odnośnikiem do zadania, usunięte
+   (sekcja „Removed” w `spec.md`) znikają. Każde wymaganie ma test z śladu kryteriów — wymaganie bez testu nie wchodzi.
+2. **Odczyt:** przy nowym zadaniu specyfikacja modułu zasila sekcję „Unchanged” w `spec.md` i „Similar earlier
+   tasks”; w suicie — DV3 (kontekst zmiany).
+3. **Bez uzupełniania wstecz:** specyfikacja rośnie tylko tam, gdzie są zmiany (jak radzi dokumentacja OpenSpec).
+4. **Pilotaż** na jednym module, kilka tygodni, cztery miary z artykułu: odsetek zmian scalonych po pierwszym review,
+   niezamierzone zmiany (pliki spoza planu — już wykrywane), czas review, koszt tokenów. Bez poprawy miar —
+   wycofanie (to też wynik).
+
+### Testy
+Złożenie ADDED/MODIFIED/REMOVED; wymaganie bez testu odrzucone; dwa zadania w tym samym module po kolei; zadanie
+bez `spec.md` (mała zmiana) nic nie dopisuje.
+
+### Otwarte
+- Granica modułu (katalog? pakiet z wykrytego stosu?) i co przy zmianie przekrojowej.
+- Zmiana poza tf-task (hotfix ręczny) nie trafi do specyfikacji — przyjąć dryf świadomie czy wykrywać (np. plik
+  modułu zmieniony bez zadania)?
+
+## 9. Przegląd zamiaru przed kodem
+
+### Problem
+OpenSpec przesuwa review z diffu kodu na diff zamiaru: człowiek czyta propozycję i zmianę specyfikacji, zanim powstanie
+kod. Autor artykułu uważa to za źródło „przewidywalności” zgłaszanej przez Thoughtworks — to hipoteza, nie pomiar.
+W tf-task człowiek zatwierdza commity, push i tytuł PR, ale nie plan przed pierwszym kawałkiem.
+
+### Propozycja
+Przy wadze średniej lub wyższej w trybie interaktywnym (nie `--auto`): po `run_state.py plan` jedno AskUserQuestion
+„spec i plan — zaczynamy?” (Zaczynaj / Popraw: …) z krótkim streszczeniem: kryteria, kawałki, pliki. Odpowiedź
+w `task.json`. Przy `--auto` bez zmian. Miara: pliki spoza planu i rundy `scope fail` przed i po.
+
+### Testy
+Pytanie tylko przy wadze ≥ średniej i bez `--auto`; odpowiedź zapisana; „Popraw” wraca do etapu planu.
+
 ## Kolejność
 Punkt 2 najpierw (mały, bez kosztu modelu, mechaniczny). Punkt 1 przy najbliższej zmianie modelu domyślnego;
 wyzwalacz i raport można zrobić wcześniej, sam przebieg czeka na zgodę. Punkt 3 przed punktem 1: przegląd skilli
 opiera się na sędzim, więc najpierw trzeba wiedzieć, ile złych odpowiedzi łapie. Punkty 5 i 6 tanie, bez
 kosztu modelu — razem z punktem 2. Punkt 4 czeka na pomiar flow-evals; punkt 7 po decyzji o formacie dowodu.
+Punkt 9 tani (jedno pytanie) — razem z punktem 2. Punkt 8 jako pilotaż po punktach 2 i 9.
