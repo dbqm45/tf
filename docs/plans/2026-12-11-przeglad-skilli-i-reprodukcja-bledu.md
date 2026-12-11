@@ -208,6 +208,9 @@ etap PR wymaga recenzji całości przy `final`; próg `context_guard` z konfigur
 
 ## 5. Rejestr nieudanych rund
 
+**Zrobione 2026-12-11:** `step … fail --cause --dont-repeat --next` (run.json `current.ledger`); rejestr wypisuje `step`
+przy starcie następnej rundy kawałka (więc i `finish-slice`), a czerwona bramka `finish-slice` podaje polecenie do zapisu.
+
 ### Problem
 Przy kolejnej rundzie po `GATE S<n>: FAIL` albo `scope fail` agent widzi swoją rozmowę, a nie zwięzłą przyczynę.
 Dazbo („LIVING_MEMORY.md”): każda nieudana runda dopisuje ~200 tokenów — co zmieniono, co padło, przyczynę,

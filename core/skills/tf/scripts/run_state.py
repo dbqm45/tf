@@ -13,7 +13,7 @@ and the dashboard generator. The state is written by the script, not the model �
   python3 .claude/skills/tf/scripts/run_state.py approve <run-directory>                   # the human's consent to the plan
   python3 .claude/skills/tf/scripts/run_state.py message <code> [--json]                   # the stop message for the human
         [--reason "<STOP reason>"] [--pr N] [--auto] [--visual|--no-visual] [--effort low|medium|high]
-  python3 .claude/skills/tf/scripts/run_state.py step <katalog-przebiegu> S2 R1 verify fail
+  python3 .claude/skills/tf/scripts/run_state.py step <katalog-przebiegu> S2 R1 verify fail [--cause "…" --dont-repeat "…" --next "…"]
   python3 .claude/skills/tf/scripts/run_state.py step <katalog-przebiegu> PR plan_drift run
   python3 .claude/skills/tf/scripts/run_state.py spec <katalog-przebiegu> [new]
   python3 .claude/skills/tf/scripts/run_state.py flag <katalog-przebiegu> mode      # auto | manual
@@ -103,6 +103,11 @@ to `task.json` (intake → intake, plan → plan, slices → implementation, pr 
 `approve`) — the command says how to start the cut anew. When the command names none of the slice's files and has no
 placeholder, `verify` (and `finish-slice`) prints one `ℹ` hint: the narrowest command runs only the tests related to the
 slice's files. A hint, not a refusal.
+A failed step may carry the round's ledger: `step … fail --cause "<why>" --dont-repeat "<what not to try again>" --next
+"<the next hypothesis>"` (one sentence each, kept in run.json `current.ledger`). When the next round of that slice
+starts, `step` (and so `finish-slice`) prints the ledger of the earlier rounds — the causes instead of their logs; a red
+gate of `finish-slice` prints the command to record them (plan docs/plans/2026-12-11-przeglad-skilli-i-reprodukcja-bledu.md,
+point 5). Without the options nothing changes.
 `stage`, `step`, `spec … new` and the commit of `done` stamp the time of each transition in run.json `timeline`;
 `run_report.py finish` turns it into the report's "Timeline" table.
 
@@ -840,7 +845,24 @@ def cmd_stage(run_dir: Path, stage: str, needs: str | None, reason: str | None, 
     return 0
 
 
-def cmd_step(run_dir: Path, target: str, rest: list[str], project: Path) -> int:
+LEDGER_FIELDS = ("cause", "dont_repeat", "next")
+
+
+def ledger_lines(cur: dict, before: int) -> list[str]:
+    """The failed rounds of the slice before round `before`, one short block each (plan 2026-12-11, point 5)."""
+    out = []
+    for e in cur.get("ledger") or []:
+        if not isinstance(e, dict) or not isinstance(e.get("round"), int) or e["round"] >= before:
+            continue
+        parts = [f"cause: {e['cause']}" if e.get("cause") else "",
+                 f"do not repeat: {e['dont_repeat']}" if e.get("dont_repeat") else "",
+                 f"next: {e['next']}" if e.get("next") else ""]
+        out.append(f"  R{e['round']} {e.get('step', '?')} fail — " + " · ".join(p for p in parts if p))
+    return out
+
+
+def cmd_step(run_dir: Path, target: str, rest: list[str], project: Path, ledger: dict | None = None) -> int:
+    ledger = {k: " ".join(str(v).split())[:300] for k, v in (ledger or {}).items() if v and str(v).strip()}
     meta = load(run_dir)
     if meta is None:
         return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
@@ -869,8 +891,12 @@ def cmd_step(run_dir: Path, target: str, rest: list[str], project: Path) -> int:
         return 0
     if not re.fullmatch(SLICE_ID, target) or len(rest) != 3 or not re.fullmatch(r"R[1-9]", rest[0]) \
             or rest[1] not in STEPS or rest[2] not in STATES:
-        return fail(f"usage: step <directory> S<n> R<k> <{'|'.join(STEPS)}> <{'|'.join(STATES)}>")
+        return fail(f"usage: step <directory> S<n> R<k> <{'|'.join(STEPS)}> <{'|'.join(STATES)}> "
+                    "[--cause \"…\" --dont-repeat \"…\" --next \"…\" (with fail)]")
     rnd, step, state = int(rest[0][1:]), rest[1], rest[2]
+    if ledger and state != "fail":
+        print("✗ --cause, --dont-repeat and --next describe a failed round: use them with the state fail")
+        return 2
     cur = meta.get("current")
     if not isinstance(cur, dict) or cur.get("k") != target:
         cur = {"k": target, "rounds": []}      # a new slice: rounds count from R1
@@ -888,9 +914,14 @@ def cmd_step(run_dir: Path, target: str, rest: list[str], project: Path) -> int:
                     f"run_state.py finding {run_dir} {target} \"<the [important] finding from the review>\" --round {rnd}, then "
                     "repeat this command. The record serves closing the task: every important finding gets a control, "
                     "which will catch it next time.")
+    starting = len(rounds) < rnd
     while len(rounds) < rnd:
         rounds.append({s: "todo" for s in STEPS})
     row = rounds[rnd - 1]
+    if ledger:
+        entries = [e for e in cur.get("ledger") or [] if not (isinstance(e, dict) and e.get("round") == rnd
+                                                                 and e.get("step") == step)]
+        cur["ledger"] = entries + [{"round": rnd, "step": step, **ledger}]
     for earlier in STEPS[:STEPS.index(step)]:
         if row.get(earlier, "todo") in ("todo", "run"):
             row[earlier] = "pass"             # the loop reports only the start and the end — the earlier ones passed
@@ -912,6 +943,9 @@ def cmd_step(run_dir: Path, target: str, rest: list[str], project: Path) -> int:
     write_run(run_dir, meta)
     refresh(project)
     print(f"✓ {target} R{rnd}: {step} = {state}")
+    earlier = ledger_lines(cur, rnd) if starting and rnd > 1 else []
+    if earlier:   # the next round reads the causes, not the logs of the failed ones
+        print(f"Earlier rounds of {target} (do not repeat what failed):\n" + "\n".join(earlier))
     return 0
 
 
@@ -1182,6 +1216,11 @@ def round_for(meta: dict, slice_id: str) -> int:
     return len(rounds) + 1 if any(last.get(s) == "fail" for s in STEPS) else len(rounds)
 
 
+def ledger_hint(run_dir: Path, slice_id: str, rnd: int, step: str) -> str:
+    return (f"Record why, for the next round: run_state.py step {run_dir} {slice_id} R{rnd} {step} fail --cause \"…\" "
+            "--dont-repeat \"…\" --next \"…\"")
+
+
 FIX = re.compile(r"^fix(\([^()\s]+\))?!?: ")
 
 
@@ -1234,6 +1273,7 @@ def cmd_finish_slice(run_dir: Path, slice_id: str, files: str, message: str, pro
             scan.communicate()
         cmd_step(run_dir, slice_id, [f"R{rnd}", "verify", "fail"], project)
         print(f"GATE {slice_id}: FAIL (verify, attempt {rnd}/{MAX_ROUNDS}) — fix it and repeat finish-slice (the next round)")
+        print(ledger_hint(run_dir, slice_id, rnd, "verify"))
         return code
     cmd_step(run_dir, slice_id, [f"R{rnd}", "verify", "pass"], project)
     summary.append("verify green")
@@ -1246,6 +1286,7 @@ def cmd_finish_slice(run_dir: Path, slice_id: str, files: str, message: str, pro
             cmd_step(run_dir, slice_id, [f"R{rnd}", "scan", "fail"], project)
             print("\n".join(gate or [(r.stdout + r.stderr).strip()[-1500:]]))
             print(f"The findings for the next attempt: {run_dir / 'security' / slice_id / 'feedback.md'}")
+            print(ledger_hint(run_dir, slice_id, rnd, "scan"))
             return 1
         cmd_step(run_dir, slice_id, [f"R{rnd}", "scan", "pass"], project)
         note = scan_note(run_dir, slice_id)
@@ -1268,6 +1309,7 @@ def cmd_finish_slice(run_dir: Path, slice_id: str, files: str, message: str, pro
             cmd_step(run_dir, slice_id, [f"R{rnd}", "test", "fail"], project)
             print(f"GATE {slice_id}: FAIL (reproduce, attempt {rnd}/{MAX_ROUNDS}) — the test must fail on the code before "
                   "the fix; fix the test and repeat finish-slice (the next round), or --no-repro \"<why>\"")
+            print(ledger_hint(run_dir, slice_id, rnd, "test"))
             return 1
         summary.append("reproduce skipped" if no_repro is not None or "skipped" in r.stdout else "bug reproduced")
     code = cmd_done(run_dir, slice_id, message, project, review=review)
@@ -3502,6 +3544,9 @@ def main(argv: list[str]) -> int:
     t.add_argument("run_dir")
     t.add_argument("target")
     t.add_argument("rest", nargs="*")
+    t.add_argument("--cause", default=None, help="with fail: why the round failed (one sentence)")
+    t.add_argument("--dont-repeat", default=None, help="with fail: what not to try again")
+    t.add_argument("--next", default=None, help="with fail: the next hypothesis")
     sp = sub.add_parser("spec")
     sp.add_argument("run_dir")
     sp.add_argument("action", nargs="?", choices=["new"])
@@ -3677,7 +3722,8 @@ def main(argv: list[str]) -> int:
         return cmd_stage(Path(args.run_dir), args.stage, args.needs, args.reason, args.pr, args.auto, args.effort,
                          project, plan_mode=args.plan_mode, code=args.code, whole_task=args.whole_task, visual=args.visual)
     if args.cmd == "step":
-        return cmd_step(Path(args.run_dir), args.target, args.rest, project)
+        return cmd_step(Path(args.run_dir), args.target, args.rest, project,
+                        {"cause": args.cause, "dont_repeat": args.dont_repeat, "next": args.next})
     if args.cmd == "flag":
         return cmd_flag(Path(args.run_dir), args.action, args.value, args.remove_by, args.reason, project)
     if args.cmd == "weight":

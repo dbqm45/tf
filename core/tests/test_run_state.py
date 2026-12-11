@@ -101,12 +101,25 @@ def main() -> int:
               f"S-2b: ticked S1 → slices, S2 current: {o.get('stage')} {[s['state'] for s in o['slices']]}")
 
         # S-3: step records rounds; earlier stages get pass, a new round after a failed gate
-        r = run(SCRIPT, ["step", str(d), "S2", "R1", "verify", "fail"], proj, cfg)
+        r = run(SCRIPT, ["step", str(d), "S2", "R1", "verify", "fail", "--cause", "sort() is not stable for equal dates",
+                         "--dont-repeat", "sorting by the title alone", "--next", "a secondary key: the id"], proj, cfg)
         meta = json.loads((d / "run.json").read_text(encoding="utf-8"))
         check(r.returncode == 0 and meta["current"]["rounds"][0] == {"test": "pass", "code": "pass", "verify": "fail",
                                                                   "scan": "todo", "scope": "todo"},
               f"S-3a: R1 verify fail, test and code pass by default: {r.stdout} {r.stderr} {meta.get('current')}")
-        run(SCRIPT, ["step", str(d), "S2", "R2", "code", "run"], proj, cfg)
+        led = meta["current"].get("ledger") or []
+        check(len(led) == 1 and led[0].get("round") == 1 and led[0].get("step") == "verify"
+              and led[0].get("cause") == "sort() is not stable for equal dates"
+              and led[0].get("dont_repeat") == "sorting by the title alone" and led[0].get("next") == "a secondary key: the id",
+              f"S-3e: a failed round records its cause, what not to repeat and the next hypothesis: {led}")
+        r = run(SCRIPT, ["step", str(d), "S2", "R1", "verify", "run", "--cause", "x"], proj, cfg)
+        check(r.returncode == 2 and "fail" in r.stdout, f"S-3f: --cause only with fail: {r.returncode} {r.stdout}")
+        r = run(SCRIPT, ["step", str(d), "S2", "R2", "code", "run"], proj, cfg)
+        check("R1 verify" in r.stdout and "not stable" in r.stdout and "sorting by the title alone" in r.stdout
+              and "secondary key" in r.stdout,
+              f"S-3g: the next round starts with the ledger of the failed ones: {r.stdout}")
+        r = run(SCRIPT, ["step", str(d), "S2", "R2", "test", "run"], proj, cfg)
+        check("not stable" not in r.stdout, f"S-3h: the ledger once, when the round starts: {r.stdout}")
         run(SCRIPT, ["step", str(d), "S2", "R2", "scan", "run"], proj, cfg)
         meta = json.loads((d / "run.json").read_text(encoding="utf-8"))
         r2 = meta["current"]["rounds"][1]
