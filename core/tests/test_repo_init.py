@@ -204,6 +204,20 @@ def main() -> int:
         check(r.returncode == 0 and (p / ".claude/rules/repo/index.md").is_file() and not (p / "verify.sh").exists(),
               f"R-8: tf learn refreshes the repo knowledge without the onboard files: {r.stdout}{r.stderr}")
 
+        # R-9 each step says what it does (stderr, so --json stays clean), in the order it runs
+        p = make(base, "steps", {"package.json": NODE})
+        r = run(p, "--yes")
+        steps = ["Collecting commands and readiness", "Collecting stack and versions", "Writing project setup",
+                 "Writing repository knowledge"]
+        at = [r.stderr.find(s) for s in steps]
+        check(all(i >= 0 for i in at) and at == sorted(at), f"R-9: --yes announces its steps in order: {r.stderr}")
+        r = run(p, "--json")
+        check(r.stderr.count("Collecting") >= 2 and json.loads(r.stdout or "{}").get("contract") == 1,
+              f"R-9: --json announces the steps on stderr, stdout stays JSON: {r.stderr}")
+        r = run(p, "--refresh")
+        check("Collecting stack and versions" in r.stderr and "Writing repository knowledge" in r.stderr
+              and "Writing project setup" not in r.stderr, f"R-9: --refresh announces only its own steps: {r.stderr}")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} tf init tests")

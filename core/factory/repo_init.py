@@ -27,7 +27,7 @@ version cooldown and the commands in the instructions file. A file of the reposi
 belongs to the project: the factory ships no skill with it. Git: a private install keeps the knowledge local
 (.git/info/exclude), a shared one commits it. Standard library + PyYAML (through the add-ons); no network of its own.
 Exit code (as tf onboard): 0 — a test command exists; 1 — none (the factory cannot check changes) or --verify is red;
-2 — invocation error; --refresh: always 0.
+2 — invocation error; --refresh: always 0. Each step is announced on stderr ("→ Collecting stack and versions…").
 """
 from __future__ import annotations
 
@@ -67,6 +67,11 @@ KNOWLEDGE_KINDS = ("docs", "recipes", "ui", "standards")   # `provides.knowledge
 
 
 # ───────────── recognition ─────────────
+
+def step(text: str) -> None:
+    """What tf init is doing now, for the human watching (stderr: stdout stays the proposal or the JSON)."""
+    print(f"→ {text}…", file=sys.stderr, flush=True)
+
 
 def _module(path: Path, name: str):
     if not path.is_file():
@@ -116,13 +121,19 @@ def addon_outputs(root: Path) -> dict:
     return out
 
 
-def recognize(root: Path) -> dict:
+def recognize(root: Path, quiet: bool = False) -> dict:
+    say = (lambda _t: None) if quiet else step
+    say("Collecting commands and readiness (test, lint, types, build, CI, lockfile)")
     det = onboard.detect(root)
     verify = onboard.uses_verify(root, det)
+    say("Collecting stack and versions")
+    found = stack(root)
+    say("Checking installed add-ons for project knowledge")
+    given = addon_outputs(root)
     return {"contract": CONTRACT, "generated": dt.date.today().isoformat(), "families": det["families"],
             "commands": det["commands"], "verification": onboard.VERIFY if verify else None,
             "facts": det["facts"], "missing": det["missing"], "verdict": det["verdict"],
-            "stack": stack(root), "addons": addon_outputs(root), "_det": det, "_verify": verify}
+            "stack": found, "addons": given, "_det": det, "_verify": verify}
 
 
 # ───────────── rendering ─────────────
@@ -297,7 +308,9 @@ def learn_addons(root: Path) -> None:
         import addons
     except Exception:  # noqa: BLE001 — no PyYAML or a broken engine file: init goes on without the add-ons
         return
-    if any(a.get("ok") and (a["meta"].get("provides") or {}).get("learn") for a in addons.installed(root)):
+    names = [a["name"] for a in addons.installed(root) if a.get("ok") and (a["meta"].get("provides") or {}).get("learn")]
+    if names:
+        step(f"Learning with add-ons: {', '.join(names)} (may read the network or leave work for the session)")
         addons.learn(root, None)
         addons.sync(root, quiet=True)
 
@@ -307,6 +320,7 @@ def skeleton(root: Path) -> None:
         import analyze
     except Exception:  # noqa: BLE001
         return
+    step("Preparing .tf/ for the factory's results")
     with contextlib.redirect_stdout(io.StringIO()):   # the listing of .tf/ would bury the proposal
         analyze.cmd_init(root)
 
@@ -317,6 +331,7 @@ def refresh(root: Path) -> int:
     k = recognize(root)
     files = render(k)
     p = plan(root, files)
+    step("Writing repository knowledge (.claude/rules/repo/, .claude/skills/repo-*, .claude/repo/)")
     apply(root, k, files, p)
     exclude(root)
     changed = len(p["write"]) + len(p["remove"])
@@ -361,6 +376,7 @@ def main(argv: list[str]) -> int:
         if input("\nWrite? [Y/n] ").strip().lower() in ("n", "nie", "no"):
             print("Nothing was written.")
             return code
+    step("Writing project setup (verify.sh, quality gate, operations card, version cooldown)")
     for path, text in onboard_files.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(text.encode("utf-8"))
@@ -370,9 +386,10 @@ def main(argv: list[str]) -> int:
     if cooldown:
         print("✓ The package manager's version cooldown (7 days, N10): " + "; ".join(cooldown))
     learn_addons(root)
-    k = recognize(root)                    # again: the add-ons' learn may have produced new output
+    k = recognize(root, quiet=True)        # again: the add-ons' learn may have produced new output
     files = render(k)
     p = plan(root, files)
+    step("Writing repository knowledge (.claude/rules/repo/, .claude/skills/repo-*, .claude/repo/)")
     apply(root, k, files, p)
     exclude(root)
     print("\n✓ Written. Check the state: tf doctor")
@@ -387,6 +404,7 @@ def main(argv: list[str]) -> int:
             print("⚠ Nothing to run: the quality gate has no command.")
             return 1
         command = command if isinstance(command, str) else " ".join(map(str, command))
+        step(f"Running the verification once: {command}")
         ok, tail = onboard.run_verify(root, command)
         print(f"✓ Verification passes: `{command}`." if ok
               else f"✗ Verification does not pass: `{command}`. Fix it before the first task.\n--- output ---\n{tail}")
