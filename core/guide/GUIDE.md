@@ -278,7 +278,11 @@ machine without your credentials.
   context the `context_guard` hook suggests a checkpoint and a new session.
 - **MCP servers (Jira, Confluence, Figma…)** — connect them as usual (OAuth login, no keys). One small record (one
   issue's title, description and criteria) the agent reads itself in one call, and a re-run reads the saved `ticket.md`
-  instead of the tracker. Large or many-call reads go to the cheap `mcp-runner` agent (a budget of a few calls, in the
+  instead of the tracker. Comments are not read unless you add `--comments` (`/tf-task EBO-12 --comments`): a script
+  drops the noise (bots, "+1", status changes) and the agent takes only decisions against something ("we rejected X")
+  into the spec's "Out of scope" or "Rejected", each with the comment's number, author, date and quote — `tf spec
+  check` compares them with the comments, and the plan Checkpoint shows them for you to keep or strike.
+  Large or many-call reads go to the cheap `mcp-runner` agent (a budget of a few calls, in the
   background while the work goes on): it keeps the large results (JSON lists, page bodies, design context) in its own
   context or in `.tf/cache/mcp/`, and returns a short answer. Writes through MCP
   (a new issue, a status change, a page edit) wait for your approval of the list of changes.

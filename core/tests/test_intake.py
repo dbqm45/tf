@@ -142,7 +142,7 @@ def main() -> int:
               f"I-14: a key in two plans → a question about the change: {raw}")
         code, out, raw = resolve(p, "TSK-58", "--change", "CHG-13", "--auto", "--budget", "3")
         check(out.get("changes") == ["CHG-13"] and out.get("ask") is None
-              and out.get("options") == {"auto": True, "plan": False, "design": False, "refresh": False, "budget": 3.0, "change": "CHG-13"},
+              and out.get("options") == {"auto": True, "plan": False, "design": False, "refresh": False, "comments": False, "budget": 3.0, "change": "CHG-13"},
               f"I-15: --change selects the change; options cut off and returned: {raw}")
         r = run(p, "resolve", "TSK-99", "--change", "CHG-12")
         check(r.returncode == 2 and "TSK-99" in r.stdout and "CHG-12" in r.stdout,
