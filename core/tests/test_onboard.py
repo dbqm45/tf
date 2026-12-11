@@ -304,6 +304,9 @@ def main() -> int:
         shutil.copy(ONBOARD.parent / "repo_init.py", p / ".tf" / "factory" / "repo_init.py")   # tf onboard = tf init
         shutil.copytree(ONBOARD.parent / "knowledge", p / ".tf" / "factory" / "knowledge",
                         ignore=shutil.ignore_patterns("__pycache__"))
+        if (ONBOARD.parent / "_vendor").is_dir():   # the vendored PyYAML, as an install has it (CI has no system yaml)
+            shutil.copytree(ONBOARD.parent / "_vendor", p / ".tf" / "factory" / "_vendor",
+                            ignore=shutil.ignore_patterns("__pycache__"))
         r = subprocess.run([sys.executable, str(CTF), "onboard", "--json"], cwd=p, capture_output=True, text=True,
                            stdin=subprocess.DEVNULL, timeout=60)
         try:
