@@ -82,6 +82,8 @@ nigdy w CI.
 
 ## 2. Przy błędzie najpierw test, który go odtwarza
 
+**Zrobione 2026-12-11:** `tf task repro`, `finish-slice` dla `fix`, `--no-repro` (plan wykonania niżej).
+
 ### Problem
 `tdd_guard` wymaga czerwonego testu przed kodem i odrzuca „czerwień” bez wykonanej asercji
 (`red_without_assertion`). Nie sprawdza jednak, że przy poprawce błędu test pada **na kodzie sprzed zmiany**
@@ -106,6 +108,27 @@ pada na starym kodzie i przechodzi na nowym, a stare testy nadal przechodzą.
    w dowodzie (np. błąd tylko w konfiguracji, nie do odtworzenia testem jednostkowym).
 4. `references/` tf-task: jedna linia o tym, że przy błędzie pierwszy kawałek to test odtwarzający zgłoszenie
    (pamiętać o limicie znaków SKILL.md — raczej w referencji niż w SKILL.md).
+
+### Plan wykonania (2026-12-11, przed kodem)
+Pliki: `core/factory/task_state.py` (nowa komenda `repro`), `core/skills/tf/scripts/run_state.py` (`finish-slice`
+woła ją dla `fix`, opcja `--no-repro "<powód>"`), testy `core/tests/test_task_state.py` i `core/tests/test_run_state.py`,
+jedna linia w `core/skills/tf-task/references/verify-scope.md`. Kolejność: testy (czerwone) → `repro` → `finish-slice` →
+dokumentacja.
+- **Zmiana kontraktu wobec pkt 1 propozycji: w drzewie roboczym, nie w tymczasowym worktree.** Worktree nie ma
+  nieśledzonych zależności (`node_modules`, `.venv`, zbudowane pliki), więc testy padałyby z powodu środowiska, nie
+  błędu. Zamiast tego (jak `negative_control.py` Wasowskiego): pliki produkcyjne kawałka dostają na czas przebiegu
+  treść z `HEAD` (kawałek nie jest jeszcze zacommitowany, więc `HEAD` to kod sprzed poprawki; plik nowy znika),
+  testy kawałka zostają, bajty wracają w `finally` i są sprawdzane skrótem. Przed podmianą kopia zapasowa w
+  `.tf/runs/<KEY>/repro-backup/`; gdy przy następnym wywołaniu kopia istnieje (proces zabity w trakcie), `repro`
+  najpierw ją przywraca i mówi o tym.
+- **Polecenie:** `--command` kawałka, inaczej `related` bramki dla plików testów kawałka, inaczej `command` bramki.
+- **Werdykt:** na bazie czerwone i nie z powodu, który `tdd_guard` uznaje za „czerwień bez asercji” ani za „brakujący
+  moduł lub funkcję” (dla poprawki błędu test ma padać na istniejącym kodzie) → `reproduced: true`. Zielone → FAIL
+  („test przechodzi bez poprawki”). Czerwone z takiego powodu → FAIL („nie pada na asercji”). Brak pliku testu wśród
+  `--files` → FAIL. Brak plików produkcyjnych (sam test) → pominięte z notatką (pkt „Otwarte”).
+- **Dowód:** `evidence/<S>-repro.json` (polecenie, kod wyjścia na bazie, przywrócone pliki, werdykt, czas albo powód
+  pominięcia z `--no-repro`). `finish-slice` sprawdza dopiero po zielonym `verify` i skanie (skan czyta drzewo
+  równolegle z `verify`), przed `done`; FAIL zapisuje krok `test` jako `fail` (następna runda).
 
 ### Testy
 Repozytorium testowe z błędem: test odtwarzający → `reproduced: true`; test, który pada tylko na imporcie →
@@ -335,6 +358,8 @@ pokazuje udział każdej fazy i koszt rewizji. Testy na atrapach obu plików.
 
 ## 13. Bramka, która nigdy nie była czerwona
 
+**Zrobione 2026-12-11:** `quality_gate.py --self-test`, ostrzeżenie przy 0 testach, stan w `--status` (plan wykonania niżej).
+
 ### Problem
 J. Wasowski („Test Harness vs Agent Harness”): bramka, która nigdy nie zgłosiła błędu, niczego nie dowodzi. Jego
 `negative_control.py` psuje jedną rzecz, uruchamia tylko bramkę, która powinna zareagować, i przywraca bajty pliku;
@@ -349,10 +374,33 @@ czerwona. Polecenie testów, które uruchamia 0 testów (zła ścieżka, zły fi
 1. `quality_gate.py --self-test`: dokłada na chwilę w katalogu testów plik z testem, który musi nie przejść (szablon
    per stos z `detect_stack`), uruchamia `command` i wymaga czerwonego wyniku; plik usuwa w `finally`. Wynik
    zielony = „bramka nie widzi testów”. Bez znanego stosu: wynik „nie rozstrzygnięte”, nie „działa”.
-2. Wynik „0 testów uruchomionych” (rozpoznany z wyjścia popularnych runnerów) liczy się jako czerwony z jasnym
-   komunikatem.
+2. Wynik „0 testów uruchomionych” (rozpoznany z wyjścia popularnych runnerów) nie liczy się jako zielony; ostrzeżenie
+   z jasnym komunikatem (zob. plan wykonania).
 3. `tf doctor` pokazuje datę ostatniego udanego `--self-test`; przy `tf init` i po zmianie `command` w
    `.claude/quality-gate.json` — przypomnienie.
+
+### Plan wykonania (2026-12-11, przed kodem)
+Pliki: `core/hooks/quality_gate.py`, `core/tests/test_quality_gate.py`, `core/guide/GUIDE.md` (jedno zdanie o
+`--self-test`). Kolejność: testy (czerwone) → kod → dokumentacja.
+- **Sonda zamiast szablonu per stos.** Skrypt szuka śledzonego w git pliku testu w znanej postaci (`test_*.py`,
+  `*_test.py`, `*.test.*` / `*.spec.*` dla JS/TS, `*_test.go`, `*_spec.rb`), bierze najczęstszą postać i kładzie obok
+  pliku tej postaci sondę o tej samej konwencji nazwy. Treść sondy przerywa sam import pliku (Python: `raise`,
+  JS/TS: `throw`, Go: `panic` w `init()` z pakietem z pliku obok, Ruby: `raise`), więc działa w każdym runnerze danego
+  języka. Komunikat zawiera znacznik `TF_GATE_PROBE`.
+- **Werdykt:** czerwony wynik ze znacznikiem albo nazwą sondy w wyjściu = `ok`; zielony = `failed` („bramka nie widzi
+  nowego testu”; przy 0 testach — „polecenie nie uruchamia testów”); czerwony bez znacznika = `inconclusive` (czerwone
+  z innego powodu); brak pliku testu w znanej postaci = `inconclusive`. Nie trzeba przebiegu bez sondy: znacznik w
+  wyjściu dowodzi, że sonda została uruchomiona. Gdy jest `related`, sprawdzany jest też on z sondą jako zmienionym
+  plikiem. Sonda zawsze usunięta (`finally`); stan bramki (zielony odcisk) nietknięty; wynik w
+  `.tf/logs/quality-gate-selftest.json` (data, werdykt, powód, polecenie). Kod wyjścia 0 / 1 / 2.
+- **0 testów — zmiana kontraktu wobec pkt 2 propozycji:** zielony pełny `command`, którego wyjście mówi o 0 testach
+  (`Ran 0 tests`, `0 passing`, `# tests 0`, `No tests found`, `No test files found`, `no tests ran`, w Go same
+  `[no test files]`), bez żadnej liczby testów > 0, nie zapisuje się jako zielony i daje **ostrzeżenie** (raz na stan
+  kodu), nie blokadę: blokada zatrzymywałaby każdą turę w projekcie, który jeszcze nie ma testów. `related` z 0 testów
+  jest normalny (zmieniony plik bez testów) i ostrzeżenia nie daje. W `--self-test` 0 testów to `failed`.
+- **Status:** `--status` dopisuje stan samosprawdzenia: nigdy / ok z datą / niepowodzenie z datą i powodem; wynik dla
+  innego polecenia niż obecne liczy się jak „nigdy”. Niepowodzenie to osobny stan (`self-test-failed`), więc start
+  sesji je pokazuje; „nigdy” tylko w `tf doctor`.
 
 ### Testy
 Atrapa projektu z poleceniem, które nie widzi testów → `--self-test` zgłasza błąd; z poprawnym → przechodzi; plik

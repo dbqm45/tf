@@ -31,6 +31,7 @@ and the dashboard generator. The state is written by the script, not the model �
         [--slices N] [--test-strategy "…"] [--verify-scope "…"] [--review "…"] [--by human:<id>]
   python3 .claude/skills/tf/scripts/run_state.py finish-slice <run-directory> S2 --files <file>[,<file>…]
         --message "<type>(<scope>): <description>" [--command "<command>"] [--full] [--force] [--review pass|incomplete]
+        [--no-repro "<why the bug cannot be reproduced by a test>"]
   python3 .claude/skills/tf/scripts/run_state.py tick <katalog-przebiegu> S2
   python3 .claude/skills/tf/scripts/run_state.py park <run-directory> "<matter for a decision>"
   python3 .claude/skills/tf/scripts/run_state.py fetch <run-directory> begin|end [--what intake|init|design]
@@ -110,7 +111,11 @@ the security scan (`security_scan.py scan --slice`), the step states of the roun
 pass`, given after scope-reviewer's answer) and `done` (the commit and the tick), with one summary line. It stops at the
 first red gate with the state recorded; called again after a fix it works in the next round. A slice of the fast lane
 (the `quick` weight) may pass `--review incomplete`: a scope review that got no answer within
-`loop.scope_review_minutes` (default 5) — the PR description names it; other weights refuse it.
+`loop.scope_review_minutes` (default 5) — the PR description names it; other weights refuse it. A `fix` slice (the
+commit type) must reproduce the bug: after the scan, `tf task repro` runs the slice's tests on HEAD's code (the slice's
+production files taken back for one run) and they must fail on an assertion; otherwise `GATE S<n>: FAIL (reproduce)`,
+the `test` step fails and the next call works in the next round. `--no-repro "<reason>"` records why a test cannot
+reproduce it (plan docs/plans/2026-12-11-przeglad-skilli-i-reprodukcja-bledu.md, point 2).
 
 `gate-related` records the model's decision about the gate's narrow command: `--command` (it must contain `{files}`,
 `{files,}` or `{dirs}`) is written as `related` into `.claude/quality-gate.json`, the other keys kept, with
@@ -1177,8 +1182,12 @@ def round_for(meta: dict, slice_id: str) -> int:
     return len(rounds) + 1 if any(last.get(s) == "fail" for s in STEPS) else len(rounds)
 
 
+FIX = re.compile(r"^fix(\([^()\s]+\))?!?: ")
+
+
 def cmd_finish_slice(run_dir: Path, slice_id: str, files: str, message: str, project: Path, command: str | None = None,
-                     timeout: float | None = None, full: bool = False, force: bool = False, review: str = "pass") -> int:
+                     timeout: float | None = None, full: bool = False, force: bool = False, review: str = "pass",
+                     no_repro: str | None = None) -> int:
     """The end of a slice in one call: verify (reusing current evidence), the security scan, the step states, the scope
     review's result, the commit and the tick (`done`). It stops at the first red gate, with the state recorded."""
     meta = load(run_dir)
@@ -1243,6 +1252,24 @@ def cmd_finish_slice(run_dir: Path, slice_id: str, files: str, message: str, pro
         summary.append("scan PASS" + (f" ({note})" if note else ""))
     else:
         summary.append("scan: no security_scan.py")
+    if FIX.match(message.strip()):
+        args = ["repro", meta["key"], slice_id, "--files", files]
+        if no_repro is not None:
+            args += ["--skip", no_repro]
+        if command:
+            args += ["--command", command]
+        if timeout:
+            args += ["--timeout", str(timeout)]
+        r = run_report.task_state(project, *args)
+        if r is None:
+            return fail("no .tf/factory/task_state.py — update the factory (tf update).")
+        print((r.stdout + r.stderr).rstrip("\n"))
+        if r.returncode != 0:
+            cmd_step(run_dir, slice_id, [f"R{rnd}", "test", "fail"], project)
+            print(f"GATE {slice_id}: FAIL (reproduce, attempt {rnd}/{MAX_ROUNDS}) — the test must fail on the code before "
+                  "the fix; fix the test and repeat finish-slice (the next round), or --no-repro \"<why>\"")
+            return 1
+        summary.append("reproduce skipped" if no_repro is not None or "skipped" in r.stdout else "bug reproduced")
     code = cmd_done(run_dir, slice_id, message, project, review=review)
     if code:
         return code
@@ -3535,6 +3562,7 @@ def main(argv: list[str]) -> int:
     fs.add_argument("--full", action="store_true")
     fs.add_argument("--force", action="store_true")
     fs.add_argument("--review", default="pass", choices=["pass", "incomplete"])
+    fs.add_argument("--no-repro", default=None, help="a fix slice: why the bug cannot be reproduced by a test")
     k = sub.add_parser("tick")
     k.add_argument("run_dir")
     k.add_argument("slice_id")
@@ -3680,7 +3708,7 @@ def main(argv: list[str]) -> int:
                              "verify_scope": args.verify_scope, "review": args.review}, args.by)
     if args.cmd == "finish-slice":
         return cmd_finish_slice(Path(args.run_dir), args.slice_id, args.files, args.message, project, args.command,
-                                args.timeout, args.full, args.force, args.review)
+                                args.timeout, args.full, args.force, args.review, args.no_repro)
     if args.cmd == "tick":
         return cmd_tick(Path(args.run_dir), args.slice_id, project)
     if args.cmd == "park":

@@ -43,7 +43,21 @@ The agent gets long command output as its beginning and end; the whole of the la
 `.tf/logs/quality-gate-output.txt`. The background run's state: `.tf/logs/quality-gate-bg.json` (code fingerprint,
 command, start, result); a result is used once and only for the same code state — changed code runs the tests again.
 
+A green full `command` whose output says it ran 0 tests (`zero_tests`: unittest, mocha, `node --test`, jest/vitest with
+passWithNoTests, Go `[no test files]`) is not recorded as green: one warning per code state, never a block (a project
+without tests yet would otherwise be stopped every turn). A `related` run of 0 tests is normal and gives no warning.
+
+`--self-test` checks that the gate can go red at all (a gate never red proves nothing — plan 2026-12-11, point 13): it
+lays a probe next to a tracked test file of the most common known form (`probe_plan`), with the same naming, whose
+import fails with the marker TF_GATE_PROBE, runs `command` (and `related` with the probe as the changed file) under the
+test lock and removes the probe in `finally`. Red with the marker or the probe's name in the output → ok (exit 0);
+green → failed (exit 1; 0 tests says so); red without them, or no test file in a known form → inconclusive (exit 2).
+The gate state is not touched; the result goes to `.tf/logs/quality-gate-selftest.json` and `--status` reports it
+(never / ok with the date / a failure, which is its own state `self-test-failed`; a result for another command counts
+as never run).
+
   python3 .claude/hooks/quality_gate.py --status [--quiet-ok]   # whether the gate works and why not (tf doctor, session start)
+  python3 .claude/hooks/quality_gate.py --self-test             # whether the gate can go red (a probe test)
 """
 from __future__ import annotations
 
@@ -298,7 +312,19 @@ def load_state(path: Path) -> dict:
         return {}
 
 
-def run(root: Path, cmd, timeout: float) -> tuple[bool | None, str]:
+# Outputs of runners that found no tests and still passed; a count above zero anywhere means tests did run.
+ZERO = re.compile(r"\bRan 0 tests\b|^\s*0 passing\b|^# tests 0\b|No tests found|No test files found|no tests ran"
+                  r"|\[no test files\]", re.I | re.M)
+SOME = re.compile(r"\bRan [1-9]\d* tests?\b|\b[1-9]\d* (?:passed|passing|failed|failing)\b|^# tests [1-9]"
+                  r"|^ok\s+\S|^--- PASS|\brunning [1-9]\d* tests?\b|Tests:\s+.*\b[1-9]\d* (?:passed|total)", re.I | re.M)
+
+
+def zero_tests(out: str) -> bool:
+    """Whether a passing output says that no test ran (conservative: any count of tests above zero → False)."""
+    return bool(out and ZERO.search(out) and not SOME.search(out))
+
+
+def run(root: Path, cmd, timeout: float, output: str = OUTPUT) -> tuple[bool | None, str]:
     """(green?, output trimmed to the beginning and end); None = the test lock is busy. Full output: .tf/logs/."""
     lock = _lock()
     split = getattr(lock, "split_command", shlex.split)   # Windows: a backslash is a path separator, not an escape
@@ -323,9 +349,9 @@ def run(root: Path, cmd, timeout: float) -> tuple[bool | None, str]:
             except (OSError, AttributeError):
                 proc.kill()
             out, _ = proc.communicate()
-            saved = save_output(root, OUTPUT, out or "")
+            saved = save_output(root, output, out or "")
             return False, f"time limit of {timeout:g} s exceeded\n" + clip(out or "", saved)
-    saved = save_output(root, OUTPUT, out or "")
+    saved = save_output(root, output, out or "")
     return proc.returncode == 0, clip(out or "", saved)
 
 
@@ -480,6 +506,14 @@ def decide(root: Path, data: dict) -> dict | None:
     if ok is None:
         print("quality gate: other tests of this repository are running (the lock is taken) — skipping", file=sys.stderr)
         return None
+    if ok and not related and zero_tests(tail):
+        # A command that runs nothing passes forever: not green, but no block (a project may have no tests yet).
+        if state.get("zero_warn") != fp:
+            save_state(state_path, {**state, "zero_warn": fp})
+            return {"systemMessage": f"Quality gate: `{shown(cmd)}` passed but ran 0 tests — the gate checks nothing. "
+                                     "Fix `command` in .claude/quality-gate.json (path, filter) or add the first test; "
+                                     "`python3 .claude/hooks/quality_gate.py --self-test` checks that it can go red."}
+        return None
     if ok:
         save_state(state_path, {"green": fp})
         return None
@@ -498,6 +532,128 @@ def decide(root: Path, data: dict) -> dict | None:
 
 
 OFF = "The factory will not block red tests."
+SELFTEST = "quality-gate-selftest.json"
+PROBE_MARK = "TF_GATE_PROBE"
+PROBE_MSG = f"{PROBE_MARK}: a probe of the quality gate self-test - this failure is expected"
+JS_EXT = ("js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts")
+# (form, test for a file name, probe name in its directory). The order breaks ties between equally common forms.
+FORMS = (
+    ("test_*.py", lambda n: n.startswith("test_") and n.endswith(".py"), lambda n: "test_tf_gate_probe.py"),
+    ("*_test.py", lambda n: n.endswith("_test.py"), lambda n: "tf_gate_probe_test.py"),
+    ("*.test|spec.js/ts", lambda n: bool(re.fullmatch(r"[^/]+\.(?:test|spec)\.(?:" + "|".join(JS_EXT) + ")", n)),
+     lambda n: "tf-gate-probe." + n.split(".", 1)[1] if n.count(".") == 2 else
+     "tf-gate-probe." + ".".join(n.split(".")[-2:])),
+    ("*_test.go", lambda n: n.endswith("_test.go"), lambda n: "tf_gate_probe_test.go"),
+    ("*_spec.rb", lambda n: n.endswith("_spec.rb"), lambda n: "tf_gate_probe_spec.rb"),
+)
+
+
+def probe_body(name: str, sibling_text: str = "") -> str:
+    """A probe whose import fails with the marker — the same in every runner of the language."""
+    ext = name.rsplit(".", 1)[-1]
+    if ext == "py":
+        return f"raise AssertionError({PROBE_MSG!r})\n"
+    if ext == "go":
+        m = re.search(r"^package\s+(\w+)", sibling_text, re.M)
+        return f"package {m.group(1) if m else 'main'}\n\nfunc init() {{ panic({json.dumps(PROBE_MSG)}) }}\n"
+    if ext == "rb":
+        return f"raise {json.dumps(PROBE_MSG)}\n"
+    module = "export {};\n" if ext in ("ts", "tsx", "mts", "cts") else ""   # TS isolatedModules: not a global script
+    return f"{module}throw new Error({json.dumps(PROBE_MSG)});\n"
+
+
+def probe_plan(files: list[str], read=None) -> tuple[str, str] | None:
+    """(probe path, content) next to a test file of the most common known form among `files`; None without one."""
+    best = None
+    for i, (_, match, name) in enumerate(FORMS):
+        hits = sorted(f for f in files if match(f.rsplit("/", 1)[-1]) and "node_modules/" not in f)
+        if hits and (best is None or len(hits) > len(best[1])):
+            best = (i, hits)
+    if best is None:
+        return None
+    sibling = best[1][0]
+    folder = sibling.rsplit("/", 1)[0] + "/" if "/" in sibling else ""
+    probe = folder + FORMS[best[0]][2](sibling.rsplit("/", 1)[-1])
+    text = ""
+    if probe.endswith(".go") and read is not None:
+        try:
+            text = read(sibling)
+        except OSError:
+            text = ""
+    return probe, probe_body(probe, text)
+
+
+def selftest_path(root: Path) -> Path:
+    return root / ".tf" / "logs" / SELFTEST
+
+
+def self_test(root: Path) -> tuple[int, str]:
+    """`--self-test`: (exit code, message). 0 ok, 1 failed, 2 inconclusive; the result is recorded for `--status`."""
+    state, text = gate_status(root, checked=False)
+    if state not in ("on", "expected-red"):
+        return 2, text
+    cfg = json.loads((root / ".claude" / "quality-gate.json").read_text(encoding="utf-8"))
+    command = cfg["command"] if isinstance(cfg["command"], str) else " ".join(map(str, cfg["command"]))
+
+    def done(code: int, result: str, reason: str, probe: str = "") -> tuple[int, str]:
+        save_state(selftest_path(root), {"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "result": result, "reason": reason,
+                                         "command": command, "probe": probe})
+        mark = {"ok": "✓", "failed": "✗"}.get(result, "?")
+        return code, f"{mark} quality gate self-test: {result} — {reason}"
+
+    files = git(root, "ls-files").decode(errors="replace").splitlines()
+    plan = probe_plan(files, read=lambda rel: (root / rel).read_text(encoding="utf-8", errors="replace"))
+    if plan is None:
+        return done(2, "inconclusive", "no tracked test file in a known form (test_*.py, *_test.py, *.test.ts, "
+                                       "*.spec.js, *_test.go, *_spec.rb) — nothing to lay a probe next to")
+    probe, body = plan
+    path = root / probe
+    if path.exists():
+        return done(2, "inconclusive", f"{probe} already exists — not overwriting it", probe)
+    timeout = float(cfg.get("timeout", 600))
+    checks = [("command", cfg["command"])]
+    if cfg.get("related"):
+        argv = expand_related(cfg["related"], [probe], root)
+        if argv:
+            checks.append(("related", argv))
+    try:
+        path.write_text(body, encoding="utf-8")
+        for label, cmd in checks:
+            ok, out = run(root, cmd, timeout, output="quality-gate-selftest-output.txt")
+            if ok is None:
+                return done(2, "inconclusive", "the test lock is busy (other tests are running) — try again", probe)
+            seen = PROBE_MARK in out or Path(probe).name in out
+            if ok:
+                why = ("it ran 0 tests" if zero_tests(out) else f"it stays green with the failing probe {probe}")
+                return done(1, "failed", f"`{label}` (`{shown(cmd)}`) does not see a new test: {why} — fix it in "
+                                         ".claude/quality-gate.json", probe)
+            if not seen:
+                return done(2, "inconclusive", f"`{label}` (`{shown(cmd)}`) is red, but the probe {probe} is not in its "
+                                               "output — it is red for another reason; run it after fixing the tests "
+                                               "(output: .tf/logs/quality-gate-selftest-output.txt)", probe)
+    finally:
+        for left in [path, *path.parent.glob(f"__pycache__/{path.stem}.*.pyc")]:   # Python's bytecode of the probe too
+            try:
+                left.unlink()
+            except OSError:
+                pass
+    names = " and ".join(f"`{label}`" for label, _ in checks)
+    return done(0, "ok", f"{names} went red on the probe {probe}", probe)
+
+
+def selftest_note(root: Path, command: str) -> tuple[bool, str]:
+    """(failed?, one sentence) about the last self-test of this command, for `--status`."""
+    res = load_state(selftest_path(root))
+    if not res or res.get("command") != command:
+        return False, ("Self-test never run for this command: `python3 .claude/hooks/quality_gate.py --self-test` checks "
+                       "that the gate can go red.")
+    when = str(res.get("at", ""))[:10]
+    if res.get("result") == "ok":
+        return False, f"Self-test ok ({when}): the gate goes red on a failing test."
+    if res.get("result") == "failed":
+        return True, (f"⚠ Quality gate self-test failed ({when}): {res.get('reason', '')} Then: "
+                      "python3 .claude/hooks/quality_gate.py --self-test")
+    return False, f"Self-test inconclusive ({when}): {res.get('reason', '')}"
 
 
 def _disabled_by(root: Path, env) -> str | None:
@@ -512,9 +668,9 @@ def _disabled_by(root: Path, env) -> str | None:
     return "in the session environment" if env.get("QG_GATE_DISABLE") == "1" else None
 
 
-def gate_status(root: Path, env=None) -> tuple[str, str]:
+def gate_status(root: Path, env=None, checked: bool = True) -> tuple[str, str]:
     """Gate state in plain language: (state, message). States: on, expected-red, disabled, no-config, invalid,
-    no-command. Runs nothing."""
+    no-command, self-test-failed (with `checked`: the last `--self-test` of this command failed). Runs nothing."""
     env = os.environ if env is None else env
     where = _disabled_by(root, env)
     if where:
@@ -543,6 +699,14 @@ def gate_status(root: Path, env=None) -> tuple[str, str]:
             reason = ""
         return "expected-red", ("⚠ Quality gate lets red tests through: the file .claude/quality-gate.expected-red"
                                 + (f" ({reason})" if reason else "") + ". Remove it when the batch is done.")
+    state, text = _on_status(cfg, command)
+    if not checked:
+        return state, text
+    failed, note = selftest_note(root, command)
+    return ("self-test-failed", note + " " + text) if failed else (state, text + " " + note)
+
+
+def _on_status(cfg: dict, command: str) -> tuple[str, str]:
     related = cfg.get("related")
     if related:
         related = related if isinstance(related, str) else " ".join(map(str, related))
@@ -560,6 +724,10 @@ def gate_status(root: Path, env=None) -> tuple[str, str]:
 def main() -> int:
     if "--run-bg" in sys.argv[1:]:   # the detached runner started by the hook (start_runner)
         return run_bg(Path(os.environ.get("CLAUDE_PROJECT_DIR") or ".").resolve())
+    if "--self-test" in sys.argv[1:]:   # whether the gate can go red: a probe test (plan 2026-12-11, point 13)
+        code, text = self_test(Path(os.environ.get("CLAUDE_PROJECT_DIR") or ".").resolve())
+        print(text)
+        return code
     if "--status" in sys.argv[1:]:   # tf doctor and session start: one sentence about the gate state, always exit 0
         state, text = gate_status(Path(os.environ.get("CLAUDE_PROJECT_DIR") or ".").resolve())
         if state != "on" or "--quiet-ok" not in sys.argv[1:]:

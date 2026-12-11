@@ -398,6 +398,75 @@ def main() -> int:
         r = run(c, "start", "CHG-12-TSK-63", "--title", "x", "--change", "chg/12", "--cut", "TSK-63")
         check(r.returncode == 2, f"TS-66: bad shape of the change key -> exit code 2: {r.returncode} {r.stdout}")
 
+    # repro: a fix slice's tests must fail on the code before the fix (HEAD) — on an assertion, not on a missing module
+    with tempfile.TemporaryDirectory() as t:
+        g = Path(t) / "rp"
+        (g / "src").mkdir(parents=True)
+        (g / "tests").mkdir()
+        (g / "src" / "calc.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")   # the bug
+        (g / ".gitignore").write_text(".tf/\n__pycache__/\n", encoding="utf-8")
+        for cmd in (["init", "-q"], ["add", "-A"], ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init"]):
+            subprocess.run(["git", *cmd], cwd=g, check=True, capture_output=True)
+        run(g, "start", "RP-1", "--title", "Fix add")
+        head = "import sys, unittest\nsys.path.insert(0, 'src')\n"
+        fixed = "def add(a, b):\n    return a + b\n"
+        (g / "src" / "calc.py").write_text(fixed, encoding="utf-8")
+        (g / "tests" / "test_calc.py").write_text(
+            head + "from calc import add\n\nclass T(unittest.TestCase):\n    def test_add(self):\n"
+            "        self.assertEqual(add(2, 2), 4)\n", encoding="utf-8")
+        ut = f"{sys.executable} -m unittest discover -s tests"
+        ev = g / CHANGES / "RP-1" / "evidence" / "S1-repro.json"
+        r = run(g, "repro", "RP-1", "S1", "--command", ut, "--files", "src/calc.py,tests/test_calc.py")
+        e = json.loads(ev.read_text()) if ev.is_file() else {}
+        check(r.returncode == 0 and e.get("reproduced") is True and e.get("exit_code") not in (0, None)
+              and e.get("restored") == ["src/calc.py"],
+              f"RP-1: the test fails on HEAD's code and passes with the fix -> reproduced, recorded: {r.returncode} {e} {r.stdout}{r.stderr}")
+        check((g / "src" / "calc.py").read_text() == fixed and not (g / ".tf" / "runs" / "RP-1" / "repro-backup").exists(),
+              "RP-2: the fix is back in place, no backup left")
+        (g / "tests" / "test_calc.py").write_text(
+            head + "from calc import add\n\nclass T(unittest.TestCase):\n    def test_add(self):\n"
+            "        self.assertEqual(add(0, 0), 0)\n", encoding="utf-8")
+        r = run(g, "repro", "RP-1", "S1", "--command", ut, "--files", "src/calc.py,tests/test_calc.py")
+        e = json.loads(ev.read_text()) if ev.is_file() else {}
+        check(r.returncode == 1 and e.get("reproduced") is False and "without the fix" in r.stdout
+              and (g / "src" / "calc.py").read_text() == fixed,
+              f"RP-3: a test that passes on the old code does not reproduce the bug: {r.returncode} {e} {r.stdout}")
+        (g / "src" / "calc.py").write_text(fixed + "\ndef add_checked(a, b):\n    return a + b\n", encoding="utf-8")
+        (g / "tests" / "test_calc.py").write_text(
+            head + "from calc import add_checked\n\nclass T(unittest.TestCase):\n    def test_add(self):\n"
+            "        self.assertEqual(add_checked(2, 2), 4)\n", encoding="utf-8")
+        r = run(g, "repro", "RP-1", "S1", "--command", ut, "--files", "src/calc.py,tests/test_calc.py")
+        check(r.returncode == 1 and "assertion" in r.stdout,
+              f"RP-4: red only because a new function is missing on the old code -> not a reproduction: {r.returncode} {r.stdout}")
+        r = run(g, "repro", "RP-1", "S1", "--command", ut, "--files", "src/calc.py")
+        check(r.returncode == 1 and "test" in r.stdout and "--files" in r.stdout,
+              f"RP-5: a fix slice without a test file among --files -> refused: {r.returncode} {r.stdout}")
+        r = run(g, "repro", "RP-1", "S1", "--command", ut, "--files", "tests/test_calc.py")
+        e = json.loads(ev.read_text()) if ev.is_file() else {}
+        check(r.returncode == 0 and e.get("skipped") and "production" in r.stdout,
+              f"RP-6: only tests in the slice -> nothing to take back, skipped with a note: {r.returncode} {e} {r.stdout}")
+        r = run(g, "repro", "RP-1", "S1", "--files", "src/calc.py", "--skip", "the bug is in the deploy config")
+        e = json.loads(ev.read_text()) if ev.is_file() else {}
+        check(r.returncode == 0 and e.get("skipped") == "the bug is in the deploy config",
+              f"RP-7: --skip with a reason passes, the reason in the evidence: {r.returncode} {e} {r.stdout}")
+        # a new production file: absent on HEAD, so it is gone during the run and back after it
+        (g / "tests" / "test_calc.py").write_text(
+            head + "import os\n\nclass T(unittest.TestCase):\n    def test_cfg(self):\n"
+            "        self.assertTrue(os.path.exists('src/limits.py'))\n", encoding="utf-8")
+        (g / "src" / "limits.py").write_text("MAX = 3\n", encoding="utf-8")
+        r = run(g, "repro", "RP-1", "S1", "--command", ut, "--files", "src/limits.py,tests/test_calc.py")
+        check(r.returncode == 0 and (g / "src" / "limits.py").read_text() == "MAX = 3\n",
+              f"RP-8: a new production file is removed for the run and restored: {r.returncode} {r.stdout}{r.stderr}")
+        # a run killed half-way left HEAD's code in place: the next repro restores the backup first and says so
+        bk = g / ".tf" / "runs" / "RP-1" / "repro-backup"
+        (bk / "files").mkdir(parents=True)
+        (bk / "files" / "0").write_text(fixed, encoding="utf-8")
+        (bk / "manifest.json").write_text(json.dumps({"files": [{"path": "src/calc.py", "copy": "0"}]}), encoding="utf-8")
+        (g / "src" / "calc.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
+        r = run(g, "repro", "RP-1", "S1", "--files", "src/calc.py", "--skip", "x")
+        check((g / "src" / "calc.py").read_text() == fixed and "restored" in r.stdout and not bk.exists(),
+              f"RP-9: a backup left by a killed run is restored first: {r.stdout}{r.stderr}")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} task state tests")
