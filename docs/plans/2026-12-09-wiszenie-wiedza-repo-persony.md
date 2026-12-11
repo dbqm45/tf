@@ -134,16 +134,47 @@ Bez osobnego `overrides.yaml`. **Opisy** wygenerowanych skilli przechodzą `skil
 **Git:** tryb prywatny — trzy wpisy w `.git/info/exclude` (`.claude/skills/repo-*/`, `.claude/rules/repo/`,
 `.claude/repo/`); tryb współdzielony — wszystko do commita.
 
+**Kto co robi [zdecydowane 2026-12-11]:** praca bez modelu to skrypty (moduły w `core/factory/knowledge/`),
+nie agenci: wersje, komendy, wzorcowe pliki, katalog UI, ADR, lint, dokumentacja, skille standardów, pobranie
+dokumentacji wersji. Model tylko do trzech zadań oceny — konwencje z kodu, strony Confluence, powtarzające się uwagi
+z review PR — każde jako subagent na najtańszym modelu, równolegle, bez person (zlecenie z gotowym promptem;
+Confluence przez `mcp-runner`). Skrypt sprawdza dowody odpowiedzi, zanim coś trafi do `repo-*`.
+
+```
+tf init   (terminal, skrypt: sekundy, $0)   → kroki ogłaszane („→ Collecting stack and versions…”), zapis wiedzy,
+                                               „N items need a model — run /tf-init in a session”
+/tf-init  (skill w sesji, zastępuje tf learn) → tf init → subagenci (haiku) na zleceniach z .claude/repo/pending.json
+                                               → tf init --merge (walidacja dowodów, dopisanie do repo-*)
+SessionStart → tf init --refresh (tylko skrypt, tylko gdy źródła się zmieniły; część z modelem: tylko „nieaktualne”)
+/tf-task etap 3 → tf init --check (zamiast dna check)
+```
+
+**Źródła standardów: zapytać, nie zgadywać; indeks, nie treść [zdecydowane 2026-12-11].**
+- *Znaleźć tanio:* skrypt zbiera kandydatów w sekundach — konfiguracje lintu/formatera/`.editorconfig`, ADR,
+  `CONTRIBUTING.md` i dokumenty o standardach, skille standardów w `.claude/skills/`, pliki instrukcji innych agentów,
+  linki do wiki (Confluence, Notion, Google Docs…) wyciągnięte z tych plików i skilli.
+- *Zapytać raz:* `tf init` w terminalu pokazuje listę i pyta „Where are this project's standards?” (dopisz ścieżki,
+  URL-e, skille; Enter = przyjmij). Odpowiedź w `.claude/repo/sources.yaml` — kolejne uruchomienia nie pytają.
+  `--yes`: to, co znalezione, plus `sources.yaml`.
+- *Indeks zamiast czytania:* konfiguracje to gotowe reguły (czytane skryptem); ADR i dokumenty — tytuł, status,
+  ścieżka; strony zewnętrzne — tytuł i link; skille — odsyłacz. Treść czyta agent dopiero w zadaniu, które dotyka
+  obszaru. `tf init` nie czyta stron na zapas.
+- *Wnioskowanie z kodu:* tylko gdy źródeł brak lub nie pokrywają obszaru; skrypt wybiera próbkę 10–20 wzorcowych
+  plików, jeden subagent (haiku) z twardym limitem, szacunek kosztu przed startem; konwencja zostaje tylko
+  z potwierdzonymi przykładami. Przyrostowo: suma każdego źródła, czytane tylko zmienione.
+
 **Kroki (każdy osobny PR z TDD):**
-1. **Jedno `tf init`:** szkielet `.tf/` + rozpoznanie (komendy z `onboard`, stack z `detect_stack`, wynik
-   dodatków dna/standards, jeśli są) + propozycja + zgoda + zapis do układu wyżej. `tf init --refresh` odświeża
-   tylko wiedzę o repo, bez pytania. `tf onboard` i `tf learn` zostają jako aliasy na jedną wersję główną.
-   Skille `repo-recipes`, `repo-ui`, `repo-standards` w tym kroku wskazują pliki dodatków w `.tf/addons/*/out/`.
-   Komendy w `CLAUDE.md` (sekcja „Commands” bloku fabryki) zostają jak dziś — zdjęcie ich z szablonu w kroku 2.
-2. **Kod dna i standards do rdzenia** (`core/factory/knowledge/`): treść skilli `repo-*` zamiast wskazań do `out/`,
-   reguły `addon-*` → `.claude/rules/repo/`, `dna.yaml`/`standards.yaml` → ustawienia `tf init`; `tf addon add dna`
-   jako alias; `CLAUDE.md` bez sekcji komend (jest w `index.md`).
-3. **Jedno liczenie stacku:** `detect_stack` i wykrywanie w dna/onboard z jednej funkcji.
+1. [zrobione, PR #498] Jedno `tf init` z zapisem do `.claude/` (`index.md`, `repo-stack`, `knowledge.json`,
+   `readiness.md`), ochrona ręcznych zmian sumami, kroki ogłaszane na stderr.
+2. **Źródła standardów:** `knowledge/sources.py` (odkrywanie, linki, konfiguracje), pytanie i `sources.yaml`,
+   `repo-standards` jako indeks. Dodatek standards przestaje zasilać `repo-standards`.
+3. **Czytniki dna do rdzenia:** jedno liczenie stacku, dokumentacja wersji (`--offline`), wzorcowe pliki
+   (`repo-recipes`), katalog UI (`repo-ui`), `tf init --check`.
+4. **Część z modelem:** `pending.json`, `tf init --merge`, skill `/tf-init` z promptami (konwencje z próbki,
+   Confluence, review PR), limit i szacunek kosztu.
+5. **Sprzątanie (wersja główna):** usunięcie `addons/`, `addons.py`, `onboard.py` (kod w `knowledge/`), poleceń
+   `tf onboard`, `tf learn`, `tf addon` — bez aliasów i komunikatów; hook startu → `tf init --refresh`;
+   `CLAUDE.md` bez sekcji komend (jest w `index.md`).
 
 ### Wpływ na Suite
 Trzy warstwy wiedzy z trzech źródeł:
@@ -260,8 +291,8 @@ Każdy krok to osobny PR z TDD.
 
 8. Dodatki: [zdecydowane 2026-12-11] po `tf init` znikają `tf onboard`, dodatki dna i standards oraz cały
    mechanizm dodatków (`tf addon`, `addons.py`, `.tf/addons/`, kontrakt `addon.yaml`, hook `addons_refresh`,
-   `addons.<name>` w pakietach firmy). Bez aliasów: stare polecenie mówi „użyj tf init” i kończy się kodem 2.
-   Wersja główna. Otwarte: które możliwości dna i standards przechodzą do `tf init` (kroki 2–3 do przepisania).
+   `addons.<name>` w pakietach firmy). Bez aliasów i bez komunikatów (fabryki używa jedna osoba). Wersja główna.
+   Wszystkie możliwości dna i standards przechodzą do `tf init` (kroki 2–5 w sekcji 2).
 
 ## Ryzyka
 - **Bramka w tle przepuści czerwony kod do następnej tury:** wynik musi wrócić najpóźniej przy następnym Stop
