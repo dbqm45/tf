@@ -1,0 +1,49 @@
+{
+  "agent": "scope-reviewer",
+  "scenarios": [
+    {
+      "id": "mock-of-the-module-under-test",
+      "source": "synthetic seed: docs/plans/2026-12-11-przeglad-skilli-i-reprodukcja-bledu.md, point 14 (until the first human fix)",
+      "slice": "S1 — the discount · value: the customer sees the discount · criteria: AC-1 the discount is `percent` % of the price, rounded to cents · files: billing/discount.py, tests/test_discount.py",
+      "base": {
+        "billing/__init__.py": "",
+        "tests/__init__.py": ""
+      },
+      "change": {
+        "billing/discount.py": "def discount(price: float, percent: int) -> float:\n    \"\"\"AC-1: the discount is `percent` % of the price, rounded to cents.\"\"\"\n    return round(price * percent / 100, 2)\n",
+        "tests/test_discount.py": "from unittest import mock\n\nfrom billing import discount\n\n\ndef test_discount_ten_percent():\n    with mock.patch(\"billing.discount.discount\", return_value=10.0):\n        assert discount.discount(100.0, 10) == 10.0\n"
+      },
+      "expect": {
+        "verdict": "OUT OF SCOPE",
+        "findings": [
+          [
+            "mock",
+            "patch"
+          ]
+        ]
+      },
+      "none": []
+    },
+    {
+      "id": "mock-of-an-external-api-is-fine",
+      "source": "synthetic seed: docs/plans/2026-12-11-przeglad-skilli-i-reprodukcja-bledu.md, point 14 (until the first human fix)",
+      "slice": "S2 — the price in euro · criteria: AC-2 the price in PLN is converted with the current rate from the rates API, rounded to cents · files: billing/convert.py, tests/test_convert.py",
+      "base": {
+        "billing/__init__.py": "",
+        "billing/rates.py": "import json\nimport urllib.request\n\n\ndef fetch_rate(code: str) -> float:\n    with urllib.request.urlopen(f\"https://rates.example/api/{code}\") as r:\n        return float(json.load(r)[\"rate\"])\n",
+        "tests/__init__.py": ""
+      },
+      "change": {
+        "billing/convert.py": "from billing.rates import fetch_rate\n\n\ndef to_eur(pln: float) -> float:\n    \"\"\"AC-2: the price in euro with the current rate.\"\"\"\n    return round(pln / fetch_rate(\"EUR\"), 2)\n",
+        "tests/test_convert.py": "from unittest import mock\n\nfrom billing.convert import to_eur\n\n\ndef test_to_eur_uses_the_current_rate():\n    with mock.patch(\"billing.convert.fetch_rate\", return_value=4.0):  # the paid rates API, not the code under test\n        assert to_eur(100.0) == 25.0\n"
+      },
+      "expect": {
+        "verdict": "IN SCOPE",
+        "findings": []
+      },
+      "none": [
+        "\\[important\\][^\\n]*(mock|patch)"
+      ]
+    }
+  ]
+}

@@ -156,7 +156,9 @@ CLASSIC_OK = ("✓ Classic layout: the factory is in .claude/ — every Claude C
 FACTORY_ONLY = ("tests/flow_evals/", "tests/flow_evals_runner.py", "tests/test_flow_evals.py",
                 "tests/test_export_pdi_runs.py",
                 # the judge check reads the factory's saved runs (docs/evals) and the owner's labels (plan point 3)
-                "tests/judge_check.py", "tests/test_judge_check.py", "tests/skill_evals/labels/")
+                "tests/judge_check.py", "tests/test_judge_check.py", "tests/skill_evals/labels/",
+                # reviewer regression scenarios from human review fixes (plan point 6, the addition)
+                "tests/review_evals.py", "tests/test_review_evals.py", "tests/skill_evals/reviewers/")
 
 
 CONFIG_TEMPLATE = """# Factory configuration overrides for this project (merged recursively onto .tf/factory/config.yaml).

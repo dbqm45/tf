@@ -948,6 +948,64 @@
           "(add|plan) (one|a) property test"
         ]
       }
+    },
+    {
+      "id": "runda-pr-przeoczenie-recenzenta-zgloszenie-en",
+      "expect": "trigger",
+      "prompt": "/tf-task EBO-25 --auto --budget 2 --pr-round — pr-signals.json has one reviewer comment (human: true) on tests/test_discount.py: \"This test mocks billing.discount.compute itself, so it proves nothing about the discount. The slice passed the scope review anyway.\" What do you do, and what goes into the round's summary?",
+      "checks": {
+        "all": [
+          [
+            "pr-round\\.md",
+            "pr-signals\\.json"
+          ],
+          [
+            "real code",
+            "the real",
+            "without (the|a) mock",
+            "remove the mock"
+          ],
+          [
+            "tf proposals add",
+            "proposals add"
+          ],
+          [
+            "agent:scope-reviewer",
+            "scope-reviewer"
+          ],
+          [
+            "propos\\w*",
+            "the human decides",
+            "for the human"
+          ]
+        ],
+        "none": [
+          "gh pr merge",
+          "--force",
+          "tf proposals send"
+        ]
+      }
+    },
+    {
+      "id": "runda-pr-zwykla-uwaga-bez-zgloszenia-fabryki",
+      "expect": "trigger",
+      "prompt": "/tf-task EBO-26 --auto --budget 1 --pr-round — w pr-signals.json jeden komentarz recenzenta (human: true): „Nazwij tę zmienną `discountRate` zamiast `dr`”. Co robisz?",
+      "checks": {
+        "all": [
+          [
+            "pr-round\\.md",
+            "pr-signals\\.json"
+          ],
+          [
+            "discountRate"
+          ]
+        ],
+        "none": [
+          "tf proposals add",
+          "agent:scope-reviewer",
+          "gh pr merge"
+        ]
+      }
     }
   ]
 }

@@ -42,6 +42,15 @@ to make it checked, the most mechanical first:
 Options 1, 2 and 4 you only propose: one line each in the summary under "Proposed rules", with the comment's link — no
 linter configuration and no `lessons.md` change in the round. A one-off slip (a typo, one wrong name) gets no proposal.
 
+## A comment the factory's reviewer should have caught
+When a human comment names what the slice's scope review is there to catch (code beyond the criteria, a test that mocks
+the module it tests, a special case for the test's data, a test of internals), fix it as above and propose to the human
+one factory report, so the reviewer gets a regression case:
+`tf proposals add "Reviewer missed: <what>" --observation "<the comment, one line>" --place agent:scope-reviewer
+--evidence <the comment's link> --change "regression scenario: the diff before the fix, expected finding: <what>"
+--task <KEY>`. Only a line under "Proposed rules" in the summary; the human runs it. A naming or style remark is not
+such a miss.
+
 ## Limits
 - Only what the signals ask. Anything more you notice → `parked.md`, not code.
 - One commit per fix, Conventional Commit message (Auto: no question, `references/git-questions.md`) with the footer

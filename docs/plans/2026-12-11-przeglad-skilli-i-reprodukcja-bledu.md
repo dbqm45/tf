@@ -303,6 +303,8 @@ Zapis i odczyt rejestru; wypisanie przy drugiej rundzie; brak pól nie zmienia z
 
 ## 6. Poprawka człowieka w review zamieniana na regułę
 
+**Zrobione 2026-12-11 (uzupełnienie):** `review_evals.py` (capture, validate, run), scenariusze `reviewers/scope-reviewer.json` (dwa syntetyczne), propozycja zgłoszenia w `pr-round.md`; przebieg na modelu czeka na zgodę.
+
 **Zrobione 2026-12-11 (bez uzupełnienia):** sekcja w `references/pr-round.md` i trzy scenariusze w
 `core/tests/skill_evals/tf-task.json`; ewaluacja na modelu nieuruchomiona (płatna, na zgodę). Uzupełnienie o scenariusze
 regresji dla recenzentów zostaje przy pkt 3.4: scenariusze żyją w repo fabryki, a runda PR działa w projekcie.
@@ -329,6 +331,32 @@ najlepsze ok. 1/3. Tak mierzymy, ile z tego, co łapie człowiek, łapią nasi r
 ### Testy
 Ewaluacja skilla (scenariusz z komentarzem o powtarzalnym wzorcu → propozycja reguły; komentarz jednorazowy → bez
 propozycji); bramka skilli.
+
+### Plan wykonania uzupełnienia (2026-12-11, przed kodem)
+Pliki: nowy `core/tests/review_evals.py`, scenariusze `core/tests/skill_evals/reviewers/scope-reviewer.json`,
+`core/skills/tf-task/references/pr-round.md`, scenariusze `tf-task.json`, `core/factory/install.py` (FACTORY_ONLY),
+README ewaluacji, test `core/tests/test_review_evals.py`, `tests/test_factory_only_tests.py`.
+Kolejność: scenariusze skilla → testy (czerwone) → `review_evals.py` → referencja → bramka skilli.
+- **Z projektu do fabryki:** runda PR, gdy komentarz człowieka wskazuje błąd, który recenzent fabryki powinien był
+  złapać (kod spoza kryteriów, atrapa testowanego modułu, specjalny przypadek dla danych testu, test struktury),
+  proponuje człowiekowi zgłoszenie istniejącym kanałem `tf proposals add … --place agent:scope-reviewer --evidence
+  <link do komentarza>`. Tylko propozycja w podsumowaniu, jak reguły; nowy kanał niepotrzebny.
+- **W fabryce:** `review_evals.py capture --repo <ścieżka> --base <ref> --head <ref> --source <link> --id <id>` składa
+  scenariusz z diffu sprzed poprawki (pliki w `base` i w `head`). Kryteria kawałka i oczekiwaną uwagę dopisuje
+  człowiek: walidacja odrzuca scenariusz z `TODO`.
+- **Scenariusz:** `id`, `source` (wymagane), `slice` (wartość, kryteria, pliki), `base` i `change` (ścieżka → treść,
+  `null` = usunięty), `expect.verdict` (`OUT OF SCOPE` | `IN SCOPE`), `expect.findings` (grupy wyrażeń; każda musi
+  trafić w wiersz uwagi z etykietą `[important]`, chyba że `label` mówi inaczej), `none` (wyrażenia zakazane).
+- **Przebieg** `review_evals.py run [--ids] [--model] [--yes]`: repozytorium tymczasowe z `base` w commicie i `change`
+  w drzewie roboczym; agent z `.claude/agents/_generated/<agent>.md` (prompt i model); ocena wyrażeniami na wierszach
+  `Verdict:` i `[label] file:line — …`, bez sędziego. Płatny: pyta albo `--yes`. Raport `.md` + `.jsonl`: ile uwag
+  człowieka łapie recenzent (c-CRAB mierzy to samo).
+- **Nasiona:** dwa scenariusze syntetyczne z pkt 14 (atrapa testowanego modułu → uwaga; atrapa zewnętrznego API →
+  `IN SCOPE`), oznaczone w `source` jako syntetyczne, do czasu pierwszych poprawek człowieka.
+- Pliki fabryki tylko w jej repo (`FACTORY_ONLY`): scenariusze pochodzą z PR-ów fabryki i projektów właściciela.
+- **Testy** bez sieci: `capture` na repozytorium tymczasowym, walidacja (`TODO`, zły regex, brak `source`), ocena
+  wyniku (werdykt, etykiety, grupy, `none`), przebieg z atrapą `claude` (prompt agenta, diff w katalogu), odmowa bez
+  `--yes`; scenariusze tf-task: komentarz o przeoczeniu recenzenta → propozycja zgłoszenia, zwykły komentarz → bez.
 
 ## 7. Kawałek UI sprawdzony jak przez użytkownika — już jest (skreślone)
 

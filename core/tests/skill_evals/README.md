@@ -135,6 +135,25 @@ python3 core/factory/skill_review.py report --thresholds <plik progów> <wyniki.
 - Raport `docs/evals/skill-review/<data>-<model>-review.md`; zapis przeglądu w `core/factory/skill_reviews.json` —
   projekty dostają go z aktualizacją i przestają pokazywać linię „New model without a skill review”.
 
+## Scenariusze regresji dla recenzentów (`reviewers/`)
+
+Poprawka człowieka w review, której recenzent fabryki nie złapał, staje się scenariuszem: wejście to diff sprzed
+poprawki, oczekiwanie — uwaga o tym samym problemie (plan `docs/plans/2026-12-11-przeglad-skilli-i-reprodukcja-bledu.md`,
+pkt 6, uzupełnienie). W projekcie runda PR proponuje człowiekowi zgłoszenie `tf proposals add … --place
+agent:scope-reviewer` (`references/pr-round.md`); w fabryce:
+
+```bash
+python3 core/tests/review_evals.py capture --repo <ścieżka> --base <ref> --head <ref> --source <link do komentarza> --id <id>
+python3 core/tests/review_evals.py validate          # odrzuca TODO: dopisz slice i expect.findings
+python3 core/tests/review_evals.py run --yes         # płatne: jedna sesja recenzenta na scenariusz
+```
+
+- Plik `reviewers/<agent>.json`: `id`, `source` (wymagane), `slice`, `base` (pliki w commicie), `change` (pliki
+  w drzewie roboczym, `null` = usunięty), `expect.verdict`, `expect.findings` (każda grupa wyrażeń musi trafić w uwagę
+  z etykietą `[important]`, chyba że `expect.label`), `none`.
+- Ocena wyrażeniami na wierszach `Verdict:` i `[label] plik:linia — …`, bez sędziego. Raport: złapane / wszystkie.
+- Dwa pierwsze scenariusze są syntetyczne (z pkt 14) — do czasu pierwszych poprawek człowieka.
+
 ## Scenariusze zadaniowe (`tasks/`)
 
 Pytanie i odpowiedź mierzą wiedzę; scenariusz zadaniowy mierzy **procedurę** skilla na projekcie z kodem
