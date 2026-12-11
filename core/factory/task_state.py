@@ -88,6 +88,16 @@ Feature flag: `flag <KEY> set <key> [--remove-by YYYY-MM-DD]` records the flag b
 a human's consent to enabling outside the test environment. A task with `spec.md` moves to the `pr` stage only
 with a flag or the reason for its absence and without a `tf flag check <KEY>` error (a flag enabled outside the test without consent).
 
+Reproduce first (`repro <KEY> <S> --files <file>[,<file>…] [--command "<command>"] [--skip "<reason>"]`, plan
+docs/plans/2026-12-11-przeglad-skilli-i-reprodukcja-bledu.md, point 2): for a fix slice the slice's tests must fail on
+the code before the fix. The slice is not committed yet, so its production files get HEAD's content for one run (a file
+new in the slice is removed), the slice's tests stay, and the bytes come back in `finally`, checked by their hash; a
+backup in `.tf/runs/<KEY>/repro-backup/` is restored first by the next call when a run was killed half-way. The command:
+`--command`, else the gate's `related` for the slice's test files, else its `command`. Reproduced: red on HEAD, and not a
+"red without an assertion" nor a missing module or function as the TDD hook reads them (a fix is tested on the code
+that exists). Green, such a red, or no test file among `--files` → refused (exit 1); only test files → nothing to take
+back, skipped with a note; `--skip "<reason>"` records the reason instead. The result: `evidence/<S>-repro.json`.
+
 Exit code: 0 — done; 1 — refusal (the task exists, does not exist, a stage backwards); 2 — invocation error.
 Standard library only.
 """
@@ -389,7 +399,7 @@ def split_command(command: str) -> list[str]:
     return [a[1:-1] if len(a) >= 2 and a[0] == a[-1] and a[0] in "\"'" else a for a in shlex.split(command, posix=False)]
 
 
-def run_command(root: Path, command: str, timeout: float) -> tuple[int, str]:
+def run_command(root: Path, command: str, timeout: float, extra_env: dict | None = None) -> tuple[int, str]:
     """Runs the verification command (without a shell; through the test lock when the factory has one): (exit code, output).
     A program that cannot be started is an error (127), never a pass; Windows: `npx` → `npx.cmd` (shutil.which)."""
     argv = split_command(command)
@@ -400,7 +410,8 @@ def run_command(root: Path, command: str, timeout: float) -> tuple[int, str]:
         argv = [shutil.which(argv[0]), *argv[1:]]
     try:
         r = subprocess.run(argv, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           timeout=timeout, env={**os.environ, "CLAUDE_PROJECT_DIR": str(root), "TF_TEST_LOCK_FULL": "1"})
+                           timeout=timeout, env={**os.environ, "CLAUDE_PROJECT_DIR": str(root), "TF_TEST_LOCK_FULL": "1",
+                                                 **(extra_env or {})})
     except subprocess.TimeoutExpired as e:
         out = e.stdout if isinstance(e.stdout, str) else (e.stdout or b"").decode("utf-8", "replace")
         return 124, f"przekroczony limit czasu {timeout:g} s\n{out}"
@@ -582,6 +593,177 @@ def cmd_verify(root: Path, key: str, slice_id: str, command: str, files: list[st
     if code != 0:
         print(f"--- output ---\n{clip(out, str(log))}")
     return 0 if code == 0 else 1
+
+
+def tdd_hook(root: Path):
+    """The TDD hook as a module (its reading of a red without an assertion, its test file pattern): the project's, else
+    the one next to this engine. None without it."""
+    import importlib.util
+    for path in (root / ".claude" / "hooks" / "tdd_guard.py",
+                 Path(__file__).resolve().parent.parent.parent / ".claude" / "hooks" / "tdd_guard.py"):
+        if not path.is_file():
+            continue
+        spec = importlib.util.spec_from_file_location("tf_tdd_guard", path)
+        mod = importlib.util.module_from_spec(spec)
+        try:
+            spec.loader.exec_module(mod)
+            return mod
+        except Exception:  # noqa: BLE001 — a broken hook: the next candidate
+            continue
+    return None
+
+
+TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|e2e|spec)/|\.(test|spec)\.|(^|/)test_[^/]*\.py$|_test\.(py|go)$|"
+                       r"(Test|Tests)\.(java|cs)$")   # the same patterns as run_state.py and the criteria trace
+
+
+def git_head_bytes(root: Path, rel: str) -> bytes | None:
+    """The file's content at HEAD; None when HEAD does not have it."""
+    try:
+        r = subprocess.run(["git", "-C", str(root), "show", f"HEAD:{rel}"], capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def restore_backup(root: Path, folder: Path) -> list[str]:
+    """Puts back the files a killed `repro` left with HEAD's content; returns their paths. Removes the backup."""
+    try:
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        manifest = {}
+    done = []
+    for entry in manifest.get("files") or [] if isinstance(manifest, dict) else []:
+        rel, copy = entry.get("path"), entry.get("copy")
+        if not isinstance(rel, str):
+            continue
+        target = root / rel
+        if copy is None:   # the file did not exist before the run
+            try:
+                target.unlink()
+            except OSError:
+                pass
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((folder / "files" / str(copy)).read_bytes())
+        done.append(rel)
+    shutil.rmtree(folder, ignore_errors=True)
+    return done
+
+
+def drop_bytecode(root: Path, files: list[str]) -> None:
+    """Removes Python's cached bytecode of these files: the cache is checked by the source's mtime (whole seconds) and
+    size, so HEAD's code and the fix, the same size and written in the same second, would share a stale cache."""
+    for f in files:
+        if f.endswith(".py"):
+            path = root / f
+            for pyc in path.parent.glob(f"__pycache__/{path.stem}.*.pyc"):
+                try:
+                    pyc.unlink()
+                except OSError:
+                    pass
+
+
+def cmd_repro(root: Path, key: str, slice_id: str, files: list[str], command: str | None, timeout: float,
+              skip: str | None = None) -> int:
+    task = load(root, key)
+    if task is None:
+        return fail(f"there is no task {key} — create it: tf task start {key} --title \"…\"")
+    folder = root / ".tf" / "runs" / key / "repro-backup"
+    if folder.exists():
+        back = restore_backup(root, folder)
+        print(f"⚠ {slice_id}: an earlier repro run was cut off — restored the slice's files: {', '.join(back) or 'none'}")
+    ev_path = root / CHANGES / key / "evidence" / f"{slice_id}-repro.json"
+
+    def record(**fields) -> None:
+        write_atomic(ev_path, json.dumps({"slice": slice_id, "at": now(), **fields}, ensure_ascii=False, indent=1) + "\n")
+
+    if skip is not None:
+        reason = one_line(skip)
+        if not reason:
+            return fail("--skip needs the reason: why the bug cannot be reproduced by a test", 2)
+        record(skipped=reason)
+        print(f"✓ {slice_id}: reproduce-first skipped — {reason}")
+        return 0
+    hook = tdd_hook(root)
+    is_test = (lambda f: hook.is_test(f) or bool(TEST_PATH.search(f))) if hook and hasattr(hook, "is_test") \
+        else (lambda f: bool(TEST_PATH.search(f)))
+    tests = [f for f in files if is_test(f)]
+    prod = [f for f in files if f not in tests]
+    if not tests:
+        return fail(f"{slice_id}: a fix slice needs a test that reproduces the bug among --files (none of "
+                    f"{', '.join(files)} is a test file) — or --skip \"<why no test can reproduce it>\"")
+    if not prod:
+        record(skipped="only test files in the slice: no production change to take back")
+        print(f"ℹ {slice_id}: only test files in the slice — no production code to take back, reproduce-first skipped")
+        return 0
+    if not command:
+        command, _ = gate_command(root, tests, False)
+    if not command:
+        return fail("there is nothing to run: give --command or set the command in .claude/quality-gate.json", 2)
+    for f in prod:
+        target = (root / f).resolve()
+        if Path(f).is_absolute() or root not in target.parents:
+            return fail(f"the file \"{f}\" is outside the project — give relative paths of the slice's files", 2)
+    # the backup first, so that a killed run can be undone by the next call
+    (folder / "files").mkdir(parents=True, exist_ok=True)
+    entries, after = [], {}
+    for i, f in enumerate(prod):
+        target = root / f
+        if target.is_file():
+            (folder / "files" / str(i)).write_bytes(target.read_bytes())
+            entries.append({"path": f, "copy": str(i)})
+        else:
+            entries.append({"path": f, "copy": None})
+        after[f] = sha256(target)
+    write_atomic(folder / "manifest.json", json.dumps({"files": entries}, ensure_ascii=False) + "\n")
+    try:
+        for f in prod:
+            base = git_head_bytes(root, f)
+            target = root / f
+            if base is None:
+                try:
+                    target.unlink()
+                except OSError:
+                    pass
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(base)
+        drop_bytecode(root, prod)
+        started = time.monotonic()
+        code, out = run_command(root, command, timeout, {"PYTHONDONTWRITEBYTECODE": "1"})
+        duration = int(time.monotonic() - started)
+    finally:
+        restore_backup(root, folder)
+        drop_bytecode(root, prod)
+    changed = [f for f in prod if sha256(root / f) != after[f]]
+    if changed:
+        return fail(f"{slice_id}: the slice's files did not come back intact: {', '.join(changed)} — check them by hand")
+    log = Path(".tf") / "runs" / key / f"{slice_id}-repro.log"
+    try:
+        (root / log).parent.mkdir(parents=True, exist_ok=True)
+        (root / log).write_bytes(out.encode("utf-8"))
+    except OSError:
+        pass
+    text = out[-20000:]
+    no_assert = bool(hook and (hook.INVALID_RED_RE.search(text) or hook.VALID_MISSING_RE.search(text))) if hook else False
+    base = {"command": command, "exit_code": code, "duration_s": duration, "restored": prod, "tests": tests,
+            "log": str(log)}
+    if code == 0:
+        record(reproduced=False, why="green without the fix", **base)
+        return fail(f"{slice_id}: the slice's tests pass without the fix (on HEAD's code) — they do not reproduce the bug; "
+                    "write a test that fails for the reported reason, or --no-repro \"<why>\" (evidence: "
+                    f"{CHANGES / key / 'evidence' / ev_path.name})")
+    if code in (124, 127) or no_assert:
+        why = ("the command timed out or did not start" if code in (124, 127) else
+               "red without an assertion (a missing module or function, a syntax or collection error)")
+        record(reproduced=False, why=why, **base)
+        return fail(f"{slice_id}: on HEAD's code the tests are red, but not on an assertion — {why}; a fix is tested on "
+                    f"code that exists, so the test must fail on the bug itself\n--- output ---\n{clip(out, str(log))}")
+    record(reproduced=True, **base)
+    print(f"✓ {slice_id}: the bug is reproduced — the slice's tests fail on HEAD's code and pass with the fix "
+          f"(evidence: {CHANGES / key / 'evidence' / ev_path.name})")
+    return 0
 
 
 def deploy_card(root: Path) -> dict:
@@ -1545,6 +1727,13 @@ def main(argv: list[str]) -> int:
     v.add_argument("--files", default="")
     v.add_argument("--full", action="store_true")
     v.add_argument("--force", action="store_true", help="run again even when the newest evidence covers the same code")
+    rp = sub.add_parser("repro", help="a fix slice's tests must fail on the code before the fix")
+    rp.add_argument("key")
+    rp.add_argument("slice_id")
+    rp.add_argument("--command", default=None)
+    rp.add_argument("--timeout", type=float, default=900)
+    rp.add_argument("--files", default="")
+    rp.add_argument("--skip", default=None, help="the reason the bug cannot be reproduced by a test")
     apr = sub.add_parser("approach")
     apr.add_argument("key")
     apr.add_argument("--weight", default=None)
@@ -1733,6 +1922,13 @@ def main(argv: list[str]) -> int:
         if a.stage not in STAGES:
             return fail(f"unknown stage \"{a.stage}\" — in order: {', '.join(STAGES)}", 2)
         return cmd_artifact(root, a.key, a.name, a.stage, a.by, [f.strip() for f in a.inputs.split(",") if f.strip()])
+    if a.cmd == "repro":
+        if not SLICE.fullmatch(a.slice_id):
+            return fail(f"the slice identifier \"{a.slice_id}\" — expected S1…S99", 2)
+        files = [f.strip() for f in a.files.split(",") if f.strip()]
+        if not files and a.skip is None:
+            return fail("give the slice's files: --files <file>[,<file>…]", 2)
+        return cmd_repro(root, a.key, a.slice_id, files, a.command, a.timeout, a.skip)
     if a.cmd in ("slice", "verify"):
         if not SLICE.fullmatch(a.slice_id):
             return fail(f"the slice identifier \"{a.slice_id}\" — expected S1…S99", 2)

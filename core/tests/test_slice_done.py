@@ -207,6 +207,41 @@ def main() -> int:
             check(r.returncode == 0 and "✓ S2 finished (R2)" in r.stdout and len(rounds) == 2 and len(commits(p)) == 4,
                   f"FS-4: after a red gate the next call works in the next round: {r.returncode} {r.stdout} {rounds}")
 
+            # reproduce first: a `fix` slice's tests must fail on the code before the fix (plan 2026-12-11, point 2)
+            fx = base / "fix"
+            dx = prepare(fx)
+            (fx / ".gitignore").write_text(".tf/\n__pycache__/\n", encoding="utf-8")
+            (fx / "pay.py").write_text("def fee():\n    return 40\n", encoding="utf-8")   # the bug, committed
+            (fx / "test_pay.py").unlink()
+            git(fx, "add", "-A")
+            git(fx, "commit", "-q", "-m", "feat(pay): fee")
+            (fx / "pay.py").write_text("def fee():\n    return 45\n", encoding="utf-8")
+            (fx / "test_pay.py").write_text("from pay import fee\n\nassert fee() > 0  # AC-1\n", encoding="utf-8")
+            unit = f"{sys.executable} test_pay.py"
+            n = len(commits(fx))
+            r = call(fx, SCRIPT, "finish-slice", dx, "S1", "--files", "pay.py,test_pay.py", "--command", unit,
+                     "--message", "fix(pay): charge 45")
+            rounds = (meta(dx).get("current") or {}).get("rounds") or []
+            check(r.returncode == 1 and "GATE S1: FAIL (reproduce" in r.stdout and "without the fix" in r.stdout
+                  and len(commits(fx)) == n and rounds and rounds[-1].get("test") == "fail"
+                  and (fx / "pay.py").read_text() == "def fee():\n    return 45\n",
+                  f"FS-R1: a fix whose test passes on the old code is stopped before the commit: {r.returncode} {r.stdout} {rounds}")
+            (fx / "test_pay.py").write_text("from pay import fee\n\nassert fee() == 45  # AC-1\n", encoding="utf-8")
+            r = call(fx, SCRIPT, "finish-slice", dx, "S1", "--files", "pay.py,test_pay.py", "--command", unit,
+                     "--message", "fix(pay): charge 45")
+            check(r.returncode == 0 and "reproduced" in r.stdout and len(commits(fx)) == n + 1
+                  and (fx / CHANGES / "IMP-1" / "evidence" / "S1-repro.json").is_file(),
+                  f"FS-R2: a test that fails on the old code passes the gate, with evidence: {r.returncode} {r.stdout}{r.stderr}")
+            call(fx, SCRIPT, "step", dx, "S2", "R1", "test", "run")
+            (fx / "pay.py").write_text("def fee():\n    return 45\n\nCURRENCY = 'PLN'\n", encoding="utf-8")
+            r = call(fx, SCRIPT, "finish-slice", dx, "S2", "--files", "pay.py,test_pay.py", "--command", unit,
+                     "--message", "fix(pay): currency", "--no-repro", "the bug was in the receipt printer settings")
+            ev = fx / CHANGES / "IMP-1" / "evidence" / "S2-repro.json"
+            check(r.returncode == 0 and ev.is_file() and "printer" in ev.read_text(),
+                  f"FS-R3: --no-repro with a reason passes, the reason in the evidence: {r.returncode} {r.stdout}{r.stderr}")
+            check(not (p / CHANGES / "IMP-1" / "evidence" / "S1-repro.json").exists(),
+                  "FS-R4: a feat slice runs no reproduce check")
+
             # the fast lane (quick, the model's approach): no spec, a capped review
             q = base / "quick"
             q.mkdir()

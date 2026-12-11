@@ -82,6 +82,8 @@ nigdy w CI.
 
 ## 2. Przy błędzie najpierw test, który go odtwarza
 
+**Zrobione 2026-12-11:** `tf task repro`, `finish-slice` dla `fix`, `--no-repro` (plan wykonania niżej).
+
 ### Problem
 `tdd_guard` wymaga czerwonego testu przed kodem i odrzuca „czerwień” bez wykonanej asercji
 (`red_without_assertion`). Nie sprawdza jednak, że przy poprawce błędu test pada **na kodzie sprzed zmiany**
@@ -106,6 +108,27 @@ pada na starym kodzie i przechodzi na nowym, a stare testy nadal przechodzą.
    w dowodzie (np. błąd tylko w konfiguracji, nie do odtworzenia testem jednostkowym).
 4. `references/` tf-task: jedna linia o tym, że przy błędzie pierwszy kawałek to test odtwarzający zgłoszenie
    (pamiętać o limicie znaków SKILL.md — raczej w referencji niż w SKILL.md).
+
+### Plan wykonania (2026-12-11, przed kodem)
+Pliki: `core/factory/task_state.py` (nowa komenda `repro`), `core/skills/tf/scripts/run_state.py` (`finish-slice`
+woła ją dla `fix`, opcja `--no-repro "<powód>"`), testy `core/tests/test_task_state.py` i `core/tests/test_run_state.py`,
+jedna linia w `core/skills/tf-task/references/verify-scope.md`. Kolejność: testy (czerwone) → `repro` → `finish-slice` →
+dokumentacja.
+- **Zmiana kontraktu wobec pkt 1 propozycji: w drzewie roboczym, nie w tymczasowym worktree.** Worktree nie ma
+  nieśledzonych zależności (`node_modules`, `.venv`, zbudowane pliki), więc testy padałyby z powodu środowiska, nie
+  błędu. Zamiast tego (jak `negative_control.py` Wasowskiego): pliki produkcyjne kawałka dostają na czas przebiegu
+  treść z `HEAD` (kawałek nie jest jeszcze zacommitowany, więc `HEAD` to kod sprzed poprawki; plik nowy znika),
+  testy kawałka zostają, bajty wracają w `finally` i są sprawdzane skrótem. Przed podmianą kopia zapasowa w
+  `.tf/runs/<KEY>/repro-backup/`; gdy przy następnym wywołaniu kopia istnieje (proces zabity w trakcie), `repro`
+  najpierw ją przywraca i mówi o tym.
+- **Polecenie:** `--command` kawałka, inaczej `related` bramki dla plików testów kawałka, inaczej `command` bramki.
+- **Werdykt:** na bazie czerwone i nie z powodu, który `tdd_guard` uznaje za „czerwień bez asercji” ani za „brakujący
+  moduł lub funkcję” (dla poprawki błędu test ma padać na istniejącym kodzie) → `reproduced: true`. Zielone → FAIL
+  („test przechodzi bez poprawki”). Czerwone z takiego powodu → FAIL („nie pada na asercji”). Brak pliku testu wśród
+  `--files` → FAIL. Brak plików produkcyjnych (sam test) → pominięte z notatką (pkt „Otwarte”).
+- **Dowód:** `evidence/<S>-repro.json` (polecenie, kod wyjścia na bazie, przywrócone pliki, werdykt, czas albo powód
+  pominięcia z `--no-repro`). `finish-slice` sprawdza dopiero po zielonym `verify` i skanie (skan czyta drzewo
+  równolegle z `verify`), przed `done`; FAIL zapisuje krok `test` jako `fail` (następna runda).
 
 ### Testy
 Repozytorium testowe z błędem: test odtwarzający → `reproduced: true`; test, który pada tylko na imporcie →
@@ -334,6 +357,8 @@ pokazuje udział każdej fazy i koszt rewizji. Testy na atrapach obu plików.
   `decision_cache` w mode-pdi.
 
 ## 13. Bramka, która nigdy nie była czerwona
+
+**Zrobione 2026-12-11:** `quality_gate.py --self-test`, ostrzeżenie przy 0 testach, stan w `--status` (plan wykonania niżej).
 
 ### Problem
 J. Wasowski („Test Harness vs Agent Harness”): bramka, która nigdy nie zgłosiła błędu, niczego nie dowodzi. Jego
