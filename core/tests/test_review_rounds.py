@@ -3,6 +3,7 @@
 starts a new round, and the slice's round limit is enforced by a script — a third round without a human decision is a refusal.
 python3 .claude/tests/test_review_rounds.py"""
 import json
+import re
 import os
 import subprocess
 import sys
@@ -110,7 +111,8 @@ def main() -> int:
 
     # the review agent: finding labels and the new-round rule
     cfg_text = (ROOT / ".tf" / "factory" / "config.yaml").read_text(encoding="utf-8")
-    prompt = cfg_text.split("\n  scope-reviewer:", 1)[-1][:2500] if "\n  scope-reviewer:" in cfg_text else ""
+    prompt = re.split(r"\n  [\w-]+:\n", cfg_text.split("\n  scope-reviewer:", 1)[-1], maxsplit=1)[0] \
+        if "\n  scope-reviewer:" in cfg_text else ""    # the whole scope-reviewer entry, up to the next agent
     check(all(w in prompt for w in ("[important]", "[minor]", "[pre-existing]")),
           "PR-7: scope-reviewer labels every finding: [important], [minor] or [pre-existing] (like the tf skill)")
     check("OUT OF SCOPE" in prompt and "only" in prompt and "[important]" in prompt and "before the change" in prompt

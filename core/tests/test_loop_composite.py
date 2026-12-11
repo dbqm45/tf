@@ -89,6 +89,8 @@ def main() -> int:
         check("Implementer: sonnet" in r.stdout and "model sonnet" in r.stdout,
               f"C-2b: loop.implementer → plan names the model that writes each slice's test and code: {r.stdout[-500:]}")
         # tf stress r9: 6 runs passed the human's --no-visual to plan (only stage took it) → usage error, one turn lost
+        check("High-consequence area" not in r.stdout,
+              f"C-2d: a plan outside auth, payments, schema or a contract gets no property-test proposal: {r.stdout[-400:]}")
         check(meta.get("visual") == "off",
               f"C-2c: plan takes --visual/--no-visual and records it like stage does: {meta.get('visual')} {r.stdout[-300:]}")
         r = run(STATE, "plan", rel, "--weight", "nope", "--rationale", "x")
@@ -99,6 +101,8 @@ def main() -> int:
         r = run(STATE, "finish-slice", rel, "S1", "--files", "a.py,test_a.py", "--command", OK,
                 "--message", "feat(rabat): 10% off")
         check(r.returncode == 0, f"C-4: finish-slice after plan: {r.returncode} {r.stdout[-400:]} {r.stderr[-300:]}")
+        check("special case for the test's data" not in r.stdout and not list((docs / "evidence").glob("S1-test-fit.json")),
+              f"C-4b: code that computes the value (no branch on the test's data) gets no hint: {r.stdout[-400:]}")
         r = run(STATE, "try", rel, "AC-1: total(100)", "--", sys.executable, "-c",
                 "from a import total; print('total', total(100), 'token=' + 'x' * 8)")
         manual = docs / "evidence" / "manual.json"

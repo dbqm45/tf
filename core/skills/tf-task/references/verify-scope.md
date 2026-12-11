@@ -38,3 +38,13 @@ it the same way, with `--rationale "the human: …"`.
 - **Do not interrupt a running verify.** A cut run (exit 130) leaves no evidence and is repeated in full; when it is too
   slow, narrow the next command instead.
 - The whole suite once before the PR: `run_state.py close` runs it (when `related` is set) and the PR description shows it.
+
+## Hints about the test's fit (never a gate)
+- `finish-slice` prints `⚠ <file>:<line> branches on <value>, which the test uses …` when a production line added by the
+  slice compares with a literal that only the test's data and not the spec or plan name (the factory runs that check). Check it:
+  a special case for the test's data → generalize the code (the criterion's rule, not the example's value); a value the
+  rule really needs → name it in the spec. The PR description lists the hints that stayed.
+- `stage plan` prints `High-consequence area …` (`risk_triage.py --rigor`) when the plan's files touch auth, payments,
+  a schema or migration, or a public contract: propose in the plan one property test (or a boundary table) for that
+  slice, with the library the project already has (none → a test with several edge cases; a new library is the
+  human's decision); a docs- or UI-only plan gets no such proposal.
