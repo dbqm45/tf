@@ -23,6 +23,9 @@ tf — the team factory command: install, update, packs, health check (standard 
                               # factory updates keep; --refresh: only the knowledge, no question (.tf/factory/repo_init.py)
   tf init --check [--base <ref>] [--json]
                               # the change against what tf init learned (UI blocks, tokens, exemplars); exit 1 blocks
+  tf init --pending [--json] | --merge
+                              # the work only a session can do (pages, PR reviews, the cheapest model) with an
+                              # estimate; /tf-init in Claude Code does it, --merge checks the answers' quotes
   tf docs <tech> "<topic>" [--version <v>] [--json]
                               # the official documentation of the version this project uses (indexed by tf init)
   tf onboard …, tf learn      # aliases of tf init (tf learn: the add-ons' learn, then tf init --refresh)

@@ -18,7 +18,7 @@ An instruction that no longer matches the code sends the model down a path it ca
        own prompt names only agents it can start; every `Agent(...)` entry exists; both layouts build the same agents;
   C-5  tools a skill tells the model to use (AskUserQuestion, ToolSearch, Agent) are in the `tools:` of those agents
        (`claude --agent <name>` gets only the listed tools);
-  C-6  the script commands of the loop skills (tf, tf-task, tf-design) are covered by `permissions.allow` in both
+  C-6  the script commands of the loop skills (tf, tf-task, tf-design, tf-init) are covered by `permissions.allow` in both
        layouts, so an unattended run does not stop at a permission prompt.
 
 Placeholders (`<KEY>`, `<dir>`, `…`, `[--flag]`, `a|b`) are tolerated: a placeholder is never a subcommand, a flag in
@@ -530,7 +530,7 @@ TOOL_PHRASES = {
     "Agent": re.compile(r"\brun_in_background\b|\bthe Agent tool\b"),
 }
 # The loop skills: they run unattended (`claude -p`, tf work), so their script commands need allow rules (C-6).
-LOOP_SKILLS = ("tf", "tf-task", "tf-design")
+LOOP_SKILLS = ("tf", "tf-task", "tf-design", "tf-init")
 # A command that records a human's decision (`--by human:<id>`): the model runs it after the human answered, and the
 # permission prompt is a second confirmation by design, so it needs no allow rule.
 HUMAN_DECISION = re.compile(r"--by human:")

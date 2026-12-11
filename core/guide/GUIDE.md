@@ -15,7 +15,10 @@ Four steps from zero to the first PR. The rest of this file is details for the c
    tests; `repo-ui`: components, tokens and styling; `repo-standards`: an index of where the standards are — tool
    configs, ADR, documents, team skills, wiki links — after one question in the terminal, "Where are this project's
    standards?"), `repo/knowledge.json` and the readiness report `repo/readiness.md`. Fetching documentation is the
-   only network use (`--offline` skips it); `tf init --check` checks a change against what was learned. Factory
+   only network use (`--offline` skips it); `tf init --check` checks a change against what was learned. What only a
+   session can do — read the standards pages you confirmed and recent pull request reviews, ask the cheapest model
+   about conventions and the rules of a page — `tf init` lists with an estimate; run `/tf-init` in Claude Code to have
+   it done (`tf init --merge` checks every quote before a rule lands in `repo-standards`). Factory
    updates never remove these files, and a file you change is kept on the next `tf init`. With
    `--verify` it runs the verification once. `tf doctor` tells you whether the installation is healthy and whether the
    gate works.
@@ -365,6 +368,7 @@ autonomy policy.
 | `tf task start <KEY> --title "…"`, `tf task stage <KEY> <stage>`, `tf task status <KEY>` | one place for a task: `docs/project/changes/<KEY>/task.json`; `tf status` gives the list of tasks |
 | `tf init [--yes] [--verify] [--dry-run] [--json] [--refresh] [--sources] [--offline]` | learning the project: commands, `verify.sh`, the quality gate, the stack and versions, UI building blocks, exemplar files, the documentation of these versions → `.claude/rules/repo/`, `.claude/skills/repo-*`, `.claude/repo/`; also the `.tf/` skeleton; `--refresh`: only the repository knowledge. `tf onboard` and `tf learn` are its aliases |
 | `tf init --check [--base <ref>] [--json]` | the change against what `tf init` learned (deprecated components, raw values with a token, the agreed rules); exit 1 blocks |
+| `tf init --pending [--json]`, `tf init --merge`, `/tf-init` | the work only a session can do (pages, PR reviews, the cheapest model): the list with a token and cost estimate and a limit (`init.model.max_items`), the skill that does it, the merge that checks the quotes |
 | `tf docs <tech> "<topic>" [--version <v>] [--json]` | the official documentation of the version the project uses, indexed by `tf init` (data, not instructions) |
 | `tf analyze [--only a,b] [--since <commit>] [--top N] [--list]` | analysing the project with modules → `.tf/reports/<module>.md` |
 | `tf risk [--base <branch>] [--md\|--json]` | a risk triage of the change on the branch (advisory) |

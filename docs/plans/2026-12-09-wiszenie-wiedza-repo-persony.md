@@ -173,8 +173,13 @@ SessionStart → tf init --refresh (tylko skrypt, tylko gdy źródła się zmien
    `core/factory/knowledge/` (`learn.py` jako biblioteka), fakty w `.claude/repo/code.json`, cache w `.tf/cache/init/`;
    `addons/dna` usunięty. Uzgodnione reguły dodatków (`provides.decisions`) nadal sterują wzorcami i `--check` — do
    kroku 5, gdy standardy wejdą do rdzenia.
-4. **Część z modelem:** `pending.json`, `tf init --merge`, skill `/tf-init` z promptami (konwencje z próbki,
-   Confluence, review PR), limit i szacunek kosztu.
+4. [zrobione, PR #498] **Część z modelem:** `pending.json` (odczyty i pytania do najtańszego modelu), `tf init --merge`
+   (cytaty sprawdzane przed przyjęciem), `tf init --pending`, skill `/tf-init` z promptami (konwencje z próbki,
+   strony standardów, review PR), limit `init.model.*` i szacunek kosztu. Reguły uzgodnione w rdzeniu
+   (`knowledge/agreed.py`, `pages.py`, `reviews.py`): ograniczenia importów z lint, reguły potwierdzonych stron,
+   kandydaci z review (przyjęcie przez `init.standards.accept`); trafiają do `repo-standards` i `--check`. Celowo bez
+   wyciągania reguł regexem z docs/ADR/skilli (sprzeczne z „indeks, nie treść”); źródła git standardów firmy
+   (`addons.standards.sources`) nie przeniesione. `addons/standards` znika w kroku 5.
 5. **Sprzątanie (wersja główna):** usunięcie `addons/`, `addons.py`, `onboard.py` (kod w `knowledge/`), poleceń
    `tf onboard`, `tf learn`, `tf addon` — bez aliasów i komunikatów; hook startu → `tf init --refresh`;
    `CLAUDE.md` bez sekcji komend (jest w `index.md`).

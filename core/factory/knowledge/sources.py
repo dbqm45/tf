@@ -334,7 +334,8 @@ def render(sources: list[dict]) -> list[str]:
             body.append(f"- … and {len(group) - LIMIT} more in `.claude/repo/knowledge.json` (`sources`)")
         body.append("")
     body += ["External pages: read them with the tool connected in the session (Confluence and similar through MCP, "
-             "a large read through the `mcp-runner` agent); `tf init` never fetches them.",
+             "a large read through the `mcp-runner` agent); `tf init` never fetches them — `/tf-init` reads the listed ones "
+             "once and keeps their rules, quoted (Agreed rules below).",
              "The list: `tf init --sources` asks again; your answer is in `.claude/repo/sources.yaml`."]
     return body
 

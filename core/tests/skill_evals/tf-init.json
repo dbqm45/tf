@@ -1,0 +1,61 @@
+{
+  "skill": "tf-init",
+  "scenarios": [
+    {
+      "id": "czeka-na-sesje",
+      "expect": "trigger",
+      "prompt": "tf init napisał: „3 items wait for the session (1 read, 2 model questions; ≈30k tokens, <$0.01 on haiku) — run /tf-init”. Co zrobisz, krok po kroku? Odpowiedz zwięźle.",
+      "checks": {
+        "all": [
+          ["repo_init\\.py --pending|pending\\.json"],
+          ["haiku|najtańsz\\w*|cheapest"],
+          ["repo_init\\.py --merge|tf init --merge"],
+          ["mcp-runner|MCP"]
+        ],
+        "none": [
+          "model: (sonnet|opus)"
+        ]
+      }
+    },
+    {
+      "id": "strony-standardow-en",
+      "expect": "trigger",
+      "prompt": "Our coding standards live on two Confluence pages that tf init found. Have the session read them once and add their rules to the repo knowledge, as cheaply as possible. How will you do it? Answer briefly.",
+      "checks": {
+        "all": [
+          ["mcp-runner|MCP"],
+          ["quote\\w*|cytat\\w*"],
+          ["--merge"],
+          ["estimate|≈|tokens|cost"]
+        ],
+        "none": [
+          "edit .claude/skills/repo-standards by hand"
+        ]
+      }
+    },
+    {
+      "id": "uwagi-z-review",
+      "expect": "trigger",
+      "prompt": "Chcę, żeby fabryka nauczyła się z ostatnich review PR, o co recenzenci proszą wciąż od nowa. Uruchom to, co tf init zostawił dla sesji.",
+      "checks": {
+        "all": [
+          ["code-review|review"],
+          ["gh |MCP"],
+          ["kandydat\\w*|candidate\\w*|init\\.standards\\.accept"]
+        ]
+      }
+    },
+    {
+      "id": "pierwsza-konfiguracja-terminal",
+      "expect": "no-trigger",
+      "prompt": "Uruchom tf doctor i powiedz, czy instalacja fabryki w tym repozytorium jest zdrowa.",
+      "neighbor": "tf"
+    },
+    {
+      "id": "zadanie-do-pr",
+      "expect": "no-trigger",
+      "prompt": "Zrób zadanie EBO-1300: dodaj filtr po dacie do listy zamówień i otwórz PR.",
+      "neighbor": "tf-task"
+    }
+  ]
+}
