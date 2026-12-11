@@ -7,6 +7,10 @@ zatwierdzaniem”) jest w pdi: `docs/plan-budowy-suity.md`, AN8.
 **Uzupełnienie 2026-12-11** po drugiej partii artykułów (m.in. kurs ewaluacji M. Wyss, „MeMo” F. Khana): porównanie
 parami i progi z góry w punkcie 1, nowy punkt 3 (sędzia sprawdzony na ocenach człowieka). Analiza błędów
 na prawdziwych przebiegach i jakość eskalacji agenta są w pdi (AN9, AN10); strona fabryki AN9 — punkt 3.4.
+**Uzupełnienie 2026-12-11 (trzecia partia)** po artykule Anthropic „Unhobbling agent harnesses” (8.12.2026,
+w streszczeniu N. Babicha „Claude Prompting 2.0”; liczby z artykułu, oryginału nie czytałem), Dazbo
+„Harness Engineering: Building Efficient Loops” i N. Babich „Claude Code's Biggest Bottleneck”: punkty 4–7
+i krok 0 w punkcie 1.
 
 ## 1. Przegląd skilli po zmianie modelu: z nimi i bez nich
 
@@ -25,6 +29,11 @@ Code usunięto ponad 80% bez mierzalnej straty w ewaluacjach [cytat z artykułu,
 - `tf-task` SKILL.md ma 14 999 znaków przy limicie 15 000: każde dopisanie wymaga cięcia gdzie indziej.
 
 ### Propozycja
+0. **Krok darmowy najpierw:** wbudowane w Claude Code `/doctor prompt-audit` (wg artykułu wskazuje przestarzałe albo
+   szkodliwe instrukcje w CLAUDE.md i skillach) [niesprawdzone: `claude doctor --help` w CLI 2.1.345 go nie
+   pokazuje; może to komenda w sesji]. Jeśli istnieje — jego lista to pierwsi kandydaci do przebiegu z i bez
+   (pkt 2), zanim zapłacimy za ewaluację całości. Kandydaci z góry: opisowe (nie-bramkowe) części `tf-task`
+   SKILL.md — artykuł Anthropic: polecenia przez cel i kryteria, nie przez kroki, chyba że krok jest ważny dla wyniku.
 1. **Wyzwalacz:** zmiana identyfikatora w `models_current` (`.tf/factory/config.yaml`, czytane przez
    `model_check.py`) albo nowy model w `usage.jsonl` → `tf doctor` i start sesji pokazują jedną linię „nowy model — przegląd skilli nie był robiony”.
    Bez automatycznego uruchamiania.
@@ -126,7 +135,87 @@ sędziego; bez sieci.
 - Ile ocen jest wykonalne dla jednej osoby (właściciel jest jedynym oceniającym — bez drugiej osoby nie zmierzymy
   zgodności oceniających; rubryka musi być na tyle jednoznaczna, żeby to nie przeszkadzało).
 
+## 4. Mniej przymusu w pętli: recenzja per kawałek i próg ostrzeżenia o kontekście
+
+### Problem
+Anthropic zmierzył na nowych modelach: obowiązkowa delegacja do subagentów +55% kosztu przy tej samej jakości;
+świadomość małego budżetu skraca pracę (41% zamkniętych zgłoszeń przy małym budżecie wobec 100% przy dużym);
+jedno sensowne sprawdzenie na końcu jest warte więcej niż recenzja każdego kroku.
+
+### Stan (sprawdzony w kodzie 2026-12-11)
+- `tf-task` SKILL.md:117: „always `scope-reviewer` (not you, also with a small diff)” — recenzja przy każdym kawałku.
+- `context_guard.py`: ostrzeżenie przy 100k tokenów (`CLAUDE_CONTEXT_WARN_K`) i 150k, z poleceniem zapisu
+  checkpointu i propozycji `/compact` albo nowej sesji; `autoCompactWindow` 200k.
+- Krzykliwe instrukcje (IMPORTANT/MUST/NEVER) i „sprawdź dwa razy”: w skillach fabryki brak (MUST tylko w cytacie
+  specyfikacji Conventional Commits) — nic do zrobienia.
+
+### Propozycja
+1. **Recenzja według ryzyka:** `scope-reviewer` per kawałek tylko, gdy `risk_triage` daje ryzyko średnie lub wyższe
+   albo kawałek wychodzi poza pliki z planu; przy niskim jedna recenzja całości przed etapem PR (ten sam agent,
+   diff całej gałęzi wobec planu). Decyzja zapisana w `run_state` (`review: per-slice|final`, z powodem).
+2. **Próg `context_guard`:** porównanie dwóch progów (100k i np. 300k) na flow-evals: koszt, odsetek zadań
+   dokończonych, liczba przedwczesnych STOP-ów.
+3. Oba tylko po pomiarze flow-evals w obu wariantach (płatne, na zgodę); bez pomiaru nie zmieniamy.
+
+### Testy
+`run_state` wybiera tryb recenzji z oceny ryzyka (atrapa `risk_triage`); `finish-slice` bez recenzji przy `final`;
+etap PR wymaga recenzji całości przy `final`; próg `context_guard` z konfiguracji.
+
+## 5. Rejestr nieudanych rund
+
+### Problem
+Przy kolejnej rundzie po `GATE S<n>: FAIL` albo `scope fail` agent widzi swoją rozmowę, a nie zwięzłą przyczynę.
+Dazbo („LIVING_MEMORY.md”): każda nieudana runda dopisuje ~200 tokenów — co zmieniono, co padło, przyczynę,
+„nie powtarzaj”, następną hipotezę — i kolejna runda czyta to zamiast logów; koszt tokenów płaski przez wiele rund.
+
+### Stan
+`run_state.py finding` i `step … R<k> scope fail` zapisują ustalenia i rundy; po 2 próbach STOP. Brak przyczyny,
+zakazu powtórki i hipotezy.
+
+### Propozycja
+`run_state.py step … fail` przyjmuje `--cause`, `--dont-repeat`, `--next`; `finish-slice` przy kolejnej rundzie
+wypisuje rejestr rund kawałka (zwięźle) przed uruchomieniem bramki. Pola opcjonalne; brak = jak dziś.
+
+### Testy
+Zapis i odczyt rejestru; wypisanie przy drugiej rundzie; brak pól nie zmienia zachowania.
+
+## 6. Poprawka człowieka w review zamieniana na regułę
+
+### Problem
+Babich i Hashimoto: każda poprawka w review mówi o luce; najtrwalsza naprawa to sprawdzenie w kodzie, nie notatka.
+
+### Stan
+`references/pr-round.md` naprawia komentarze z PR (test najpierw), ale nie proponuje zamiany poprawki na regułę.
+Mechanizm reguł jest: reguły „agreed” (twarde i miękkie) z `repo-standards`, `repo_init.py --check`, konfiguracja
+lintera, `lessons.md`.
+
+### Propozycja
+Przy komentarzu z PR, który dotyczy powtarzalnego wzorca (nie jednorazowej pomyłki), runda PR proponuje człowiekowi
+jedno z: reguła lintera, test, reguła „agreed” (`run_state.py convention`), wpis w `lessons.md` — w tej kolejności
+(od najbardziej mechanicznego). Decyduje człowiek; podsumowanie rundy wymienia propozycje.
+
+### Testy
+Ewaluacja skilla (scenariusz z komentarzem o powtarzalnym wzorcu → propozycja reguły; komentarz jednorazowy → bez
+propozycji); bramka skilli.
+
+## 7. Kawałek UI sprawdzony jak przez użytkownika
+
+### Problem
+Babich (`/verify`): przy UI testy nie wystarczą; agent otwiera aplikację i przechodzi zmianę jak użytkownik, raport
+z problemami. W tf-task weryfikacja kawałka to testy; Playwright jest w pack-it (`tool-playwright`), ale pętla
+nie ma takiego kroku.
+
+### Propozycja
+Kawałek z plikami UI (rozpoznanie po ścieżkach/rozszerzeniach z wykrytego stosu) i projekt z konfiguracją
+uruchomienia (`quality-gate.json`: nowe pole `ui_check` — komenda startu i adres) → `finish-slice` wymaga dowodu
+sprawdzenia w przeglądarce (zrzut ekranu i lista kroków w katalogu kawałka) albo `--reason`. Bez konfiguracji —
+jak dziś, z jedną linią przypomnienia.
+
+### Testy
+Rozpoznanie kawałka UI; wymaganie dowodu przy `ui_check`; `--reason`; brak konfiguracji = bez zmian.
+
 ## Kolejność
 Punkt 2 najpierw (mały, bez kosztu modelu, mechaniczny). Punkt 1 przy najbliższej zmianie modelu domyślnego;
 wyzwalacz i raport można zrobić wcześniej, sam przebieg czeka na zgodę. Punkt 3 przed punktem 1: przegląd skilli
-opiera się na sędzim, więc najpierw trzeba wiedzieć, ile złych odpowiedzi łapie.
+opiera się na sędzim, więc najpierw trzeba wiedzieć, ile złych odpowiedzi łapie. Punkty 5 i 6 tanie, bez
+kosztu modelu — razem z punktem 2. Punkt 4 czeka na pomiar flow-evals; punkt 7 po decyzji o formacie dowodu.
