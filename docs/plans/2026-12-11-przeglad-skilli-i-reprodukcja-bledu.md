@@ -208,6 +208,9 @@ etap PR wymaga recenzji całości przy `final`; próg `context_guard` z konfigur
 
 ## 5. Rejestr nieudanych rund
 
+**Zrobione 2026-12-11:** `step … fail --cause --dont-repeat --next` (run.json `current.ledger`); rejestr wypisuje `step`
+przy starcie następnej rundy kawałka (więc i `finish-slice`), a czerwona bramka `finish-slice` podaje polecenie do zapisu.
+
 ### Problem
 Przy kolejnej rundzie po `GATE S<n>: FAIL` albo `scope fail` agent widzi swoją rozmowę, a nie zwięzłą przyczynę.
 Dazbo („LIVING_MEMORY.md”): każda nieudana runda dopisuje ~200 tokenów — co zmieniono, co padło, przyczynę,
@@ -225,6 +228,10 @@ wypisuje rejestr rund kawałka (zwięźle) przed uruchomieniem bramki. Pola opcj
 Zapis i odczyt rejestru; wypisanie przy drugiej rundzie; brak pól nie zmienia zachowania.
 
 ## 6. Poprawka człowieka w review zamieniana na regułę
+
+**Zrobione 2026-12-11 (bez uzupełnienia):** sekcja w `references/pr-round.md` i trzy scenariusze w
+`core/tests/skill_evals/tf-task.json`; ewaluacja na modelu nieuruchomiona (płatna, na zgodę). Uzupełnienie o scenariusze
+regresji dla recenzentów zostaje przy pkt 3.4: scenariusze żyją w repo fabryki, a runda PR działa w projekcie.
 
 ### Problem
 Babich i Hashimoto: każda poprawka w review mówi o luce; najtrwalsza naprawa to sprawdzenie w kodzie, nie notatka.
