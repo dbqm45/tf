@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.4.0] — 2026-12-11
+### Added
+- **core:** compose module specs from task criteria (pilot) (#504)
+
 ## [25.3.0] — 2026-12-11
 ### Added
 - **skills:** take rejected decisions from issue comments, with source (#503)
