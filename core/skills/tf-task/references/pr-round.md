@@ -30,6 +30,18 @@ body=@<file>`, the file written with Write), anything else a PR comment (`gh pr 
 A comment you cannot decide alone (a scope or design change, two reviewers who disagree, a product question) is not
 guessed: answer "Pytanie do człowieka: <question>" and end the round with a `question` STOP (`references/modes-and-stops.md`).
 
+## A comment about a pattern: propose a rule
+A fix ends one case; a check ends the pattern. When a human comment points at something that will come back (the
+reviewer says "again", the same mistake in several places, a rule of the project), fix it and propose to the human how
+to make it checked, the most mechanical first:
+1. a linter rule (in the project's linter configuration),
+2. a test that fails on the pattern,
+3. an agreed project rule — this one you may record: `run_state.py convention <katalog> "<rule>" --evidence <file:line>`
+   (a candidate; the human decides when it recurs),
+4. a line in `docs/project/lessons.md`.
+Options 1, 2 and 4 you only propose: one line each in the summary under "Proposed rules", with the comment's link — no
+linter configuration and no `lessons.md` change in the round. A one-off slip (a typo, one wrong name) gets no proposal.
+
 ## Limits
 - Only what the signals ask. Anything more you notice → `parked.md`, not code.
 - One commit per fix, Conventional Commit message (Auto: no question, `references/git-questions.md`) with the footer
@@ -41,5 +53,5 @@ guessed: answer "Pytanie do człowieka: <question>" and end the round with a `qu
 
 ## End of the round
 A short summary as the run's answer: comments answered (fixed / declined / question), checks fixed or not yours, the
-conflict, commits pushed, the cost (`run_report.py status`). The watcher records the round; the next one starts only on
+conflict, commits pushed, proposed rules (if any), the cost (`run_report.py status`). The watcher records the round; the next one starts only on
 new signals and within `work.pr_rounds`.

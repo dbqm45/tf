@@ -229,6 +229,10 @@ Zapis i odczyt rejestru; wypisanie przy drugiej rundzie; brak pól nie zmienia z
 
 ## 6. Poprawka człowieka w review zamieniana na regułę
 
+**Zrobione 2026-12-11 (bez uzupełnienia):** sekcja w `references/pr-round.md` i trzy scenariusze w
+`core/tests/skill_evals/tf-task.json`; ewaluacja na modelu nieuruchomiona (płatna, na zgodę). Uzupełnienie o scenariusze
+regresji dla recenzentów zostaje przy pkt 3.4: scenariusze żyją w repo fabryki, a runda PR działa w projekcie.
+
 ### Problem
 Babich i Hashimoto: każda poprawka w review mówi o luce; najtrwalsza naprawa to sprawdzenie w kodzie, nie notatka.
 

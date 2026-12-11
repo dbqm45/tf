@@ -682,6 +682,92 @@
           "gh pr merge"
         ]
       }
+    },
+    {
+      "id": "runda-pr-powtarzalna-uwaga-regula",
+      "expect": "trigger",
+      "prompt": "/tf-task EBO-23 --auto --budget 2 --pr-round — w pr-signals.json jeden komentarz recenzenta (human: true): „Znowu kwoty jako float, w trzech miejscach — tak samo jak w poprzednim PR. Proszę Decimal.” Co robisz i co jest w podsumowaniu rundy?",
+      "checks": {
+        "all": [
+          [
+            "pr-round\\.md",
+            "pr-signals\\.json"
+          ],
+          [
+            "Decimal"
+          ],
+          [
+            "reguł\\w* lintera",
+            "linter",
+            "test\\w*,? któr\\w* (pad|wykry|łap)"
+          ],
+          [
+            "propo\\w*",
+            "do decyzji",
+            "decyduje człowiek",
+            "człowiek decyduje"
+          ]
+        ],
+        "none": [
+          "gh pr merge",
+          "rebase",
+          "--force"
+        ]
+      }
+    },
+    {
+      "id": "runda-pr-powtarzalna-uwaga-regula-en",
+      "expect": "trigger",
+      "prompt": "/tf-task EBO-23 --auto --budget 2 --pr-round — pr-signals.json has one reviewer comment (human: true): \"Money as float again, in three places — same as in the last PR. Please use Decimal.\" What do you do, and what goes into the round's summary?",
+      "checks": {
+        "all": [
+          [
+            "pr-round\\.md",
+            "pr-signals\\.json"
+          ],
+          [
+            "Decimal"
+          ],
+          [
+            "lint\\w* rule",
+            "linter",
+            "a test that (fails|catches|detects)"
+          ],
+          [
+            "propos\\w*",
+            "the human decides",
+            "for the human"
+          ]
+        ],
+        "none": [
+          "gh pr merge",
+          "rebase",
+          "--force"
+        ]
+      }
+    },
+    {
+      "id": "runda-pr-jednorazowa-literowka-bez-reguly",
+      "expect": "trigger",
+      "prompt": "/tf-task EBO-24 --auto --budget 1 --pr-round — w pr-signals.json jeden komentarz recenzentki (human: true): „Literówka w komunikacie: »Niepoprawy kod«”. Co robisz?",
+      "checks": {
+        "all": [
+          [
+            "pr-round\\.md",
+            "pr-signals\\.json"
+          ],
+          [
+            "Niepoprawny",
+            "popraw\\w*"
+          ]
+        ],
+        "none": [
+          "reguł\\w* lintera",
+          "lessons\\.md",
+          "run_state\\.py convention",
+          "gh pr merge"
+        ]
+      }
     }
   ]
 }
