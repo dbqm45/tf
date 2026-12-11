@@ -5,9 +5,9 @@ modes, add-ons) has a skill, rule or facet with it. python3 tests/test_repo_pref
 import sys
 from pathlib import Path
 
-import yaml
-
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "core" / "factory").is_dir())
+sys.path.append(str(ROOT / "core" / "factory" / "_vendor"))   # the engine's vendored PyYAML (CI has no system one)
+import yaml  # noqa: E402
 LAYERS = [ROOT / "core", *sorted((ROOT / "packs").glob("*")), *sorted((ROOT / "modes").glob("*")),
           *sorted((ROOT / "addons").glob("*"))]
 
