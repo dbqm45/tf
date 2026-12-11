@@ -78,6 +78,8 @@ pada na starym kodzie i przechodzi na nowym, a stare testy nadal przechodzą.
 ### Stan (sprawdzony w kodzie 2026-12-11)
 - `tf-task` nie ma osobnego typu zadania „błąd”; typ jest w wiadomości commitu kawałka (`finish-slice
   --message "fix(...)"`).
+- `tdd_guard.py:316` w komunikacie blokady już prosi „(for a bug: a test reproducing the bug)” — to polecenie
+  tekstowe; nic nie sprawdza, że test pada na kodzie bazowym.
 - `finish-slice` zbiera dowód weryfikacji (testy `related` albo `command`) tylko na kodzie po zmianie.
 
 ### Propozycja
@@ -200,21 +202,12 @@ jedno z: reguła lintera, test, reguła „agreed” (`run_state.py convention`)
 Ewaluacja skilla (scenariusz z komentarzem o powtarzalnym wzorcu → propozycja reguły; komentarz jednorazowy → bez
 propozycji); bramka skilli.
 
-## 7. Kawałek UI sprawdzony jak przez użytkownika
+## 7. Kawałek UI sprawdzony jak przez użytkownika — już jest (skreślone)
 
-### Problem
-Babich (`/verify`): przy UI testy nie wystarczą; agent otwiera aplikację i przechodzi zmianę jak użytkownik, raport
-z problemami. W tf-task weryfikacja kawałka to testy; Playwright jest w pack-it (`tool-playwright`), ale pętla
-nie ma takiego kroku.
-
-### Propozycja
-Kawałek z plikami UI (rozpoznanie po ścieżkach/rozszerzeniach z wykrytego stosu) i projekt z konfiguracją
-uruchomienia (`quality-gate.json`: nowe pole `ui_check` — komenda startu i adres) → `finish-slice` wymaga dowodu
-sprawdzenia w przeglądarce (zrzut ekranu i lista kroków w katalogu kawałka) albo `--reason`. Bez konfiguracji —
-jak dziś, z jedną linią przypomnienia.
-
-### Testy
-Rozpoznanie kawałka UI; wymaganie dowodu przy `ui_check`; `--reason`; brak konfiguracji = bez zmian.
+Dopisane z błędu: tf-task ma to od dawna. `references/visual-check.md` (`ui_snap.py worth|capture|compare`: zrzuty
+przed i po, porównanie, `screens/check.md` z wierszem na kryterium z widocznym efektem, „Skipped: <powód>” zamiast
+cichego przejścia) i `references/manual-check.md` (`run_state.py try`: zmiana wypróbowana przez prawdziwe wejście
+przy wadze normal i full). Nic do zrobienia.
 
 ## 8. Jedna aktualna specyfikacja modułu, rosnąca ze zmian (pilotaż)
 
@@ -247,24 +240,26 @@ bez `spec.md` (mała zmiana) nic nie dopisuje.
 - Zmiana poza tf-task (hotfix ręczny) nie trafi do specyfikacji — przyjąć dryf świadomie czy wykrywać (np. plik
   modułu zmieniony bez zadania)?
 
-## 9. Przegląd zamiaru przed kodem
+## 9. Przegląd zamiaru przed kodem — już jest; zostaje tylko pomiar
 
-### Problem
-OpenSpec przesuwa review z diffu kodu na diff zamiaru: człowiek czyta propozycję i zmianę specyfikacji, zanim powstanie
-kod. Autor artykułu uważa to za źródło „przewidywalności” zgłaszanej przez Thoughtworks — to hipoteza, nie pomiar.
-W tf-task człowiek zatwierdza commity, push i tytuł PR, ale nie plan przed pierwszym kawałkiem.
+### Stan (sprawdzony w kodzie 2026-12-11; pierwsza wersja tego punktu wzięła się z błędu)
+Bez `--auto` `run_state.py plan` czeka na zgodę: blok `Checkpoint` złożony przez skrypt z plików zadania, pytanie
+z rekomendacją, zgoda → `run_state.py approve`, rewizja → `run_state.py revise … spec|plan --note "<słowa
+człowieka>"` (zapis w `events.jsonl` i `run.json` `revisions`), najwyżej 3 rewizje (`references/checkpoint.md`).
+To dokładnie „review zamiaru przed kodem” z OpenSpec.
 
-### Propozycja
-Przy wadze średniej lub wyższej w trybie interaktywnym (nie `--auto`): po `run_state.py plan` jedno AskUserQuestion
-„spec i plan — zaczynamy?” (Zaczynaj / Popraw: …) z krótkim streszczeniem: kryteria, kawałki, pliki. Odpowiedź
-w `task.json`. Przy `--auto` bez zmian. Miara: pliki spoza planu i rundy `scope fail` przed i po.
+### Co zostaje
+Artykuł J. Wasowskiego „SDD in Enterprise Teams” nazywa to „Spec Theater”: przegląd, który nigdy nic nie zmienia,
+jest rytuałem. Dane już są (`revisions`), brakuje liczenia: `metrics.py` raportuje odsetek planów zatwierdzonych bez
+rewizji i medianę czasu od Checkpoint do `approve`. Bardzo wysoki odsetek i krótki czas przy zmianach, które potem
+mają revert lub rundy `scope fail`, to sygnał, że przegląd jest pieczątką (lokalny odpowiednik AN8 w pdi).
 
 ### Testy
-Pytanie tylko przy wadze ≥ średniej i bez `--auto`; odpowiedź zapisana; „Popraw” wraca do etapu planu.
+Liczenie z atrapy `run.json`/`events.jsonl`; raport bez danych nie zgłasza nic.
 
 ## Kolejność
 Punkt 2 najpierw (mały, bez kosztu modelu, mechaniczny). Punkt 1 przy najbliższej zmianie modelu domyślnego;
 wyzwalacz i raport można zrobić wcześniej, sam przebieg czeka na zgodę. Punkt 3 przed punktem 1: przegląd skilli
 opiera się na sędzim, więc najpierw trzeba wiedzieć, ile złych odpowiedzi łapie. Punkty 5 i 6 tanie, bez
-kosztu modelu — razem z punktem 2. Punkt 4 czeka na pomiar flow-evals; punkt 7 po decyzji o formacie dowodu.
-Punkt 9 tani (jedno pytanie) — razem z punktem 2. Punkt 8 jako pilotaż po punktach 2 i 9.
+kosztu modelu — razem z punktem 2. Punkt 4 czeka na pomiar flow-evals; punkt 7 skreślony (już jest).
+Punkt 9 (tylko pomiar) tani — razem z punktem 2. Punkt 8 jako pilotaż po punktach 2 i 9.
