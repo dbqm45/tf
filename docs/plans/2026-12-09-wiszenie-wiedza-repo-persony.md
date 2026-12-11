@@ -104,15 +104,46 @@ Zestaw skilli po `tf init` (przykład): `repo-stack` (wersje, indeks dokumentacj
 (uzgodnione reguły ze źródłami i kandydaci), `repo-domain` (słownik, mapa modułów). W monorepo podział na pakiety
 (`repo-<pakiet>-recipes`).
 
-**Miejsce:** prefiks `repo-*` w `.claude/skills/` (działa w obu układach fabryki, widać, co wygenerowane).
-Alternatywa — osobny lokalny plugin „repo” (`/repo:…`) — to kolejna rejestracja i kolejne miejsce awarii.
+**Miejsce [zdecydowane 2026-12-11]: wszystko w `.claude/`, w jednym egzemplarzu, bez kopii.**
 
-**Ręczne poprawki** nie giną przy następnym `tf init`: trzymane w `.tf/config/repo.yaml` i nakładane przy
-generowaniu (jak `accept` w standards). **Opisy** wygenerowanych skilli przechodzą `skill_gate` jak własne.
+```
+.claude/skills/repo-stack/SKILL.md       wersje i indeks dokumentacji tych wersji
+.claude/skills/repo-recipes/SKILL.md     „jak się tu robi X”: wzorcowy plik i test
+.claude/skills/repo-ui/SKILL.md          klocki UI i style (gdy jest frontend)
+.claude/skills/repo-standards/SKILL.md   uzgodnione reguły ze źródłami
+.claude/rules/repo/index.md              ≤ 15 linii, bez `paths`: ładowany zawsze, jak CLAUDE.md
+.claude/rules/repo/*.md                  twarde zasady z `paths`
+.claude/repo/knowledge.json              fakty: stack, wersje, komendy, źródła, sumy zapisanych plików
+.claude/repo/readiness.md                raport gotowości (wcześniej .tf/reports/readiness.md)
+```
 
-**Kroki:** (a) najpierw scalić polecenie i wynik bez scalania kodu: `tf init` woła onboard, dna i standards, składa
-jeden `INDEX` i generuje `repo-*`; kontrakt dodatków (`consumes`/`provides`) zostaje; (b) potem, jeśli się sprawdzi,
-jedno liczenie stacku (`detect_stack` i wykrywanie z `onboard` w dna).
+Sprawdzone na żywo (Claude Code 2.1.345, 2026-12-11): `.claude/rules/repo/*.md` ładuje się z `paths` i bez;
+`.claude/skills/<nazwa>/SKILL.md` ładuje się; `.claude/skills/repo/<nazwa>/SKILL.md` (podkatalog) i plugin
+w `.claude/skills/repo/.claude-plugin/` **nie** ładują się — stąd prefiks `repo-` zamiast podkatalogu.
+Odrzucone: `.tf/repo/` jako źródło + kopie w `.claude/` (dwa egzemplarze, kopię łatwo poprawić i stracić).
+
+**Dlaczego nic nie ginie:** aktualizacja usuwa tylko pliki z manifestu (`remove_obsolete`), a tych plików
+w manifeście nie ma; katalogi generowane przy przebudowie to tylko `_generated/`, `catalog.md`,
+`.tf/plugin/agents/`; `tf uninstall` bez `--force` zostawia własne skille i reguły; prefiks `repo-` jest
+zarezerwowany — fabryka nie dostarcza skilla o takiej nazwie (`build.py check`).
+
+**Ręczne poprawki** nie giną przy następnym `tf init`: `knowledge.json` trzyma sumę każdego zapisanego pliku.
+Plik niezmieniony od zapisu `tf init` nadpisuje; plik zmieniony przez człowieka zostawia i mówi, co by zmienił.
+Bez osobnego `overrides.yaml`. **Opisy** wygenerowanych skilli przechodzą `skill_gate` jak własne.
+
+**Git:** tryb prywatny — trzy wpisy w `.git/info/exclude` (`.claude/skills/repo-*/`, `.claude/rules/repo/`,
+`.claude/repo/`); tryb współdzielony — wszystko do commita.
+
+**Kroki (każdy osobny PR z TDD):**
+1. **Jedno `tf init`:** szkielet `.tf/` + rozpoznanie (komendy z `onboard`, stack z `detect_stack`, wynik
+   dodatków dna/standards, jeśli są) + propozycja + zgoda + zapis do układu wyżej. `tf init --refresh` odświeża
+   tylko wiedzę o repo, bez pytania. `tf onboard` i `tf learn` zostają jako aliasy na jedną wersję główną.
+   Skille `repo-recipes`, `repo-ui`, `repo-standards` w tym kroku wskazują pliki dodatków w `.tf/addons/*/out/`.
+   Komendy w `CLAUDE.md` (sekcja „Commands” bloku fabryki) zostają jak dziś — zdjęcie ich z szablonu w kroku 2.
+2. **Kod dna i standards do rdzenia** (`core/factory/knowledge/`): treść skilli `repo-*` zamiast wskazań do `out/`,
+   reguły `addon-*` → `.claude/rules/repo/`, `dna.yaml`/`standards.yaml` → ustawienia `tf init`; `tf addon add dna`
+   jako alias; `CLAUDE.md` bez sekcji komend (jest w `index.md`).
+3. **Jedno liczenie stacku:** `detect_stack` i wykrywanie w dna/onboard z jednej funkcji.
 
 ### Wpływ na Suite
 Trzy warstwy wiedzy z trzech źródeł:
@@ -218,8 +249,8 @@ Każdy krok to osobny PR z TDD.
 ## Decyzje do podjęcia
 1. Bramka testów: domyślnie bez `SubagentStop`? Jaki domyślny budżet na `Stop` (propozycja 120 s)?
 2. `agents_pause`: tylko narzędzia zmieniające stan, czy dalej wszystkie?
-3. `repo-*`: commit do repo (rekomendacja) czy generowane u każdego?
-4. Prefiks i miejsce: `repo-*` w `.claude/skills/` (rekomendacja) czy osobny plugin?
+3. `repo-*`: [zdecydowane 2026-12-11] w trybie współdzielonym commit, w prywatnym lokalnie (jak reszta fabryki).
+4. Prefiks i miejsce: [zdecydowane 2026-12-11] wszystko w `.claude/` bez kopii: `skills/repo-*`, `rules/repo/`, `repo/`.
 5. Persony: presety + skille ról + wspólny wykonawca (kierunek B; dwa pomiary bez straty) zamiast `<persona>-<rola>`:
    przełączyć domyślnie od razu, czy najpierw jako opcja w `.tf/config`?
 6. Kontrakt `suite-run` 1.1: zakres pól i poziomy (zwłaszcza stack i wersje jako `metadata`).
