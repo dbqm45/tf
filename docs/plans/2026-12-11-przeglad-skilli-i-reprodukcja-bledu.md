@@ -349,10 +349,33 @@ czerwona. Polecenie testów, które uruchamia 0 testów (zła ścieżka, zły fi
 1. `quality_gate.py --self-test`: dokłada na chwilę w katalogu testów plik z testem, który musi nie przejść (szablon
    per stos z `detect_stack`), uruchamia `command` i wymaga czerwonego wyniku; plik usuwa w `finally`. Wynik
    zielony = „bramka nie widzi testów”. Bez znanego stosu: wynik „nie rozstrzygnięte”, nie „działa”.
-2. Wynik „0 testów uruchomionych” (rozpoznany z wyjścia popularnych runnerów) liczy się jako czerwony z jasnym
-   komunikatem.
+2. Wynik „0 testów uruchomionych” (rozpoznany z wyjścia popularnych runnerów) nie liczy się jako zielony; ostrzeżenie
+   z jasnym komunikatem (zob. plan wykonania).
 3. `tf doctor` pokazuje datę ostatniego udanego `--self-test`; przy `tf init` i po zmianie `command` w
    `.claude/quality-gate.json` — przypomnienie.
+
+### Plan wykonania (2026-12-11, przed kodem)
+Pliki: `core/hooks/quality_gate.py`, `core/tests/test_quality_gate.py`, `core/guide/GUIDE.md` (jedno zdanie o
+`--self-test`). Kolejność: testy (czerwone) → kod → dokumentacja.
+- **Sonda zamiast szablonu per stos.** Skrypt szuka śledzonego w git pliku testu w znanej postaci (`test_*.py`,
+  `*_test.py`, `*.test.*` / `*.spec.*` dla JS/TS, `*_test.go`, `*_spec.rb`), bierze najczęstszą postać i kładzie obok
+  pliku tej postaci sondę o tej samej konwencji nazwy. Treść sondy przerywa sam import pliku (Python: `raise`,
+  JS/TS: `throw`, Go: `panic` w `init()` z pakietem z pliku obok, Ruby: `raise`), więc działa w każdym runnerze danego
+  języka. Komunikat zawiera znacznik `TF_GATE_PROBE`.
+- **Werdykt:** czerwony wynik ze znacznikiem albo nazwą sondy w wyjściu = `ok`; zielony = `failed` („bramka nie widzi
+  nowego testu”; przy 0 testach — „polecenie nie uruchamia testów”); czerwony bez znacznika = `inconclusive` (czerwone
+  z innego powodu); brak pliku testu w znanej postaci = `inconclusive`. Nie trzeba przebiegu bez sondy: znacznik w
+  wyjściu dowodzi, że sonda została uruchomiona. Gdy jest `related`, sprawdzany jest też on z sondą jako zmienionym
+  plikiem. Sonda zawsze usunięta (`finally`); stan bramki (zielony odcisk) nietknięty; wynik w
+  `.tf/logs/quality-gate-selftest.json` (data, werdykt, powód, polecenie). Kod wyjścia 0 / 1 / 2.
+- **0 testów — zmiana kontraktu wobec pkt 2 propozycji:** zielony pełny `command`, którego wyjście mówi o 0 testach
+  (`Ran 0 tests`, `0 passing`, `# tests 0`, `No tests found`, `No test files found`, `no tests ran`, w Go same
+  `[no test files]`), bez żadnej liczby testów > 0, nie zapisuje się jako zielony i daje **ostrzeżenie** (raz na stan
+  kodu), nie blokadę: blokada zatrzymywałaby każdą turę w projekcie, który jeszcze nie ma testów. `related` z 0 testów
+  jest normalny (zmieniony plik bez testów) i ostrzeżenia nie daje. W `--self-test` 0 testów to `failed`.
+- **Status:** `--status` dopisuje stan samosprawdzenia: nigdy / ok z datą / niepowodzenie z datą i powodem; wynik dla
+  innego polecenia niż obecne liczy się jak „nigdy”. Niepowodzenie to osobny stan (`self-test-failed`), więc start
+  sesji je pokazuje; „nigdy” tylko w `tf doctor`.
 
 ### Testy
 Atrapa projektu z poleceniem, które nie widzi testów → `--self-test` zgłasza błąd; z poprawnym → przechodzi; plik

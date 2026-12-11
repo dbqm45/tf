@@ -28,6 +28,10 @@ if mode == "long":   # a long log: the first error at the beginning, the summary
     sys.exit(1)
 if mode == "slowfail":   # red after 3 s: longer than stop_wait in the background tests
     time.sleep(3)
+if mode == "zero":   # a runner that found no tests and still exits 0 (unittest before 3.12, mocha, node --test)
+    print("Ran 0 tests in 0.000s")
+    print("OK")
+    sys.exit(0)
 if mode in ("fail", "slowfail"):
     print("FAILED test_suma: expected 4, got 5")
     sys.exit(1)
@@ -500,6 +504,102 @@ def main() -> int:
         (repo / ".claude" / "quality-gate.json").write_text("{not json")
         r = status(repo)
         check(r.returncode == 0 and "disabled" in r.stdout and "JSON" in r.stdout, f"S-8: a corrupted file -> disabled, no exception: {r.stdout}{r.stderr}")
+    # 0 tests: a green full command that ran nothing is not green — a warning once per code state, never a block
+    check(qg.zero_tests("Ran 0 tests in 0.000s\n\nOK") and qg.zero_tests("  0 passing (2ms)")
+          and qg.zero_tests("# tests 0\n# pass 0") and qg.zero_tests("No tests found, exiting with code 0")
+          and qg.zero_tests("?   \texample.com/a\t[no test files]\n?   \texample.com/b\t[no test files]"),
+          "Z-0: the zero-test outputs of common runners are recognised")
+    check(not qg.zero_tests("Ran 12 tests in 0.3s\n\nOK") and not qg.zero_tests("2 passed")
+          and not qg.zero_tests("?   \texample.com/a\t[no test files]\nok  \texample.com/b\t0.01s")
+          and not qg.zero_tests("Ran 0 tests\n...\n5 passed") and not qg.zero_tests(""),
+          "Z-0a: an output with tests (or with nothing known) is not zero")
+    with tempfile.TemporaryDirectory() as t:
+        repo = setup(Path(t) / "z1", cfg)
+        (repo / "mode.txt").write_text("zero")
+        (repo / "src" / "app.py").write_text("x = 2\n")
+        r = hook(repo)
+        out = json.loads(r.stdout) if r.stdout.strip() else {}
+        check(blocked(r) is None and "0 tests" in out.get("systemMessage", "") and "check.py" in out.get("systemMessage", ""),
+              f"Z-1: a green command with 0 tests -> a warning naming the command, no block: {r.stdout}{r.stderr}")
+        state = json.loads((repo / ".tf" / "logs" / "quality-gate.json").read_text())
+        check(state.get("green") is None, f"Z-2: a run of 0 tests is not recorded as green: {state}")
+        r = hook(repo)
+        check(blocked(r) is None and "0 tests" not in r.stdout, f"Z-3: the warning once per code state: {r.stdout}")
+        repo = setup(Path(t) / "z4", {**cfg, "related": f"{sys.executable} check.py {{files}}"})
+        (repo / "mode.txt").write_text("zero")
+        (repo / "src" / "app.py").write_text("x = 2\n")
+        r = hook(repo)
+        check(blocked(r) is None and "0 tests" not in r.stdout,
+              f"Z-4: `related` with 0 tests is normal (a changed file without tests) -> no warning: {r.stdout}")
+
+    # --self-test: the gate must go red on a probe test laid next to the project's tests (a gate never red proves nothing)
+    def selftest(repo, **env):
+        return subprocess.run([sys.executable, str(GATE), "--self-test"], capture_output=True, text=True, timeout=120,
+                              env={**os.environ, "CLAUDE_PROJECT_DIR": str(repo), **env})
+
+    def with_tests(tmp: Path, config: dict) -> Path:
+        repo = setup(tmp, config)
+        (repo / "tests").mkdir()
+        (repo / "tests" / "test_app.py").write_text(
+            "import unittest\n\nclass T(unittest.TestCase):\n    def test_ok(self):\n        self.assertEqual(1, 1)\n")
+        git(repo, "add", "tests")
+        git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "tests")
+        return repo
+
+    def untracked(repo) -> str:   # anything the probe left behind (the probe, its bytecode) — not the project's own cache
+        out = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all", "--", "tests", "src"], cwd=repo,
+                             capture_output=True, text=True).stdout
+        return "\n".join(line for line in out.splitlines() if "gate_probe" in line or "gate-probe" in line)
+
+    unittest_cmd = [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"]
+    check(qg.probe_plan(["tests/test_a.py", "tests/test_b.py", "web/a.test.ts"])[0] == "tests/test_tf_gate_probe.py",
+          "P-1: the most common form wins, the probe follows its naming (test_*.py)")
+    check(qg.probe_plan(["src/cart.spec.tsx"])[0] == "src/tf-gate-probe.spec.tsx"
+          and "export {}" in qg.probe_plan(["src/cart.spec.tsx"])[1] and "TF_GATE_PROBE" in qg.probe_plan(["src/cart.spec.tsx"])[1],
+          "P-2: a TS spec -> a probe with the same suffix, a module (isolatedModules), with the marker")
+    check(qg.probe_plan(["README.md", "src/app.py"]) is None, "P-3: no test file in a known form -> no probe")
+    with tempfile.TemporaryDirectory() as t:
+        repo = with_tests(Path(t) / "t1", {"command": unittest_cmd, "timeout": 60})
+        r = selftest(repo)
+        res = json.loads((repo / ".tf" / "logs" / "quality-gate-selftest.json").read_text())
+        check(r.returncode == 0 and res.get("result") == "ok" and res.get("at"),
+              f"T-1: a command that sees the tests goes red on the probe -> ok, recorded: {r.returncode} {res} {r.stdout}{r.stderr}")
+        check(untracked(repo) == "" and not (repo / "tests" / "test_tf_gate_probe.py").exists(),
+              f"T-2: the probe is always removed: {untracked(repo)!r}")
+        check((repo / ".tf" / "logs" / "quality-gate.json").exists() is False,
+              "T-3: the self-test does not touch the gate state (no green fingerprint)")
+        r = status(repo)
+        check(r.returncode == 0 and "self-test" in r.stdout.lower() and res["at"][:10] in r.stdout,
+              f"T-4: --status shows the last successful self-test with its date: {r.stdout}")
+        (repo / ".claude" / "quality-gate.json").write_text(json.dumps({"command": f"{sys.executable} check.py"}))
+        r = status(repo)
+        check("never" in r.stdout.lower(), f"T-5: a self-test of another command counts as never run: {r.stdout}")
+        r = selftest(repo)
+        res = json.loads((repo / ".tf" / "logs" / "quality-gate-selftest.json").read_text())
+        check(r.returncode == 1 and res.get("result") == "failed" and "probe" in res.get("reason", ""),
+              f"T-6: a command that does not see the tests stays green -> failed with the reason: {r.returncode} {res}")
+        r = status(repo, "--quiet-ok")
+        check("self-test" in r.stdout.lower() and "⚠" in r.stdout,
+              f"T-7: a failed self-test is shown even with --quiet-ok (session start): {r.stdout!r}")
+        check(untracked(repo) == "", f"T-8: the probe removed after a failed self-test too: {untracked(repo)!r}")
+        (repo / "mode.txt").write_text("zero")
+        r = selftest(repo)
+        res = json.loads((repo / ".tf" / "logs" / "quality-gate-selftest.json").read_text())
+        check(r.returncode == 1 and "0 tests" in res.get("reason", ""), f"T-9: 0 tests -> failed, the reason says so: {res}")
+        (repo / "mode.txt").write_text("fail")
+        r = selftest(repo)
+        res = json.loads((repo / ".tf" / "logs" / "quality-gate-selftest.json").read_text())
+        check(r.returncode == 2 and res.get("result") == "inconclusive",
+              f"T-10: red without the probe in the output (red for another reason) -> inconclusive: {r.returncode} {res}")
+        repo = with_tests(Path(t) / "t11", {"command": unittest_cmd, "timeout": 60,
+                                             "related": [sys.executable, "check.py", "{files}"]})
+        r = selftest(repo)
+        res = json.loads((repo / ".tf" / "logs" / "quality-gate-selftest.json").read_text())
+        check(r.returncode == 1 and "related" in res.get("reason", ""),
+              f"T-11: `related` that does not see a new test file -> failed, naming related: {r.returncode} {res}")
+        repo = setup(Path(t) / "t12", {"command": unittest_cmd, "timeout": 60})
+        r = selftest(repo)
+        check(r.returncode == 2 and untracked(repo) == "", f"T-12: no test file in a known form -> inconclusive, nothing written: {r.returncode} {r.stdout}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} quality gate tests")
     return 1 if fails else 0
 

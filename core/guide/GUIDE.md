@@ -164,7 +164,11 @@ Shared agents, available to every persona:
   E.g. `"npx nx affected -t test --files={files,}"` or `"go test {dirs}"`. The gate and slice verification run it instead
   of the whole `command` (a placeholder with nothing → the whole `command`), and `run_state.py verify … --full`
   (`tf task verify … --full`) runs the whole suite once before the PR. When the gate is off (no file, the switch, a
-  declared red batch), `tf doctor` and the session start say so in one sentence.
+  declared red batch), `tf doctor` and the session start say so in one sentence. A gate that was never red proves
+  nothing: `python3 .claude/hooks/quality_gate.py --self-test` lays a failing probe next to your tests (same naming),
+  runs `command` (and `related`) and expects red, then removes the probe; `tf doctor` shows the last result and the
+  session start shows a failed one. It proves the gate sees a new test file, not that a filter runs every test. A
+  `command` that passes with 0 tests is not taken as green: you get one warning per code state, never a block.
 
 ## 4. Modes and automation on request
 | What | How | When |
