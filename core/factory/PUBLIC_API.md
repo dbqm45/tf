@@ -129,8 +129,15 @@ Deprecation works like this:
   `work.task_budget_usd` sums `cost_usd`; the agent runs with `--permission-prompts none` (Claude Code ≥ 2.1.259);
   exit codes 0, 2, 3; the variable `TF_WORK_AGENT`).
 - `metrics.py --after-update [--json]` (also in `tf doctor` and in the `tf metrics` report; the fields `update`, `from`, `to`,
-  `before`, `after`, `warnings`, `notes`, `rollback`) and the log `.tf/logs/hook-blocks.jsonl` (`ts`, `hook`,
-  `decision`) written by `hook_errors.record_block` from the hooks that block.
+  `before`, `after`, `warnings`, `notes`, `rollback`, and `model_change` with `change`, `from`, `to` and the same
+  window fields) and the log `.tf/logs/hook-blocks.jsonl` (`ts`, `hook`, `decision`) written by
+  `hook_errors.record_block` from the hooks that block.
+- `skill_review.py status [--days N]` (also at the session start and in `tf doctor`), `thresholds --model <m> [--out DIR]`,
+  `run --model <m> --thresholds <file> [--skills …] [--budget-usd N] [--yes]`, `report --thresholds <file> <jsonl…>
+  [--out DIR]`; the review record `.tf/factory/skill_reviews.json` (model → `date`, `report`, `thresholds`, `verdicts`:
+  helps | no difference | harms | undecided); the files `<date>-<model>-thresholds.json`, `-runs.md`/`.jsonl`,
+  `-review.md` in `docs/evals/skill-review/` (factory repository) or `.tf/reports/skill-review/`; `TF_SKILL_REVIEWS`
+  (the record's path).
 - `model_check.py [--json] [--today YYYY-MM-DD]` (also in `tf doctor`, exit code 1 on error): configuration keys
   `models_current`, `models_legacy`, `models_checked` and the optional `models_approved` (`source`, `models` with
   `until`; also in `org_defaults.config` and `team_defaults.config`, a lower layer only narrows; result fields

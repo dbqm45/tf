@@ -117,6 +117,24 @@ python3 tests/judge_check.py run skill_evals/labels/2026-12-11-sedzia.md --split
 - **Scenariusz regresji:** przypadek z analizy błędów na prawdziwym przebiegu, raz naprawiony, zostaje w zbiorze z polem
   `"source": "<plik przebiegu:linia albo PR>"` — nie usuwamy go po naprawie.
 
+## Przegląd skilli po zmianie modelu (`skill_review.py`)
+
+Czy skill nadal pomaga nowemu modelowi — te same pytania ze skillami i bez nich (plan
+`docs/plans/2026-12-11-przeglad-skilli-i-reprodukcja-bledu.md`, pkt 1):
+
+```bash
+python3 core/factory/skill_review.py thresholds --model opus          # progi z datą, PRZED przebiegiem
+python3 core/factory/skill_review.py run --model opus --thresholds docs/evals/skill-review/<data>-claude-opus-5-5-thresholds.json
+python3 core/factory/skill_review.py report --thresholds <plik progów> <wyniki.jsonl>   # raport z gotowych wyników
+```
+
+- Progi „ostrożne” (decyzja 2026-12-11): scenariusz zaliczony tylko we wszystkich 3 powtórzeniach (pass^3), McNemar
+  dokładny na parach ze zmienionym wynikiem, alfa 0,05, co najmniej 6 takich par; „no difference” tylko przy ≤ 10%
+  zmienionych par z ≥ 10. Reszta to „undecided”, nie „no difference”.
+- `run` odmawia bez pliku progów i przy progach innego modelu; `report` odmawia wyników starszych niż progi.
+- Raport `docs/evals/skill-review/<data>-<model>-review.md`; zapis przeglądu w `core/factory/skill_reviews.json` —
+  projekty dostają go z aktualizacją i przestają pokazywać linię „New model without a skill review”.
+
 ## Scenariusze zadaniowe (`tasks/`)
 
 Pytanie i odpowiedź mierzą wiedzę; scenariusz zadaniowy mierzy **procedurę** skilla na projekcie z kodem

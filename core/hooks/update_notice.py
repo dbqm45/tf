@@ -5,7 +5,8 @@ In a project with the factory installed: once a day asks the update source (.tf/
 a newer release, shows a message to the human (systemMessage) and to the agent. With `update.py --auto on` (private mode)
 a new PATCH/MINOR release is installed in the background (`update.py --auto-run`), and the result is shown at the start of the next session. Wherever .tf/factory/freshness.py exists:
 a list of skills past their review date — the agent checks volatile facts in them against sources before use. In a project with the factory,
-also one sentence when the quality gate is off (`quality_gate.py`: no configuration, kill switch, red batch). The switch for
+also one sentence when the quality gate is off (`quality_gate.py`: no configuration, kill switch, red batch), and one
+when a model in use has no skill review (`skill_review.py status`). The switch for
 release checking: CTF_UPDATE_CHECK=0. The hook never blocks session start (exit 0, silence when there is nothing to report).
 """
 import importlib.util
@@ -59,6 +60,14 @@ def messages(root: Path) -> list[str]:
             out.append(f"Skills past their review date ({len(rows)}): {names}. Check their volatile facts (versions, regulations, "
                        "deadlines, thresholds) in sources before use (core-source-research). The list: "
                        "python3 .tf/factory/freshness.py; a newer factory may have refreshed them already.")
+    review = root / ".tf" / "factory" / "skill_review.py"
+    if review.is_file():   # a model in use that the factory's skills were not reviewed with (plan point 1): one line
+        try:
+            line = load(review, "ctf_skill_review_notice").status_line(root)
+        except Exception:
+            line = None
+        if line:
+            out.append(line)
     gate = root / ".claude" / "hooks" / "quality_gate.py"
     if gate.is_file() and (root / ".claude" / "factory-manifest.json").is_file():
         try:   # quality gate disabled: the human and the agent should know from the first moment of the session
