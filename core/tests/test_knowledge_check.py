@@ -1,23 +1,31 @@
 #!/usr/bin/env python3
-"""Tests of `dna.py check` (lib/check.py): the change against the guidelines, by the balance rule.
-python3 addons/dna/tests/test_check.py
+"""Tests of `tf init --check` (knowledge/check.py): the change against the guidelines, by the balance rule.
+python3 .claude/tests/test_knowledge_check.py
 """
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
-ADDON = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ADDON))
+ENGINE = next(p for p in Path(__file__).resolve().parents if (p / ".tf" / "factory" / "tf.py").is_file()) / ".tf" / "factory"
+sys.path.insert(0, str(ENGINE))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
-import dna  # noqa: E402
-from lib import check  # noqa: E402
-from test_code import FILES  # noqa: E402
-from test_dna import repo  # noqa: E402
+from knowledge import learn as dna  # noqa: E402
+from knowledge import check  # noqa: E402
+from test_knowledge_code import FILES  # noqa: E402
+from test_knowledge_stack import repo  # noqa: E402
+
+
+def init(root: Path, *args: str):
+    """repo_init.py of this engine, run in `root` (as `tf init`); never the network."""
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(root), "TF_INIT_OFFLINE": "1"}
+    return subprocess.run([sys.executable, str(ENGINE / "repo_init.py"), *args], cwd=root, capture_output=True,
+                          text=True, stdin=subprocess.DEVNULL, env=env, timeout=120)
 
 
 def git(root: Path, *args):
@@ -29,8 +37,8 @@ def project() -> tuple[Path, dict]:
     git(root, "init", "-q")
     git(root, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
     git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "init")
-    out = root / ".tf" / "addons" / "dna" / "out"
-    assert dna.cmd_learn(root, out, online=False, cache=root / ".tf" / "addons" / "dna" / "cache") == 0
+    out = root / ".tf" / "cache" / "init" / "out"
+    assert dna.cmd_learn(root, out, online=False, cache=root / ".tf" / "cache" / "init") == 0
     return root, json.loads((out / "knowledge.json").read_text(encoding="utf-8"))
 
 
@@ -82,8 +90,8 @@ def test_styling_method_absent_from_the_code_is_rare():
 
 def test_clean_change_and_cli_exit_codes():
     root, _ = project()
-    run = lambda: subprocess.run([sys.executable, str(ADDON / "dna.py"), "check", "--root", str(root), "--out",  # noqa: E731
-                                  str(root / ".tf/addons/dna/out"), "--json"], capture_output=True, text=True)
+    assert init(root, "--refresh").returncode == 0
+    run = lambda: init(root, "--check", "--base", "HEAD", "--json")  # noqa: E731
     p = root / "apps/web/src/pages/Orders.tsx"
     p.write_text(p.read_text(encoding="utf-8") + "export const Z = () => <Stack><Button /></Stack>;\n",
                  encoding="utf-8")
@@ -97,9 +105,27 @@ def test_clean_change_and_cli_exit_codes():
 def test_no_guidelines_is_not_blocking():
     root = repo({"a.txt": "x\n"})
     git(root, "init", "-q")
-    r = subprocess.run([sys.executable, str(ADDON / "dna.py"), "check", "--root", str(root), "--out",
-                        str(root / "none")], capture_output=True, text=True)
-    assert r.returncode == 0 and "no guidelines" in r.stderr
+    r = init(root, "--check", "--base", "HEAD")
+    assert r.returncode == 0 and "nothing learned yet" in r.stderr, r.stderr
+
+
+def test_agreed_rule_of_an_installed_addon_blocks():
+    # an installed add-on with `provides.decisions` (e.g. the project's standards): its `hard` forbidden import blocks
+    root, _ = project()
+    d = root / ".tf" / "addons" / "rules"
+    d.mkdir(parents=True)
+    (d / "addon.yaml").write_text('{"name": "rules", "contract": 1, "provides": {"decisions": "out/decisions.json"}}',
+                                  encoding="utf-8")
+    (d / "out").mkdir()
+    (d / "out" / "decisions.json").write_text(json.dumps({"contract": 1, "decisions": [
+        {"id": "D-lodash", "title": "Use lodash-es instead of lodash", "strength": "hard", "evidence": [".eslintrc.json:1"],
+         "data": {"forbidden_import": "lodash", "message": "Use lodash-es instead."}}]}), encoding="utf-8")
+    assert init(root, "--refresh").returncode == 0
+    (root / "apps/web/src/pages/Util.tsx").write_text("import { debounce } from 'lodash';\nexport const d = debounce;\n",
+                                                      encoding="utf-8")
+    r = init(root, "--check", "--base", "HEAD", "--json")
+    rules = by_rule(json.loads(r.stdout))
+    assert r.returncode == 1 and rules["forbidden-import"][0]["strength"] == "hard", r.stdout + r.stderr
 
 
 def main() -> int:

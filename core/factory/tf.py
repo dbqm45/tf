@@ -14,18 +14,23 @@ tf — the team factory command: install, update, packs, health check (standard 
                               # packages, skills not from the factory, isolation basic (exit 1 on a high finding)
                               # missing factory files (engine, hooks, skill scripts; --fix restores them),
                               # and whether the quality gate is on (.claude/quality-gate.json)
-  tf init [--yes] [--verify] [--dry-run] [--json] [--refresh] [--sources]
-                              # learn the project: commands, stack and versions, where the standards are (asked
-                              # once; --sources asks again), the add-ons' output;
+  tf init [--yes] [--verify] [--dry-run] [--json] [--refresh] [--sources] [--offline]
+                              # learn the project: commands, stack and versions from the lockfiles, UI building
+                              # blocks, exemplar files, the documentation of these versions (network; --offline
+                              # skips it), where the standards are (asked once; --sources asks again);
                               # writes verify.sh and the quality gate, and the repository knowledge in .claude/
                               # (rules/repo/index.md, skills/repo-*, repo/knowledge.json, repo/readiness.md), which
                               # factory updates keep; --refresh: only the knowledge, no question (.tf/factory/repo_init.py)
+  tf init --check [--base <ref>] [--json]
+                              # the change against what tf init learned (UI blocks, tokens, exemplars); exit 1 blocks
+  tf docs <tech> "<topic>" [--version <v>] [--json]
+                              # the official documentation of the version this project uses (indexed by tf init)
   tf onboard …, tf learn      # aliases of tf init (tf learn: the add-ons' learn, then tf init --refresh)
   tf cooldown [--fix]         # the package manager's 7-day version cooldown the /tf-task loop requires; --fix writes it
                               # (.npmrc, pnpm-workspace.yaml, .yarnrc.yml, [tool.uv] in pyproject.toml)
   tf addon list | add <name|path|git URL> | remove <name> | sync | check [--base <ref>]
                               # add-ons: independent packages in .tf/addons/<name>/ the factory uses through a
-                              # contract (addon.yaml); e.g. tf addon add dna (.tf/factory/addons.py)
+                              # contract (addon.yaml); e.g. tf addon add standards (.tf/factory/addons.py)
   tf new skill <name> "<description>" [--role <role>]
                               # your own skill from the template, with a scenario file (.tf/factory/build.py new-skill)
   tf skill check <name>       # quality gate of a skill: structure, scenarios, audit (.tf/factory/skill_gate.py)
@@ -906,6 +911,8 @@ def main(argv: list[str]) -> int:
         return cmd_doctor("--fix" in rest, repo or REPO or None)
     if cmd == "init":
         return engine("repo_init.py", rest)
+    if cmd == "docs":      # the documentation of the project's version, indexed by tf init
+        return engine("repo_init.py", ["docs", *rest])
     if cmd == "analyze":
         if not need_project():
             return 2

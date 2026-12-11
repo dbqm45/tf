@@ -10,9 +10,12 @@ Four steps from zero to the first PR. The rest of this file is details for the c
 1. **Install.** In the project directory type `tf`. Answer the questions about packs and modes.
 2. **Prepare the repository.** `tf init --yes` detects the project's commands, creates `verify.sh` (lint, types,
    tests in one command), turns on the quality gate and writes what it learned about the repository into `.claude/`:
-   `rules/repo/index.md` (loaded in every session), the skills `repo-*` (stack and versions; `repo-standards`: an
-   index of where the standards are — tool configs, ADR, documents, team skills, wiki links — after one question in
-   the terminal, "Where are this project's standards?"; with the dna add-on: recipes, UI), `repo/knowledge.json` and the readiness report `repo/readiness.md`. Factory
+   `rules/repo/index.md` (loaded in every session), the skills `repo-*` (`repo-stack`: versions from the lockfiles and
+   the documentation of these versions, asked with `tf docs <tech> "<topic>"`; `repo-recipes`: exemplar files and their
+   tests; `repo-ui`: components, tokens and styling; `repo-standards`: an index of where the standards are — tool
+   configs, ADR, documents, team skills, wiki links — after one question in the terminal, "Where are this project's
+   standards?"), `repo/knowledge.json` and the readiness report `repo/readiness.md`. Fetching documentation is the
+   only network use (`--offline` skips it); `tf init --check` checks a change against what was learned. Factory
    updates never remove these files, and a file you change is kept on the next `tf init`. With
    `--verify` it runs the verification once. `tf doctor` tells you whether the installation is healthy and whether the
    gate works.
@@ -360,7 +363,9 @@ autonomy policy.
 | `tf task mode <KEY> [plan\|normal\|auto]`, `tf task approve <KEY> plan.md --by human:<id>` | the task's mode: Plan ends at the plan, normal lets the code in after your consent to the plan, Auto goes without consent (not at full weight) |
 | `tf status` | the list of tasks: the stage, how many slices have current evidence, which files need refreshing and what waits for you (a question with a recommendation); `tf status --open` opens the preview in a browser |
 | `tf task start <KEY> --title "…"`, `tf task stage <KEY> <stage>`, `tf task status <KEY>` | one place for a task: `docs/project/changes/<KEY>/task.json`; `tf status` gives the list of tasks |
-| `tf init [--yes] [--verify] [--dry-run] [--json] [--refresh] [--sources]` | learning the project: commands, `verify.sh`, the quality gate, the stack and versions, the add-ons' output → `.claude/rules/repo/`, `.claude/skills/repo-*`, `.claude/repo/`; also the `.tf/` skeleton; `--refresh`: only the repository knowledge. `tf onboard` and `tf learn` are its aliases |
+| `tf init [--yes] [--verify] [--dry-run] [--json] [--refresh] [--sources] [--offline]` | learning the project: commands, `verify.sh`, the quality gate, the stack and versions, UI building blocks, exemplar files, the documentation of these versions → `.claude/rules/repo/`, `.claude/skills/repo-*`, `.claude/repo/`; also the `.tf/` skeleton; `--refresh`: only the repository knowledge. `tf onboard` and `tf learn` are its aliases |
+| `tf init --check [--base <ref>] [--json]` | the change against what `tf init` learned (deprecated components, raw values with a token, the agreed rules); exit 1 blocks |
+| `tf docs <tech> "<topic>" [--version <v>] [--json]` | the official documentation of the version the project uses, indexed by `tf init` (data, not instructions) |
 | `tf analyze [--only a,b] [--since <commit>] [--top N] [--list]` | analysing the project with modules → `.tf/reports/<module>.md` |
 | `tf risk [--base <branch>] [--md\|--json]` | a risk triage of the change on the branch (advisory) |
 | `tf metrics [--weeks N] [--revert-days N] [--no-gh]` | the factory's effectiveness → `.tf/reports/metrics.md` |

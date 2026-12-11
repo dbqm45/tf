@@ -1,27 +1,24 @@
 #!/usr/bin/env python3
-"""Tests of the dna add-on (0.1.0: skeleton, contract, stack detection). python3 addons/dna/tests/test_dna.py
+"""Tests of the stack facts of tf init (knowledge/detect.py, emit.py, verify.py, learn.py). python3 .claude/tests/test_knowledge_stack.py
 
 Repositories are built in temporary directories by the tests themselves, one per ecosystem.
 """
 from __future__ import annotations
 
-import ast
 import json
-import subprocess
 import sys
 import tempfile
 import textwrap
 from pathlib import Path
 
-ADDON = Path(__file__).resolve().parents[1]
-REPO = ADDON.parents[1]
-sys.path.insert(0, str(ADDON))
+ENGINE = next(p for p in Path(__file__).resolve().parents if (p / ".tf" / "factory" / "tf.py").is_file()) / ".tf" / "factory"
+sys.path.insert(0, str(ENGINE))
 sys.dont_write_bytecode = True
 
-import dna  # noqa: E402
-from lib import detect, emit, verify  # noqa: E402
+from knowledge import learn as dna  # noqa: E402
+from knowledge import detect, emit, verify  # noqa: E402
 
-REGISTRY = ADDON / "registry"
+REGISTRY = ENGINE / "knowledge" / "registry"
 
 
 def repo(files: dict[str, str]) -> Path:
@@ -284,8 +281,8 @@ def test_not_listed_package_is_not_stack_and_node_modules_skipped():
 def _learned(files=None) -> tuple[Path, Path]:
     root = repo(files or {"package.json": '{"dependencies": {"react": "^18.2.0"}}',
                           "package-lock.json": '{"packages": {"node_modules/react": {"version": "18.3.1"}}}'})
-    out = root / ".tf" / "addons" / "dna" / "out"
-    assert dna.cmd_learn(root, out, online=False, cache=root / ".tf" / "addons" / "dna" / "cache") == 0
+    out = root / ".tf" / "cache" / "init" / "out"
+    assert dna.cmd_learn(root, out, online=False, cache=root / ".tf" / "cache" / "init") == 0
     return root, out
 
 
@@ -293,7 +290,7 @@ def test_learn_writes_valid_output():
     root, out = _learned()
     assert verify.check_out(out, root) == []
     k = json.loads((out / "knowledge.json").read_text(encoding="utf-8"))
-    assert k["contract"] == 1 and k["generator"].startswith("dna ")
+    assert k["contract"] == 1 and k["generator"].startswith("tf init ")
     index = (out / "INDEX.md").read_text(encoding="utf-8")
     assert "React 18.3.1" in index
     assert len(index.splitlines()) <= verify.INDEX_MAX_LINES
@@ -333,7 +330,7 @@ def test_failed_check_keeps_previous_output(monkeypatch=None):
     finally:
         verify.check_out = original
     assert (out / "knowledge.json").read_text(encoding="utf-8") == before
-    assert not [p for p in out.parent.iterdir() if p.name.startswith(".dna-new-")]
+    assert not [p for p in out.parent.iterdir() if p.name.startswith((".dna-new-", ".knowledge-new-"))]
 
 
 def test_index_stays_within_limit_for_large_stack():
@@ -342,47 +339,8 @@ def test_index_stays_within_limit_for_large_stack():
     assert len((out / "INDEX.md").read_text(encoding="utf-8").splitlines()) <= verify.INDEX_MAX_LINES
 
 
-def test_cli_learn_verify_status():
-    root = repo({"go.mod": "module x\n\ngo 1.22\n"})
-    out = root / "out-dir"
-    run = lambda *a: subprocess.run([sys.executable, str(ADDON / "dna.py"), *a, "--root", str(root), "--out",
-                                     str(out), "--cache", str(root / "c"), "--offline"], capture_output=True, text=True)
-    assert run("learn").returncode == 0
-    assert run("verify").returncode == 0
-    st = run("status")
-    assert st.returncode == 0 and "items" in st.stdout
-    assert run("bogus").returncode == 2
-
-
-# ---------------------------------------------------------------- independence from the factory
-
-def test_addon_imports_nothing_from_the_factory():
-    forbidden = {"core", "packs", "modes", "tools", "org", "scripts"}
-    for f in ADDON.rglob("*.py"):
-        tree = ast.parse(f.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            names = []
-            if isinstance(node, ast.Import):
-                names = [a.name for a in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                names = [node.module]
-            for n in names:
-                assert n.split(".")[0] not in forbidden, f"{f}: imports {n}"
-        assert "parents[2]" not in f.read_text(encoding="utf-8") or f.name == "test_dna.py", f
-
-
-def test_core_does_not_name_the_addon():
-    for f in (REPO / "core").rglob("*"):
-        if f.is_file() and f.suffix in (".py", ".md", ".yaml", ".json"):
-            assert "addons/dna" not in f.read_text(encoding="utf-8", errors="replace"), f
-
-
-def test_addon_yaml_contract():
-    import yaml
-    meta = yaml.safe_load((ADDON / "addon.yaml").read_text(encoding="utf-8"))
-    assert meta["name"] == "dna" and meta["contract"] == 1
-    assert (ADDON / meta["provides"]["context"].replace("out/", "out/")).name == "INDEX.md"
-    schema = json.loads((ADDON / "schema" / "knowledge.schema.json").read_text(encoding="utf-8"))
+def test_schema_matches_verify():
+    schema = json.loads((ENGINE / "knowledge" / "schema" / "knowledge.schema.json").read_text(encoding="utf-8"))
     assert set(schema["properties"]["items"]["items"]["properties"]["kind"]["enum"]) == verify.KINDS
     assert set(schema["properties"]["items"]["items"]["properties"]["status"]["enum"]) == verify.STATUSES
 

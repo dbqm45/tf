@@ -11,6 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 os.environ["TF_NO_PLUGIN_REGISTER"] = "1"
+os.environ["TF_INIT_OFFLINE"] = "1"      # tf init never fetches documentation in tests
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / ".tf" / "factory" / "tf.py").is_file())
 ENGINE = ROOT / ".tf" / "factory"

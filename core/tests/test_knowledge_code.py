@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests of the UI catalog (lib/code.py) and its output (rules/ui.md, catalog/ui.md).
-python3 addons/dna/tests/test_code.py
+python3 .claude/tests/test_knowledge_code.py
 """
 from __future__ import annotations
 
@@ -8,14 +8,14 @@ import json
 import sys
 from pathlib import Path
 
-ADDON = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ADDON))
+ENGINE = next(p for p in Path(__file__).resolve().parents if (p / ".tf" / "factory" / "tf.py").is_file()) / ".tf" / "factory"
+sys.path.insert(0, str(ENGINE))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
-import dna  # noqa: E402
-from lib import code, detect, emit, verify  # noqa: E402
-from test_dna import evidence_ok, repo  # noqa: E402
+from knowledge import learn as dna  # noqa: E402
+from knowledge import code, detect, emit, verify  # noqa: E402
+from test_knowledge_stack import evidence_ok, repo  # noqa: E402
 
 FILES = {
     "package.json": '{"name": "shop", "workspaces": ["packages/*", "apps/*"]}',
@@ -51,7 +51,7 @@ FILES = {
 
 def catalog():
     root = repo(FILES)
-    items = detect.detect(root, ADDON / "registry")["items"]
+    items = detect.detect(root, ENGINE / "knowledge" / "registry")["items"]
     blocks, cov = code.ui(root, items, {})
     return root, items, blocks, cov
 

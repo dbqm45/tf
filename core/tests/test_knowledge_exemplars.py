@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of exemplar files (lib/exemplars.py) and out/exemplars.md. python3 addons/dna/tests/test_exemplars.py"""
+"""Tests of exemplar files (lib/exemplars.py) and out/exemplars.md. python3 .claude/tests/test_knowledge_exemplars.py"""
 from __future__ import annotations
 
 import os
@@ -7,14 +7,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-ADDON = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ADDON))
+ENGINE = next(p for p in Path(__file__).resolve().parents if (p / ".tf" / "factory" / "tf.py").is_file()) / ".tf" / "factory"
+sys.path.insert(0, str(ENGINE))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
-import dna  # noqa: E402
-from lib import code, detect, exemplars, verify  # noqa: E402
-from test_dna import repo  # noqa: E402
+from knowledge import learn as dna  # noqa: E402
+from knowledge import code, detect, exemplars, verify  # noqa: E402
+from test_knowledge_stack import repo  # noqa: E402
 
 BODY = "export function {n}() {{\n  const x = 1;\n  return x;\n}}\n"
 
@@ -52,7 +52,7 @@ def project() -> Path:
 
 def test_choice_per_kind_and_related_files():
     root = project()
-    items = detect.detect(root, ADDON / "registry")["items"]
+    items = detect.detect(root, ENGINE / "knowledge" / "registry")["items"]
     items += code.ui(root, items, {})[0]
     ex = {e["data"]["change_type"]: e for e in exemplars.exemplars(root, items)[0]}
     comp = ex["component"]["data"]

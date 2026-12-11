@@ -125,13 +125,13 @@ def main() -> int:
         # git source — a warning with what to do, and the installed add-ons still learn (before: learn stopped there)
         q = project(base, "offline", source="https://127.0.0.1:9/tf.git")
         put_addon(q, "good", GOOD, {"learn.py": LEARN, "check.py": "print('{}')\n"})
-        write(q / ".tf" / "config" / "config.yaml", "addons:\n  dna:\n    install: true\n")
+        write(q / ".tf" / "config" / "config.yaml", "addons:\n  standards:\n    install: true\n")
         shutil.copytree(ROOT / "core" / "factory", q / ".tf" / "engine", ignore=shutil.ignore_patterns("__pycache__"))
-        env = {**os.environ, "DNA_OFFLINE": "1", "GIT_TERMINAL_PROMPT": "0"}
+        env = {**os.environ, "STANDARDS_OFFLINE": "1", "GIT_TERMINAL_PROMPT": "0"}
         r = subprocess.run([sys.executable, str(q / ".tf" / "engine" / "addons.py"), "learn"], cwd=q,
                            capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=300)
         o = out(r)
-        check("Traceback" not in o and "dna" in o and "could not be installed" in o and "tf learn again" in o
+        check("Traceback" not in o and "standards" in o and "could not be installed" in o and "tf learn again" in o
               and "learned" in o and (q / ".tf" / "addons" / "good" / "out" / "GUIDE.md").is_file(),
               f"AE-6: learn without network still runs the other add-ons: {r.returncode} {o[-900:]}")
 

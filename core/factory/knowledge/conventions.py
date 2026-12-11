@@ -1,5 +1,5 @@
 """Code conventions: a few project-wide habits the code follows (naming suffixes, test placement, the error-handling
-helper, module layout, import style), inferred by the cheapest model from the exemplar files dna already chose and
+helper, module layout, import style), inferred by the cheapest model from the exemplar files tf init already chose and
 from the repository's paths. Technology-neutral: no table of conventions here — the model infers, this script
 collects the input, validates the answer and records it.
 
@@ -179,7 +179,7 @@ def conventions(root: Path, items: list[dict], cache: Path, enabled: bool = True
     coverage, pending = {"read": [], "skipped": []}, []
     label = "code conventions"
     if not enabled:
-        coverage["skipped"].append({"source": label, "reason": "turned off (conventions: false in dna.yaml)"})
+        coverage["skipped"].append({"source": label, "reason": "turned off (init.conventions: false in .tf/config/config.yaml)"})
         return [], coverage, pending
     files, paths, dirs = _inputs(root, items)
     if len(files) < 2:

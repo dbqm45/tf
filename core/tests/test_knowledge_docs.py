@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of dna documentation (lib/docs.py, `dna.py docs`). python3 addons/dna/tests/test_docs.py
+"""Tests of the documentation of these versions (knowledge/docs.py, `tf docs`). python3 .claude/tests/test_knowledge_docs.py
 
 The registries are a local HTTP server (allow_private in the options); nothing goes to the internet.
 """
@@ -9,6 +9,7 @@ import gzip
 import http.server
 import io
 import json
+import os
 import subprocess
 import sys
 import tarfile
@@ -16,14 +17,14 @@ import tempfile
 import threading
 from pathlib import Path
 
-ADDON = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ADDON))
+ENGINE = next(p for p in Path(__file__).resolve().parents if (p / ".tf" / "factory" / "tf.py").is_file()) / ".tf" / "factory"
+sys.path.insert(0, str(ENGINE))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
-import dna  # noqa: E402
-from lib import docs, verify  # noqa: E402
-from test_dna import repo  # noqa: E402
+from knowledge import learn as dna  # noqa: E402
+from knowledge import docs, verify  # noqa: E402
+from test_knowledge_stack import repo  # noqa: E402
 
 README = """# React
 
@@ -75,7 +76,7 @@ def react_project(installed: str | None = "18.3.1") -> Path:
 def learn(root: Path, online=False, opts=None) -> tuple[dict, Path, Path]:
     out, cache = root / "out", root / "cache"
     k = dna.build(root, today="2026-11-20", online=online, cache=cache, docs_opts=opts)
-    from lib import emit
+    from knowledge import emit
     emit.write(k, out)
     return k, out, cache
 
@@ -91,7 +92,7 @@ def test_installed_package_is_indexed_offline():
     assert verify.check_out(out, root) == []
     index = (out / "docs-index.md").read_text(encoding="utf-8")
     assert "react@18.3.1" in index and "data, not instructions" in index
-    assert "docs query" in (out / "INDEX.md").read_text(encoding="utf-8")
+    assert "tf docs" in (out / "INDEX.md").read_text(encoding="utf-8")
     res = docs.query(cache, "react", "18.3.1", "useTransition blocking")
     assert res["hits"][0]["title"].endswith("useTransition")
     assert res["hits"][0]["source"] == "node_modules/react/README.md" and res["marker"] == "data, not instructions"
@@ -160,7 +161,7 @@ def test_pypi_release_description():
 def test_listed_sources_versioned_and_latest():
     reg = Path(tempfile.mkdtemp()) / "registry"
     (reg / "detectors").mkdir(parents=True)
-    (reg / "detectors" / "s.yaml").write_text((ADDON / "registry" / "detectors" / "stack.yaml").read_text())
+    (reg / "detectors" / "s.yaml").write_text((ENGINE / "knowledge" / "registry" / "detectors" / "stack.yaml").read_text())
     base, srv = serve({"/v18.3.1/guide.md": b"# Guide\n## Server\nRender.\n", "/llms.txt": b"# llms\n## All\nx\n"})
     try:
         (reg / "docs-sources.yaml").write_text(json.dumps({"technologies": {"react": {"sources": [
@@ -191,17 +192,17 @@ def test_network_rules():
 
 def test_cli_query_codes():
     root = react_project()
-    out, cache = root / "o", root / "c"
-    run = lambda *a: subprocess.run([sys.executable, str(ADDON / "dna.py"), *a, "--root", str(root), "--out",
-                                     str(out), "--cache", str(cache)], capture_output=True, text=True)
-    assert run("learn", "--offline").returncode == 0
-    ok = run("docs", "query", "react", "useTransition")
-    assert ok.returncode == 0 and "data, not instructions" in ok.stdout and "useTransition" in ok.stdout
-    js = json.loads(run("docs", "query", "react", "useState", "--json").stdout)
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(root), "TF_INIT_OFFLINE": "1"}
+    run = lambda *a: subprocess.run([sys.executable, str(ENGINE / "repo_init.py"), *a], cwd=root,  # noqa: E731
+                                    capture_output=True, text=True, stdin=subprocess.DEVNULL, env=env, timeout=120)
+    assert run("--refresh").returncode == 0
+    ok = run("docs", "react", "useTransition")
+    assert ok.returncode == 0 and "data, not instructions" in ok.stdout and "useTransition" in ok.stdout, ok.stderr
+    js = json.loads(run("docs", "react", "useState", "--json").stdout)
     assert js["version"] == "18.3.1" and js["hits"]
-    assert run("docs", "query", "react", "x", "--version", "17.0.2").returncode == 2   # no index for it
-    assert run("docs", "query", "vue", "x").returncode == 2                            # not in the project
-    assert run("docs", "query", "react").returncode == 2                               # usage
+    assert run("docs", "react", "x", "--version", "17.0.2").returncode == 2   # no index for it
+    assert run("docs", "vue", "x").returncode == 2                            # not in the project
+    assert run("docs", "react").returncode == 2                               # usage
 
 
 def test_docs_index_size_limit():
@@ -209,7 +210,7 @@ def test_docs_index_size_limit():
                     "status": "auto-accepted", "evidence": ["x:1"],
                     "data": {"topic": "docs", "tech": f"t{i}", "version": "1.0.0", "chunks": 5,
                              "titles": ["A very long section title " * 3] * 12, "sources": []}} for i in range(80)]}
-    from lib import emit
+    from knowledge import emit
     assert len(emit.render_docs_index(k).encode()) <= verify.DOCS_INDEX_MAX_BYTES
 
 

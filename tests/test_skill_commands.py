@@ -358,6 +358,7 @@ TF_ROUTES: dict[str, tuple[str | None, list[str]]] = {
     "language": (None, []), "commit-language": (None, []),
     "doctor": (".tf/factory/tf.py", []),
     "init": (".tf/factory/repo_init.py", []),
+    "docs": (".tf/factory/repo_init.py", ["docs"]),
     "analyze": (".tf/factory/analyze.py", ["run"]),
     "risk": (".tf/factory/risk_triage.py", []),
     "diff": (".tf/factory/system_diff.py", []),

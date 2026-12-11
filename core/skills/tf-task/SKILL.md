@@ -72,7 +72,7 @@ The intake stage is recorded by `--begin`; follow its `Mode:` line. Can it be do
 **acceptance criteria** checkable by a test; **scope** (what we skip). `scout` collects the repository's state
 (`plik:linia`).
 - **Project knowledge:** `docs/project/00-reconstruction/standards/INDEX.md`, `domain.md` and add-on
-  guidelines (`references/addons.md`, `check` in stage 3): apply them in the plan and code if present.
+  guidelines (`references/addons.md`; stage 3: `tf init --check`): apply them in the plan and code.
 - No acceptance criteria → up to 3 questions; with `--auto` → STOP with them. Each question and the answer
   verbatim: `run_state.py qa <katalog> "<pytanie>" "<odpowiedź>" --by human:<id>`.
 - **The shape of the story** (`requirements_lint.py --story` in `--begin`, (pack-it)): AC-001…004 → an **[assumption]** or a question in the plan. STORY-001 (several actions or actors) → ask about a

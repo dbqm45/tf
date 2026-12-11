@@ -3,7 +3,7 @@ No model, no network. Everything is counted in the code, with `path:line` eviden
 
 - design-system components: imports from the design-system packages of the stack (category design-system), from
   workspace packages named like a UI library (ui, design-system, ds, components) and from packages listed in
-  dna.yaml `design_system.packages`; the canon is what the code imports, ordered by the number of importing files;
+  the setting `init.design_system.packages`; the canon is what the code imports, ordered by the number of importing files;
 - own components: PascalCase exports from shared directories (components, shared, ui, common) imported by at least
   two files; `@deprecated` in the JSDoc above the definition marks a component as deprecated;
 - tokens: CSS custom properties (with use counts), SCSS variables in variables/tokens files, DTCG `$value` entries;

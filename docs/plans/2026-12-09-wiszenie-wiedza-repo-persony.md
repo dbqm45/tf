@@ -166,10 +166,13 @@ SessionStart → tf init --refresh (tylko skrypt, tylko gdy źródła się zmien
 **Kroki (każdy osobny PR z TDD):**
 1. [zrobione, PR #498] Jedno `tf init` z zapisem do `.claude/` (`index.md`, `repo-stack`, `knowledge.json`,
    `readiness.md`), ochrona ręcznych zmian sumami, kroki ogłaszane na stderr.
-2. **Źródła standardów:** `knowledge/sources.py` (odkrywanie, linki, konfiguracje), pytanie i `sources.yaml`,
+2. [zrobione, PR #498] **Źródła standardów:** `knowledge/sources.py` (odkrywanie, linki, konfiguracje), pytanie i `sources.yaml`,
    `repo-standards` jako indeks. Dodatek standards przestaje zasilać `repo-standards`.
-3. **Czytniki dna do rdzenia:** jedno liczenie stacku, dokumentacja wersji (`--offline`), wzorcowe pliki
-   (`repo-recipes`), katalog UI (`repo-ui`), `tf init --check`.
+3. [zrobione, PR #498] **Czytniki dna do rdzenia:** jedno liczenie stacku, dokumentacja wersji (`--offline`),
+   wzorcowe pliki (`repo-recipes`), katalog UI (`repo-ui`), `tf init --check`, `tf docs`. Kod w
+   `core/factory/knowledge/` (`learn.py` jako biblioteka), fakty w `.claude/repo/code.json`, cache w `.tf/cache/init/`;
+   `addons/dna` usunięty. Uzgodnione reguły dodatków (`provides.decisions`) nadal sterują wzorcami i `--check` — do
+   kroku 5, gdy standardy wejdą do rdzenia.
 4. **Część z modelem:** `pending.json`, `tf init --merge`, skill `/tf-init` z promptami (konwencje z próbki,
    Confluence, review PR), limit i szacunek kosztu.
 5. **Sprzątanie (wersja główna):** usunięcie `addons/`, `addons.py`, `onboard.py` (kod w `knowledge/`), poleceń

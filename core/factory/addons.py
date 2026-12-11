@@ -25,12 +25,11 @@ Contract 1 (`provides` in addon.yaml; every key optional):
   plan     — a file the task's scout and plan read (listed by `tf addon list --json`);
   decisions — a JSON file {"contract": 1, "decisions": [...]} of agreed rules; an add-on that lists
              `consumes: [decisions]` gets the paths of the other add-ons' files in TF_ADDON_DECISIONS (os.pathsep);
+             `tf init` reads them too (exemplars, `tf init --check`);
   pending  — a JSON file {"instructions": "...", "items": [{"tool", "save_to", "reason", …}]}: work only the
              session can do — `tool` names a tool connected through MCP (e.g. confluence: `url`) or `model` (the
              cheapest model as a subagent: `prompt` and `input` files, tier `fast`); listed by `tf addon list`,
              announced at session start;
-  knowledge — a mapping {docs|recipes|ui|standards: file}: `tf init` writes the skill repo-<kind> (docs: into
-             repo-stack) that points the agent to the file;
   learn, check, refresh, … — commands: the first word is a script in the add-on directory, run with the current
              Python from the project root; `{base}` is replaced by the base ref.
 Settings from the factory's configuration layers (engine ← company pack `org_defaults.config` ← team pack

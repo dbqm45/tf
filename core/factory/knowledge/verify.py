@@ -25,8 +25,8 @@ def check_knowledge(k: dict, root: Path) -> list[str]:
     problems = []
     if k.get("contract") != 1:
         problems.append(f"contract must be 1, got {k.get('contract')!r}")
-    if not str(k.get("generator", "")).startswith("dna "):
-        problems.append("generator must start with 'dna '")
+    if not str(k.get("generator", "")).startswith("tf init "):
+        problems.append("generator must start with 'tf init '")
     if not DATE.match(str(k.get("generated", ""))):
         problems.append("generated must be YYYY-MM-DD")
     cov = k.get("coverage")

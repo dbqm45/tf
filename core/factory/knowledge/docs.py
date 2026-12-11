@@ -63,7 +63,7 @@ def http_bytes(url: str, allowed_hosts: set[str], limit: int = MAX_FILE_BYTES, a
             raise ValueError(f"{url}: host {parts.hostname} is not a registry or listed docs source")
         if not _public(parts.hostname or ""):
             raise ValueError(f"{url}: not a public address")
-    req = urllib.request.Request(url, headers={"User-Agent": "dna-docs", "Accept": "text/markdown, text/plain, */*"})
+    req = urllib.request.Request(url, headers={"User-Agent": "tf-init-docs", "Accept": "text/markdown, text/plain, */*"})
     with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # noqa: S310 — scheme, host and address checked above
         data = r.read(limit + 1)
     if len(data) > limit:

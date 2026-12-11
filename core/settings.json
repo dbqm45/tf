@@ -61,6 +61,8 @@
       "Bash(python3 .tf/factory/addons.py list *)",
       "Bash(python3 .tf/factory/addons.py refresh *)",
       "Bash(python3 .tf/factory/addons.py check *)",
+      "Bash(python3 .tf/factory/repo_init.py --check *)",
+      "Bash(python3 .tf/factory/repo_init.py docs *)",
       "Bash(python3 .claude/hooks/jev_client.py --tier *)",
       "Bash(python3 .claude/skills/core-semver/scripts/semver.py *)",
       "Bash(python3 .claude/skills/tf/scripts/intake.py *)",

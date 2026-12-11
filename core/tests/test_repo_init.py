@@ -11,24 +11,37 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-os.environ["TF_NO_PLUGIN_REGISTER"] = "1"   # installs here never call the real Claude Code CLI (plugin_register.py)
+os.environ["TF_NO_PLUGIN_REGISTER"] = "1"
+os.environ["TF_INIT_OFFLINE"] = "1"      # tf init never fetches documentation in tests   # installs here never call the real Claude Code CLI (plugin_register.py)
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / ".tf" / "factory" / "tf.py").is_file())
 ENGINE = ROOT / ".tf" / "factory"
-HOOKS = ROOT / ".claude" / "hooks"
 CTF = ENGINE / "tf.py"
 
 NODE = {"name": "app", "scripts": {"test": "vitest run", "lint": "eslint .", "typecheck": "tsc --noEmit"},
         "dependencies": {"react": "^19.1.0"}}
-REGISTRY = {"technologies": [{"id": "react", "name": "React", "skill": "fw-react", "detect": {"npm": ["react"]}}]}
+
+
+def lock(**versions: str) -> str:
+    return json.dumps({"lockfileVersion": 3, "packages": {f"node_modules/{n}": {"version": v} for n, v in versions.items()}})
+
+
+LOCK = lock(react="19.1.0")
+UI = {"package.json": {**NODE, "dependencies": {"react": "^19.1.0", "@mui/material": "^5.15.0"}},
+      "package-lock.json": lock(react="19.1.0", **{"@mui/material": "5.15.20"}),
+      "src/components/Card.tsx": "import { Button } from '@mui/material';\nexport function Card() {\n  return <Button />;\n}\n",
+      "src/components/Card.test.tsx": "import { Card } from './Card';\ntest('x', () => {});\n",
+      "src/pages/Orders.tsx": "import { Button, Stack } from '@mui/material';\nimport { Card } from '../components/Card';\n"
+                              "export const Orders = () => <Stack><Button /><Card /></Stack>;\n",
+      "src/pages/Invoices.tsx": "import { Button } from '@mui/material';\nimport { Card } from '../components/Card';\n"
+                                "export const Invoices = () => <Button><Card /></Button>;\n"}
 ENGINE_FILES = ("repo_init.py", "onboard.py", "analyze.py", "addons.py", "tf.py")
 
 
 def make(base: Path, name: str, files: dict, mode: str = "private") -> Path:
-    """A project with the factory as an install leaves it: the engine in .tf/factory/, detect_stack in .claude/hooks/."""
+    """A project with the factory as an install leaves it: the engine in .tf/factory/ (with knowledge/)."""
     p = base / name
-    for rel, body in {".claude/factory-manifest.json": {"version": "1.0.0", "mode": mode},
-                      ".claude/skills/core-stack-sync/references/technologies.json": REGISTRY, **files}.items():
+    for rel, body in {".claude/factory-manifest.json": {"version": "1.0.0", "mode": mode}, **files}.items():
         f = p / rel
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(body if isinstance(body, str) else json.dumps(body), encoding="utf-8")
@@ -39,10 +52,6 @@ def make(base: Path, name: str, files: dict, mode: str = "private") -> Path:
                     ignore=shutil.ignore_patterns("__pycache__"))
     if (ENGINE / "_vendor").is_dir():
         shutil.copytree(ENGINE / "_vendor", p / ".tf" / "factory" / "_vendor")
-    (p / ".claude" / "hooks").mkdir(parents=True, exist_ok=True)
-    for name_ in ("detect_stack.py", "hook_errors.py"):
-        if (HOOKS / name_).is_file():
-            shutil.copy(HOOKS / name_, p / ".claude" / "hooks" / name_)
     return p
 
 
@@ -80,8 +89,8 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as t:
         base = Path(t)
 
-        # R-1 --json: commands from onboard and the stack from detect_stack, nothing written
-        p = make(base, "node", {"package.json": NODE, "package-lock.json": "{}"})
+        # R-1 --json: commands from onboard and the stack from the lockfile, nothing written
+        p = make(base, "node", {"package.json": NODE, "package-lock.json": LOCK})
         r = run(p, "--json")
         try:
             k = json.loads(r.stdout)
@@ -89,7 +98,7 @@ def main() -> int:
             k = {}
         check(k.get("commands", {}).get("test", {}).get("command") == "npm test", f"R-1: test command: {r.stdout}{r.stderr}")
         check([s.get("technology") for s in k.get("stack", [])] == ["React"]
-              and k["stack"][0].get("version") == "19.1.0", f"R-1: stack from detect_stack: {k.get('stack')}")
+              and k["stack"][0].get("version") == "19.1.0", f"R-1: stack from the lockfile: {k.get('stack')}")
         check(not (p / ".claude" / "repo").exists(), "R-1: --json writes nothing")
 
         # R-2 --dry-run: the proposal names the repo files, writes nothing
@@ -112,7 +121,7 @@ def main() -> int:
         check("React 19.1.0" in index and "./verify.sh" in index and "repo-stack" in index,
               f"R-3: index.md names the stack, the verification command and the repo skills: {index}")
         skill = read(p / ".claude" / "skills" / "repo-stack" / "SKILL.md")
-        check(skill.startswith("---\nname: repo-stack\ndescription: ") and "| React | 19.1.0 |" in skill,
+        check(skill.startswith("---\nname: repo-stack\ndescription: ") and "| React | 19.1.0 | ui-framework |" in skill,
               f"R-3: repo-stack is a skill with the versions: {skill[:300]}")
         k = json.loads(read(p / ".claude" / "repo" / "knowledge.json") or "{}")
         written = k.get("files", {})
@@ -125,7 +134,9 @@ def main() -> int:
         check((p / "verify.sh").is_file() and (p / ".claude" / "quality-gate.json").is_file(),
               "R-3: verify.sh and the quality gate as tf onboard wrote them")
         check((p / ".tf" / "config" / "config.yaml").is_file(), "R-3: the .tf/ skeleton (former tf init)")
-        check(not (p / ".claude" / "skills" / "repo-recipes").exists(), "R-3: no dna output → no repo-recipes")
+        check(not (p / ".claude" / "skills" / "repo-recipes").exists() and not (p / ".claude/skills/repo-ui").exists(),
+              "R-3: no source files → no repo-recipes, no repo-ui")
+        check((p / ".claude" / "repo" / "code.json").is_file(), "R-3: the code facts in .claude/repo/code.json")
 
         # R-4 --refresh: an unchanged file follows the project, a file the human changed is kept
         own = p / ".claude" / "skills" / "repo-stack" / "SKILL.md"
@@ -133,6 +144,7 @@ def main() -> int:
         mine, verify_before = sha(own), sha(p / "verify.sh")
         pkg = {**NODE, "dependencies": {"react": "^19.2.0"}, "scripts": {**NODE["scripts"], "build": "vite build"}}
         (p / "package.json").write_text(json.dumps(pkg), encoding="utf-8")
+        (p / "package-lock.json").write_text(lock(react="19.2.0"), encoding="utf-8")
         r = run(p, "--refresh")
         check(r.returncode == 0, f"R-4: --refresh exits 0: {r.stdout}{r.stderr}")
         check(sha(own) == mine, "R-4: the skill the human changed is not overwritten")
@@ -145,30 +157,24 @@ def main() -> int:
         check(k["files"][".claude/skills/repo-stack/SKILL.md"] != mine,
               "R-4: the checksum of a kept file stays the one tf init wrote (a later run still sees the human's change)")
 
-        # R-5 the add-ons' output (`provides.knowledge` in addon.yaml) → repo-recipes, repo-ui;
-        # gone output → the skill goes (if unchanged). The core knows no add-on by name: two made-up ones here.
-        know = {"name": "know", "version": "1.0.0", "contract": 1, "provides": {"knowledge": {
-            "docs": "out/docs.md", "recipes": "out/exemplars.md", "ui": "out/ui.md", "escape": "../../../x.md"}}}
-        agreed = {"name": "agreed", "version": "1.0.0", "contract": 1,
-                  "provides": {"knowledge": {"ui": "out/other-ui.md"}}}
-        p = make(base, "addons", {"package.json": NODE, ".tf/addons/know/addon.yaml": know,
-                                  ".tf/addons/know/out/exemplars.md": "# Exemplars\n", ".tf/addons/know/out/ui.md": "# UI\n",
-                                  ".tf/addons/know/out/docs.md": "# Docs\n", ".tf/addons/agreed/addon.yaml": agreed,
-                                  ".tf/addons/agreed/out/INDEX.md": "# Standards\n",
-                                  ".tf/addons/agreed/out/other-ui.md": "# Other\n"})
+        # R-5 the code itself → repo-recipes (exemplar files), repo-ui (+ catalog.md, rules/repo/ui.md);
+        # no UI code any more → repo-ui and its rule go (when unchanged)
+        p = make(base, "ui", UI)
         run(p, "--yes")
-        for name, path in (("repo-recipes", ".tf/addons/know/out/exemplars.md"),
-                           ("repo-ui", ".tf/addons/agreed/out/other-ui.md")):
-            text = read(p / ".claude" / "skills" / name / "SKILL.md")
-            check(text.startswith(f"---\nname: {name}\ndescription: ") and path in text,
-                  f"R-5: {name} points to {path}: {text[:200]}")
-        check(".tf/addons/know/out/docs.md" in read(p / ".claude/skills/repo-stack/SKILL.md"),
-              "R-5: repo-stack points to the documentation of these versions")
-        check(not (p / ".claude" / "skills" / "repo-escape").exists(), "R-5: an unknown kind gets no skill")
-        (p / ".tf/addons/agreed/out/other-ui.md").unlink()
-        (p / ".tf/addons/know/out/ui.md").unlink()
+        recipes = read(p / ".claude" / "skills" / "repo-recipes" / "SKILL.md")
+        check(recipes.startswith("---\nname: repo-recipes\ndescription: ") and "src/" in recipes,
+              f"R-5: repo-recipes names exemplar files: {recipes[:400]}")
+        ui = read(p / ".claude" / "skills" / "repo-ui" / "SKILL.md")
+        check(ui.startswith("---\nname: repo-ui\ndescription: ") and "catalog.md" in ui, f"R-5: repo-ui: {ui[:300]}")
+        check("Button" in read(p / ".claude" / "skills" / "repo-ui" / "catalog.md"), "R-5: the catalog lists Button")
+        check((p / ".claude" / "rules" / "repo" / "ui.md").is_file(), "R-5: the short UI rule in .claude/rules/repo/")
+        check("repo-ui" in read(p / ".claude/rules/repo/index.md"), "R-5: index.md lists repo-ui")
+        for f in ("src/components/Card.tsx", "src/pages/Orders.tsx", "src/pages/Invoices.tsx"):
+            (p / f).unlink()
+        (p / "package.json").write_text(json.dumps(NODE), encoding="utf-8")
+        (p / "package-lock.json").write_text(LOCK, encoding="utf-8")
         r = run(p, "--refresh")
-        check(not (p / ".claude" / "skills" / "repo-ui").exists(), f"R-5: no UI output → repo-ui removed: {r.stdout}")
+        check(not (p / ".claude" / "skills" / "repo-ui").exists(), f"R-5: no UI code → repo-ui removed: {r.stdout}")
         k = json.loads(read(p / ".claude" / "repo" / "knowledge.json"))
         check(".claude/skills/repo-ui/SKILL.md" not in k["files"], "R-5: a removed file leaves knowledge.json")
         check("repo-ui" not in read(p / ".claude/rules/repo/index.md"), "R-5: index.md no longer lists repo-ui")
@@ -208,15 +214,16 @@ def main() -> int:
         # R-9 each step says what it does (stderr, so --json stays clean), in the order it runs
         p = make(base, "steps", {"package.json": NODE})
         r = run(p, "--yes")
-        steps = ["Collecting commands and readiness", "Collecting stack and versions", "Writing project setup",
+        steps = ["Collecting commands and readiness", "Reading the code", "Writing project setup",
                  "Writing repository knowledge"]
         at = [r.stderr.find(s) for s in steps]
         check(all(i >= 0 for i in at) and at == sorted(at), f"R-9: --yes announces its steps in order: {r.stderr}")
         r = run(p, "--json")
-        check(r.stderr.count("Collecting") >= 2 and json.loads(r.stdout or "{}").get("contract") == 1,
+        check("Collecting commands" in r.stderr and "Reading the code" in r.stderr
+              and json.loads(r.stdout or "{}").get("contract") == 1,
               f"R-9: --json announces the steps on stderr, stdout stays JSON: {r.stderr}")
         r = run(p, "--refresh")
-        check("Collecting stack and versions" in r.stderr and "Writing repository knowledge" in r.stderr
+        check("Reading the code" in r.stderr and "Writing repository knowledge" in r.stderr
               and "Writing project setup" not in r.stderr, f"R-9: --refresh announces only its own steps: {r.stderr}")
 
     for f in fails:

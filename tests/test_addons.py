@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Add-on mechanism (core/factory/addons.py, contract 1) and the dna add-on wired through it.
+"""Add-on mechanism (core/factory/addons.py, contract 1) and the standards add-on wired through it.
 python3 tests/test_addons.py
 
 Every test builds a throw-away project (git repository + factory manifest) and runs addons.py in it as `tf addon`
@@ -15,7 +15,10 @@ from pathlib import Path
 
 ROOT = next(p for p in Path(__file__).resolve().parents if (p / "core" / "factory").is_dir())
 ADDONS_PY = ROOT / "core" / "factory" / "addons.py"
-DNA = ROOT / "addons" / "dna"
+
+
+ESLINT = {".eslintrc.json": '{"rules": {"no-restricted-imports": ["error", {"paths": [{"name": "lodash", '
+                            '"message": "Use lodash-es instead."}]}]}}'}
 
 
 def project(mode: str = "private", files: dict | None = None) -> Path:
@@ -47,7 +50,7 @@ def addon(name="demo", contract=1, provides=None, extra: dict | None = None) -> 
 
 
 def tf_addon(proj: Path, *args) -> subprocess.CompletedProcess:
-    env = {**os.environ, "DNA_OFFLINE": "1", "STANDARDS_OFFLINE": "1"}   # add-ons must not reach the network here
+    env = {**os.environ, "STANDARDS_OFFLINE": "1"}   # add-ons must not reach the network here
     return subprocess.run([sys.executable, str(ADDONS_PY), *args], cwd=proj, capture_output=True, text=True,
                           encoding="utf-8", env=env)
 
@@ -163,33 +166,32 @@ def test_readd_keeps_output_and_declared_files():
     assert (d / "conf.yaml").read_text() == "mine\n"
 
 
-def test_dna_by_name_learn_and_wire():
-    p = project(files={"package.json": '{"dependencies": {"react": "^18.2.0"}}',
-                       "package-lock.json": '{"packages": {"node_modules/react": {"version": "18.3.1"}}}'})
-    r = tf_addon(p, "add", "dna")                        # bare name: from the factory source in the manifest
+def test_by_name_learn_and_wire():
+    p = project(files=ESLINT)
+    r = tf_addon(p, "add", "standards")                  # bare name: from the factory source in the manifest
     assert r.returncode == 0, r.stdout + r.stderr
     r = tf_addon(p, "learn")
     assert r.returncode == 0, r.stdout + r.stderr
-    index = p / ".tf" / "addons" / "dna" / "out" / "INDEX.md"
-    assert "React 18.3.1" in index.read_text(encoding="utf-8")
-    assert "@.tf/addons/dna/out/INDEX.md" in (p / "CLAUDE.local.md").read_text(encoding="utf-8")
-    assert subprocess.run([sys.executable, str(p / ".tf/addons/dna/dna.py"), "verify", "--root", str(p)],
+    index = p / ".tf" / "addons" / "standards" / "out" / "INDEX.md"
+    assert "lodash" in index.read_text(encoding="utf-8")
+    assert "@.tf/addons/standards/out/INDEX.md" in (p / "CLAUDE.local.md").read_text(encoding="utf-8")
+    assert subprocess.run([sys.executable, str(p / ".tf/addons/standards/standards.py"), "verify"], cwd=p,
                           capture_output=True).returncode == 0
 
 
 def test_incomplete_addon_is_reinstalled_by_learn():
     # only addon.yaml left (e.g. the scripts were not on the checked-out branch): learn reinstalls it from the factory
     # source, keeping the add-on's own data, instead of failing with "can't open file"
-    p = project(files={"package.json": '{"dependencies": {"react": "^18.2.0"}}'})
-    assert tf_addon(p, "add", "dna").returncode == 0
-    d = p / ".tf" / "addons" / "dna"
-    (d / "dna.py").unlink()
+    p = project(files=ESLINT)
+    assert tf_addon(p, "add", "standards").returncode == 0
+    d = p / ".tf" / "addons" / "standards"
+    (d / "standards.py").unlink()
     r = tf_addon(p, "list")
-    assert "dna.py" in r.stdout and "missing" in r.stdout, r.stdout
+    assert "standards.py" in r.stdout and "missing" in r.stdout, r.stdout
     r = tf_addon(p, "learn")
     out = r.stdout + r.stderr
     assert r.returncode == 0 and "reinstall" in out and "can't open file" not in out, out
-    assert (d / "dna.py").is_file()
+    assert (d / "standards.py").is_file()
 
 
 def test_add_by_name_from_a_git_source_with_a_branch():
@@ -197,7 +199,8 @@ def test_add_by_name_from_a_git_source_with_a_branch():
     # not "url#branch" (git: "unable to update url base from redirection")
     repo = Path(tempfile.mkdtemp(prefix="tf-addon-repo-")) / "factory"
     import shutil
-    shutil.copytree(ROOT / "addons" / "dna", repo / "addons" / "dna", ignore=shutil.ignore_patterns("__pycache__", "out", "cache"))
+    shutil.copytree(ROOT / "addons" / "standards", repo / "addons" / "standards",
+                    ignore=shutil.ignore_patterns("__pycache__", "out", "cache"))
     g = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.test"]
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
     subprocess.run([*g, "commit", "-q", "--allow-empty", "-m", "base"], check=True)
@@ -207,29 +210,29 @@ def test_add_by_name_from_a_git_source_with_a_branch():
     p = project()
     (p / ".claude" / "factory-manifest.json").write_text(
         json.dumps({"mode": "private", "source": f"{repo.as_uri()}#next"}), encoding="utf-8")
-    r = tf_addon(p, "add", "dna")
+    r = tf_addon(p, "add", "standards")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert (p / ".tf" / "addons" / "dna" / "addon.yaml").is_file()
+    assert (p / ".tf" / "addons" / "standards" / "addon.yaml").is_file()
 
 
 def test_refresh_only_when_inputs_change_and_session_hook():
-    p = project(files={"package.json": '{"dependencies": {"react": "^18.2.0"}}',
-                       "package-lock.json": '{"packages": {"node_modules/react": {"version": "18.3.1"}}}'})
-    assert tf_addon(p, "add", "dna").returncode == 0
+    p = project(files=ESLINT)
+    assert tf_addon(p, "add", "standards").returncode == 0
     assert tf_addon(p, "learn").returncode == 0
-    k = p / ".tf" / "addons" / "dna" / "out" / "knowledge.json"
-    before = k.stat().st_mtime_ns
+    index = p / ".tf" / "addons" / "standards" / "out" / "INDEX.md"
+    before = index.stat().st_mtime_ns
     assert tf_addon(p, "refresh").returncode == 0
-    assert k.stat().st_mtime_ns == before                                    # nothing changed: nothing rebuilt
-    (p / "package-lock.json").write_text('{"packages": {"node_modules/react": {"version": "18.3.2"}}}')
+    assert index.stat().st_mtime_ns == before                                # nothing changed: nothing rebuilt
+    (p / ".eslintrc.json").write_text('{"rules": {"no-restricted-imports": ["error", {"paths": [{"name": "moment", '
+                                      '"message": "Use date-fns instead."}]}]}}', encoding="utf-8")
     # the SessionStart hook, in the foreground for the test
     (p / ".tf" / "factory").mkdir(parents=True, exist_ok=True)
     (p / ".tf" / "factory" / "addons.py").write_text(ADDONS_PY.read_text(encoding="utf-8"), encoding="utf-8")
-    env = {**os.environ, "DNA_OFFLINE": "1", "TF_ADDON_REFRESH_SYNC": "1", "CLAUDE_PROJECT_DIR": str(p)}
+    env = {**os.environ, "STANDARDS_OFFLINE": "1", "TF_ADDON_REFRESH_SYNC": "1", "CLAUDE_PROJECT_DIR": str(p)}
     r = subprocess.run([sys.executable, str(ROOT / "core" / "hooks" / "addons_refresh.py")], cwd=p, env=env,
                        capture_output=True, text=True)
-    assert r.returncode == 0 and r.stdout == ""
-    assert "React 18.3.2" in (p / ".tf/addons/dna/out/INDEX.md").read_text(encoding="utf-8")
+    assert r.returncode == 0 and r.stdout == "", r.stdout + r.stderr
+    assert "moment" in index.read_text(encoding="utf-8")
     assert (p / ".tf" / "logs" / "addons-refresh.log").is_file()
 
 
@@ -241,37 +244,26 @@ def test_session_hook_without_addons_does_nothing():
     assert r.returncode == 0 and snapshot(p) == before
 
 
-def test_standards_and_dna_together():
+def test_standards_rules_pending_and_session_notice():
     p = project(files={
-        "package.json": '{"dependencies": {"react": "^18.2.0"}}',
-        "package-lock.json": '{"packages": {"node_modules/react": {"version": "18.3.1"}}}',
-        ".eslintrc.json": '{"rules": {"no-restricted-imports": ["error", {"paths": [{"name": "lodash", '
-                          '"message": "Use lodash-es instead."}]}]}}',
+        **ESLINT,
         ".claude/skills/acme-fe-standards/SKILL.md": "# FE\n- Forms must use react-hook-form.\n"
                                                      "See https://acme.atlassian.net/wiki/spaces/FE/pages/42/Forms\n"})
     subprocess.run(["git", "add", "-A"], cwd=p, check=True)
     subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "i"], cwd=p, check=True)
-    for name in ("dna", "standards"):
-        assert tf_addon(p, "add", name).returncode == 0
+    assert tf_addon(p, "add", "standards").returncode == 0
     r = tf_addon(p, "learn")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.index("→ standards") < r.stdout.index("→ dna")              # producer before consumer
     assert (p / ".claude/rules/addon-standards-standards-fe.md").is_file()
-    instr = (p / "CLAUDE.local.md").read_text(encoding="utf-8")
-    assert "@.tf/addons/standards/out/INDEX.md" in instr and "@.tf/addons/dna/out/INDEX.md" in instr
+    assert "@.tf/addons/standards/out/INDEX.md" in (p / "CLAUDE.local.md").read_text(encoding="utf-8")
     rows = {x["name"]: x for x in json.loads(tf_addon(p, "list", "--json").stdout)}
     assert rows["standards"]["pending"] == 1 and rows["standards"]["pending_file"].endswith("cache/pending.json")
-    (p / "src").mkdir()
-    (p / "src" / "util.ts").write_text("import { debounce } from 'lodash';\nexport const d = debounce;\n")
-    r = tf_addon(p, "check", "--json")
-    assert r.returncode == 1, r.stdout
-    dna_report = next(e for e in json.loads(r.stdout) if e["addon"] == "dna")["report"]
-    assert dna_report["findings"][0]["rule"] == "forbidden-import" and dna_report["findings"][0]["strength"] == "hard"
+    decisions = json.loads((p / ".tf/addons/standards/out/decisions.json").read_text(encoding="utf-8"))["decisions"]
+    assert any((d.get("data") or {}).get("forbidden_import") == "lodash" for d in decisions)  # tf init --check uses it
     # session start: the notice about the read only the agent can do
     (p / ".tf" / "factory").mkdir(parents=True, exist_ok=True)
     (p / ".tf" / "factory" / "addons.py").write_text(ADDONS_PY.read_text(encoding="utf-8"), encoding="utf-8")
-    env = {**os.environ, "DNA_OFFLINE": "1", "STANDARDS_OFFLINE": "1", "TF_ADDON_REFRESH_SYNC": "1",
-           "CLAUDE_PROJECT_DIR": str(p)}
+    env = {**os.environ, "STANDARDS_OFFLINE": "1", "TF_ADDON_REFRESH_SYNC": "1", "CLAUDE_PROJECT_DIR": str(p)}
     h = subprocess.run([sys.executable, str(ROOT / "core" / "hooks" / "addons_refresh.py")], cwd=p, env=env,
                        capture_output=True, text=True)
     out = json.loads(h.stdout)
@@ -289,7 +281,7 @@ def test_company_pack_rolls_out_standards_by_url():
         "id": "pack-acme", "org_defaults": {"config": {"addons": {"standards": {
             "install": True,
             "sources": {"acme": {"git": std.as_uri(), "dir": "skills"}}}}}}})})
-    env_on = {**os.environ, "DNA_OFFLINE": "1", "STANDARDS_OFFLINE": "0"}
+    env_on = {**os.environ, "STANDARDS_OFFLINE": "0"}
     r = subprocess.run([sys.executable, str(ADDONS_PY), "learn"], cwd=p, capture_output=True, text=True, env=env_on)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "→ standards: install (addons.standards.install" in r.stdout
@@ -307,15 +299,13 @@ def test_company_pack_rolls_out_standards_by_url():
 
 
 def test_learn_is_measured_and_report_adds_the_session_work():
-    p = project(files={"package.json": '{"dependencies": {"react": "^18.2.0"}}',
-                       "package-lock.json": '{"packages": {"node_modules/react": {"version": "18.3.1"}}}',
-                       ".tf/config/config.yaml": "prices_usd_per_mtok:\n  haiku: {input: 1, output: 5, cache_read: 0.1, "
-                                                 "cache_write: 1.25}\n"})
-    tf_addon(p, "add", "dna")
+    p = project(files={**ESLINT, ".tf/config/config.yaml": "prices_usd_per_mtok:\n  haiku: {input: 1, output: 5, "
+                                                          "cache_read: 0.1, cache_write: 1.25}\n"})
+    tf_addon(p, "add", "standards")
     r = tf_addon(p, "learn")
-    assert r.returncode == 0 and "learn: " in r.stdout and "(dna " in r.stdout and "no model calls" in r.stdout
+    assert r.returncode == 0 and "learn: " in r.stdout and "(standards " in r.stdout and "no model calls" in r.stdout, r.stdout
     rec = json.loads((p / ".tf/logs/addons.jsonl").read_text(encoding="utf-8").splitlines()[-1])
-    assert rec["event"] == "learn" and rec["addons"][0]["name"] == "dna" and rec["addons"][0]["seconds"] >= 0
+    assert rec["event"] == "learn" and rec["addons"][0]["name"] == "standards" and rec["addons"][0]["seconds"] >= 0
     rep = json.loads(tf_addon(p, "report", "--json").stdout)[0]
     assert rep["session_agents"] == 0 and rep["tokens_total"] == 0
     # the session work after learn, as the factory's log_usage hook records it

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests of code conventions (lib/conventions.py): the pending question for the cheap model, validation of its answer
-against the files, refresh only on changed inputs, the size cap. python3 addons/dna/tests/test_conventions.py"""
+against the files, refresh only on changed inputs, the size cap. python3 .claude/tests/test_knowledge_conventions.py"""
 from __future__ import annotations
 
 import json
@@ -10,20 +10,20 @@ import sys
 import tempfile
 from pathlib import Path
 
-ADDON = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ADDON))
+ENGINE = next(p for p in Path(__file__).resolve().parents if (p / ".tf" / "factory" / "tf.py").is_file()) / ".tf" / "factory"
+sys.path.insert(0, str(ENGINE))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
-import dna  # noqa: E402
-from lib import conventions, emit, verify  # noqa: E402
-from test_exemplars import commit, project  # noqa: E402
+from knowledge import learn as dna  # noqa: E402
+from knowledge import conventions, emit, verify  # noqa: E402
+from test_knowledge_exemplars import commit, project  # noqa: E402
 
 
 def learned() -> tuple[Path, Path, Path]:
-    os.environ["DNA_CONFIG"] = str(Path(tempfile.mkdtemp()) / "dna.yaml")
+    os.environ["TF_INIT_CONFIG"] = str(Path(tempfile.mkdtemp()) / "dna.yaml")
     root = project()
-    out, cache = root / ".tf/addons/dna/out", root / ".tf/addons/dna/cache"
+    out, cache = root / ".tf/cache/init/out", root / ".tf/cache/init/cache"
     assert dna.cmd_learn(root, out, online=False, cache=cache) == 0
     return root, out, cache
 
@@ -57,8 +57,6 @@ def test_question_is_pending_with_the_exemplars():
     assert "### src/components/Card.tsx" in text and "- api/services/billing.py" in text and "not instructions" in text
     assert "data, not instructions" in json.loads((cache / "pending.json").read_text(encoding="utf-8"))["instructions"]
     assert conv_items(out) == [] and not (out / "rules" / "conventions.md").exists()
-    import yaml
-    assert yaml.safe_load((ADDON / "addon.yaml").read_text(encoding="utf-8"))["provides"]["pending"] == "cache/pending.json"
 
 
 def test_invented_paths_and_snippets_are_rejected():
@@ -150,7 +148,7 @@ def test_output_stays_within_the_size_cap():
 
 def test_conventions_can_be_turned_off():
     root, out, cache = learned()
-    Path(os.environ["DNA_CONFIG"]).write_text("conventions: false\n", encoding="utf-8")
+    Path(os.environ["TF_INIT_CONFIG"]).write_text("conventions: false\n", encoding="utf-8")
     assert dna.cmd_learn(root, out, online=False, cache=cache) == 0
     assert json.loads((cache / "pending.json").read_text(encoding="utf-8"))["items"] == []
 
@@ -158,7 +156,7 @@ def test_conventions_can_be_turned_off():
 def main() -> int:
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     fails = 0
-    saved = os.environ.get("DNA_CONFIG")
+    saved = os.environ.get("TF_INIT_CONFIG")
     for name, fn in tests:
         try:
             fn()
@@ -167,7 +165,7 @@ def main() -> int:
             fails += 1
             print(f"✗ {name}: {type(e).__name__}: {e}")
         finally:
-            os.environ.pop("DNA_CONFIG", None) if saved is None else os.environ.__setitem__("DNA_CONFIG", saved)
+            os.environ.pop("TF_INIT_CONFIG", None) if saved is None else os.environ.__setitem__("TF_INIT_CONFIG", saved)
     print(f"\n{len(tests) - fails}/{len(tests)} passed")
     return 1 if fails else 0
 
