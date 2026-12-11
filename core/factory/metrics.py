@@ -15,6 +15,13 @@ Counts from git (main line, `--first-parent`, without `chore(release)` and rever
   including the pre-19.0.0 Polish ones in old commits, counts as unknown);
 - token cost from `.tf/logs/usage.jsonl` (price list `prices_usd_per_mtok`) and the cost of an accepted change — without human labor;
 - from PR history (`gh pr list`, when available): median time from PR opening to merge and the number of commits per PR.
+- plan review (`.tf/runs/<KEY>/run.json` waits and revisions, the consent in `task.json`): plans approved by a human,
+  the share without a revision, the median from the first Checkpoint to consent; many plans, none revised, approved
+  within minutes → a "rubber stamp" note;
+- cost by phase: subagent records of `usage.jsonl` by the phase of the run they fall into (specification and plan,
+  building, closing; plan revisions); the main thread has one record per session and is shown unsplit;
+- lines changed again within 14 days: of the lines a change added, the share the main line changed or deleted within
+  14 days (`git diff -U0`, renames followed) — per change, the median and the highest five.
 The number of changes by itself is not a goal — it is easy to inflate. Report: `.tf/reports/metrics.md` and `metrics.json`.
 
 `--after-update` (step H29, decision D13): the latest copy in `.tf/backup/` marks the moment of the factory update
@@ -282,6 +289,178 @@ def tool_failures(repo: Path, start: datetime, end: datetime) -> dict:
     return {"runs": runs, "calls": calls, "errors": errors, "top": top}
 
 
+STAMP_MIN_PLANS, STAMP_NO_REVISION, STAMP_MEDIAN_H = 5, 0.9, 5 / 60
+CHURN_DAYS = 14
+
+
+def task_runs(repo: Path) -> list[dict]:
+    """The tasks' runs (`.tf/runs/<KEY>/run.json` + the plan consent from `task.json`): start, the first Checkpoint (a wait
+    for the plan consent), consent, revisions, the last slice commit and the last timeline stamp."""
+    out = []
+    for f in sorted((repo / ".tf" / "runs").glob("*/run.json")):
+        try:
+            meta = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(meta, dict) or not meta.get("key"):
+            continue
+        started = _parse(str(meta.get("started_at") or ""))
+        waits = [_parse(str(w.get("from") or "")) for w in meta.get("waits") or []
+                 if isinstance(w, dict) and w.get("needs") == "plan"]
+        if meta.get("stage") == "needs" and meta.get("needs") == "plan":
+            waits.append(_parse(str(meta.get("needs_at") or "")))
+        waits = [w for w in waits if w]
+        approved = None
+        try:
+            task = json.loads((repo / str(meta.get("task_dir") or "") / "task.json").read_text(encoding="utf-8"))
+            ver = ((task.get("artifacts") or {}).get("plan.md") or {}).get("verified") or []
+            approved = _parse(str(ver[-1].get("at") or "")) if ver and isinstance(ver[-1], dict) else None
+        except (OSError, ValueError, AttributeError):
+            pass
+        tl = [e for e in meta.get("timeline") or [] if isinstance(e, dict)]
+        stamps = [t for t in (_parse(str(e.get("at") or "")) for e in tl) if t]
+        commits = [t for t in (_parse(str(e.get("at") or "")) for e in tl
+                               if e.get("step") == "commit" and e.get("state") == "pass" and e.get("slice") != "PR") if t]
+        ends = stamps + ([_parse(str(meta.get("updated_at") or ""))] if meta.get("updated_at") else [])
+        out.append({"key": meta["key"], "started": started, "checkpoint": min(waits) if waits else None,
+                    "approved": approved, "revisions": len([r for r in meta.get("revisions") or [] if isinstance(r, dict)]),
+                    "slices_end": max(commits) if commits else None,
+                    "end": max([e for e in ends if e] or [started]) if started else None})
+    return out
+
+
+def plan_review(runs: list[dict], start: datetime, end: datetime) -> dict:
+    """Point 9: the plans a human approved in the window — the share without a revision and the median time from the first
+    Checkpoint to consent. Many plans, none revised, approved within minutes → the review may be a rubber stamp."""
+    mine = [r for r in runs if r.get("approved") and start < r["approved"] <= end]
+    clean = [r for r in mine if not r.get("revisions")]
+    hours = [(r["approved"] - r["checkpoint"]).total_seconds() / 3600 for r in mine
+             if r.get("checkpoint") and r["checkpoint"] <= r["approved"]]
+    rate = len(clean) / len(mine) if mine else None
+    median = round(statistics.median(hours), 2) if hours else None
+    stamp = bool(len(mine) >= STAMP_MIN_PLANS and rate is not None and rate >= STAMP_NO_REVISION
+                 and hours and statistics.median(hours) < STAMP_MEDIAN_H)
+    return {"plans": len(mine), "no_revision": len(clean), "no_revision_rate": rate, "approve_median_h": median,
+            "stamp": stamp}
+
+
+def phase_cost(runs: list[dict], usage: list[dict] | None, prices: dict, start: datetime, end: datetime) -> dict | None:
+    """Point 11: subagent cost (a `SubagentStop` record, at the subagent's end) by the phase of the run it falls into:
+    specification and plan (until the plan consent), building (until the last slice commit), closing (until the last
+    stamp). The main thread has one record per session (`SessionEnd`) — its cost is not split. `revisions`: the cost
+    between the first Checkpoint and consent in runs with a revision."""
+    if usage is None:
+        return None
+    rc = _cost_module().record_cost
+    out = dict.fromkeys(("spec_plan", "build", "close", "outside_tasks", "main_thread", "revisions"), 0.0)
+    for u in usage:
+        ts = _parse(u.get("ts") or "")
+        if not ts or not (start < ts <= end):
+            continue
+        cost = rc(u, prices) or 0.0
+        if u.get("event") != "SubagentStop":
+            out["main_thread"] += cost
+            continue
+        run = next((r for r in runs if r.get("started") and r.get("end") and r["started"] <= ts <= r["end"]), None)
+        if run is None:
+            out["outside_tasks"] += cost
+            continue
+        plan_end = run.get("approved") or run.get("slices_end") or run["end"]
+        if ts <= plan_end:
+            out["spec_plan"] += cost
+            if run.get("revisions") and run.get("checkpoint") and ts >= run["checkpoint"]:
+                out["revisions"] += cost
+        elif run.get("slices_end") and ts <= run["slices_end"]:
+            out["build"] += cost
+        else:
+            out["close"] += cost
+    return out
+
+
+def _git(repo: Path, *args: str) -> str | None:
+    try:
+        r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def _lines(repo: Path, a: str, b: str, side: str, paths: list[str] | None = None) -> dict[str, set[int]]:
+    """From `git diff -U0 -M a b [-- paths]`: the line numbers added in `b` (side "+", by the new path) or removed from
+    `a` (side "-", by the old path; a deleted file — all its lines). Binary files have no hunks."""
+    out = _git(repo, "-c", "core.quotePath=false", "diff", "-U0", "-M", "--no-color", "--no-ext-diff", a, b,
+               *(["--", *paths] if paths is not None else [])) or ""
+    res: dict[str, set[int]] = {}
+    old = new = None
+    for ln in out.splitlines():
+        if ln.startswith("--- "):
+            old = None if ln[4:] == "/dev/null" else ln[6:]
+        elif ln.startswith("+++ "):
+            new = None if ln[4:] == "/dev/null" else ln[6:]
+        elif ln.startswith("@@"):
+            m = HUNK.match(ln)
+            if not m:
+                continue
+            start, count, path = ((int(m.group(3)), m.group(4), new) if side == "+" else (int(m.group(1)), m.group(2), old))
+            n = 1 if count is None else int(count)
+            if path and n:
+                res.setdefault(path, set()).update(range(start, start + n))
+    return res
+
+
+def _removed(repo: Path, sha: str, later: str, added: dict[str, set[int]]) -> dict[str, set[int]]:
+    """The lines of the change's files removed by `later` — the diff limited to those files (the whole tree is slow on a
+    long history). A file that looks deleted is checked for a rename (name-status of the added files only)."""
+    removed = _lines(repo, sha, later, "-", sorted(added))
+    gone = [p for p, v in added.items() if v and len(removed.get(p, ())) and
+            not (_git(repo, "cat-file", "-e", f"{later}:{p}") is not None)]
+    if gone:
+        new = (_git(repo, "-c", "core.quotePath=false", "diff", "--no-renames", "--name-only", "--diff-filter=A", sha, later) or "").split("\n")
+        status = (_git(repo, "-c", "core.quotePath=false", "diff", "--name-status", "-z", "-M", sha, later, "--",
+                       *gone, *[n for n in new if n]) or "").split("\0")
+        renamed = {status[i + 1]: status[i + 2] for i in range(len(status) - 2) if status[i].startswith("R")}
+        for p in gone:
+            if p in renamed:
+                removed[p] = _lines(repo, sha, later, "-", [p, renamed[p]]).get(p, set())
+    return removed
+
+
+def churn(repo: Path, log: list[dict], start: datetime, end: datetime, now: datetime, days: int = CHURN_DAYS) -> dict:
+    """Point 16: of the lines a change added, how many were changed again (or deleted) within `days` days: the lines it
+    added (`git diff -U0` against its first parent) that the diff from it to the last main-line commit at most `days` days
+    later removes or replaces (a rename is followed, `-M`). Changes younger than `days` are pending."""
+    limit = timedelta(days=days)
+    changes = [c for c in log if start < c["ts"] <= end and not RELEASE.match(c["subject"])
+               and not REVERT_SUBJECT.match(c["subject"])]
+    pending = [c for c in changes if now - c["ts"] < limit]
+    rows = []
+    for c in changes:
+        if c in pending:
+            continue
+        parent = (_git(repo, "rev-parse", "--verify", "-q", f"{c['sha']}^1") or "").strip()
+        base = parent or (_git(repo, "hash-object", "-t", "tree", "/dev/null") or "").strip()
+        added = _lines(repo, base, c["sha"], "+") if base else {}
+        total = sum(len(v) for v in added.values())
+        if not total:
+            continue
+        later = next((x for x in log if x["ts"] <= c["ts"] + limit), c)     # the log is newest first
+        removed = _removed(repo, c["sha"], later["sha"], added) if later["sha"] != c["sha"] else {}
+        changed = sum(len(v & removed.get(p, set())) for p, v in added.items())
+        kept = total - changed
+        rows.append({"sha": c["sha"][:12], "subject": c["subject"][:80], "added": total, "churned": total - kept,
+                     "rate": round((total - kept) / total, 4)})
+    added_all = sum(r["added"] for r in rows)
+    churned = sum(r["churned"] for r in rows)
+    return {"days": days, "changes": len(rows), "pending": len(pending), "added": added_all, "churned": churned,
+            "rate": churned / added_all if added_all else None,
+            "median": round(statistics.median(r["rate"] for r in rows), 4) if rows else None,
+            "top": sorted(rows, key=lambda r: (-r["rate"], -r["churned"]))[:5]}
+
+
 def compute(repo: Path, now: datetime | None = None, weeks: int = 4, revert_days: int = 7, prices: dict | None = None,
             prs: list[dict] | None = None) -> dict:
     """The current window (the last `weeks` weeks) and the base window (`weeks` weeks earlier)."""
@@ -297,10 +476,16 @@ def compute(repo: Path, now: datetime | None = None, weeks: int = 4, revert_days
     usage = _usage(repo)
     span = timedelta(weeks=weeks)
     args = (reverts, now, revert_days, usage, prices, prs)
+    runs = task_runs(repo)
+    windows = {}
+    for name, (a, b) in (("current", (now - span, now)), ("baseline", (now - 2 * span, now - span))):
+        w = _window(commits, a, b, *args)
+        w["plan_review"] = plan_review(runs, a, b)
+        w["phase_cost"] = phase_cost(runs, usage, prices, a, b)
+        w["churn"] = churn(repo, log, a, b, now)
+        windows[name] = w
     return {"generated": now.isoformat(), "weeks": weeks, "revert_days": revert_days, "pr_history": bool(prs),
-            "current": _window(commits, now - span, now, *args),
-            "baseline": _window(commits, now - 2 * span, now - span, *args),
-            "tool_failures": tool_failures(repo, now - span, now)}
+            **windows, "tool_failures": tool_failures(repo, now - span, now)}
 
 
 def _fmt(v, kind: str) -> str:
@@ -313,6 +498,52 @@ def _fmt(v, kind: str) -> str:
     if kind == "h":
         return f"{v:.1f} h"
     return str(v)
+
+
+def _table(rows: list[tuple], cur: dict | None, base: dict | None) -> list[str]:
+    out = ["| Metric | Current | Baseline |", "|---|---|---|"]
+    return out + [f"| {label} | {_fmt((cur or {}).get(key), kind)} | {_fmt((base or {}).get(key), kind)} |"
+                  for label, key, kind in rows]
+
+
+def review_sections(cur: dict, base: dict) -> list[str]:
+    """The plan review (point 9), the cost by phase (point 11) and the lines changed again (point 16)."""
+    lines = ["", "## Plan review (Checkpoint → consent)", ""]
+    pc, pb = cur.get("plan_review") or {}, base.get("plan_review") or {}
+    if pc.get("plans") or pb.get("plans"):
+        lines += _table([("Plans approved by a human", "plans", "n"), ("Approved without a revision", "no_revision_rate", "pct"),
+                         ("Median time from the first Checkpoint to consent", "approve_median_h", "h")], pc, pb)
+        if pc.get("stamp"):
+            lines += ["", f"⚠ {pc['plans']} plans, {pc['no_revision_rate']:.0%} without a revision, consent within "
+                          f"{pc['approve_median_h'] * 60:.0f} min (median): the review may be a rubber stamp. Compare with "
+                          "the reverts and the `scope fail` rounds of the same tasks before you drop or shorten it."]
+    else:
+        lines.append("No plan approved by a human in either window (Auto runs have no consent).")
+    lines += ["", "## Cost by phase (subagents)", ""]
+    cc, cb = cur.get("phase_cost"), base.get("phase_cost")
+    if cc is None and cb is None:
+        lines.append("No `.tf/logs/usage.jsonl` — cost unknown.")
+    else:
+        lines += _table([("Specification and plan (until consent)", "spec_plan", "usd"), ("Building (slices)", "build", "usd"),
+                         ("Closing (after the last slice: PR rounds)", "close", "usd"),
+                         ("Of which plan revisions (first Checkpoint → consent)", "revisions", "usd"),
+                         ("Subagents outside a task's run", "outside_tasks", "usd"),
+                         ("The main thread (one record per session — not split by phase)", "main_thread", "usd")], cc, cb)
+    ch, chb = cur.get("churn") or {}, base.get("churn") or {}
+    days = ch.get("days") or CHURN_DAYS
+    lines += ["", f"## Lines changed again within {days} days", ""]
+    if ch.get("changes") or chb.get("changes"):
+        lines += _table([("Changes counted (older than the threshold)", "changes", "n"),
+                         ("Changes pending (younger)", "pending", "n"),
+                         ("Share of added lines changed again", "rate", "pct"),
+                         ("Median share per change", "median", "pct")], ch, chb)
+        if ch.get("top"):
+            lines += ["", "| Change (current window) | Added | Changed again | Share |", "|---|---|---|---|"]
+            lines += [f"| {r['subject'].replace('|', '/')} | {r['added']} | {r['churned']} | {r['rate']:.0%} |"
+                      for r in ch["top"]]
+    else:
+        lines.append(f"No change older than {days} days with added lines in either window.")
+    return lines
 
 
 def write_report(repo: Path, res: dict) -> Path:
@@ -341,6 +572,7 @@ def write_report(repo: Path, res: dict) -> Path:
     else:
         lines.append("No commits with `Rework-Cause:` — add the trailer to rework commits after review "
                      "(spec-gap, agent-error, requirement-change, unknown).")
+    lines += review_sections(cur, base)
     tf_ = res.get("tool_failures") or {}
     lines += ["", "## Failed tool calls in tasks (current window)", ""]
     if tf_.get("runs"):

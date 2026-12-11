@@ -299,6 +299,8 @@ bez `spec.md` (mała zmiana) nic nie dopisuje.
 
 ## 9. Przegląd zamiaru przed kodem — już jest; zostaje tylko pomiar
 
+**Zrobione 2026-12-11:** `metrics.py` (plan wykonania punktów 9, 11 i 16 pod punktem 16).
+
 ### Stan (sprawdzony w kodzie 2026-12-11; pierwsza wersja tego punktu wzięła się z błędu)
 Bez `--auto` `run_state.py plan` czeka na zgodę: blok `Checkpoint` złożony przez skrypt z plików zadania, pytanie
 z rekomendacją, zgoda → `run_state.py approve`, rewizja → `run_state.py revise … spec|plan --note "<słowa
@@ -337,6 +339,8 @@ Filtr szumu na atrapach komentarzy (bez sieci); `spec_check.py` przyjmuje źród
 komentarz z wstrzykniętym poleceniem nie zmienia planu, odrzucona decyzja trafia do „Odrzucone”.
 
 ## 11. Podział kosztu: specyfikacja i plan kontra budowanie
+
+**Zrobione 2026-12-11:** `metrics.py` (plan wykonania punktów 9, 11 i 16 pod punktem 16).
 
 SpecMine mierzy, ile tokenów idzie na fazę specyfikacji, a ile na budowanie; bez tego nie wiadomo, czy przegląd
 zamiaru (pkt 9) i żywa specyfikacja (pkt 8) się opłacają. Stan: `cost_stats.py` i `metrics.py` nie dzielą kosztu na
@@ -445,11 +449,43 @@ Testy: ewaluacja skilla (wysokie ryzyko → propozycja w planie; niskie → brak
 
 ## 16. Ponowne zmiany świeżego kodu
 
+**Zrobione 2026-12-11:** `metrics.py` (plan wykonania punktów 9, 11 i 16 pod punktem 16).
+
 `metrics.py` liczy zmianę przyjętą jako „scalona i bez revertu w 7 dni”. Wasowski radzi bramki na powielanie i
 ponowne zmiany (churn), SlopCodeBench (u Kokane) pokazuje, że kod agentów rośnie i komplikuje się z kolejnymi
 wymaganiami. Propozycja: `metrics.py` liczy odsetek linii z zadania zmienionych ponownie w ciągu 14 dni od merge
 (z `git log`/blame, bez sieci), per zadanie i medianę; wysoki wynik to sygnał do AN9 (przegląd przebiegów). Testy na
 atrapie repo z historią.
+
+### Plan wykonania punktów 9, 11 i 16 (2026-12-11, przed kodem)
+Pliki: `core/factory/metrics.py` (trzy funkcje liczące, wiersze raportu, pola w `metrics.json`),
+`core/tests/test_metrics.py` (M-9…M-11, atrapy `run.json`, `task.json`, `usage.jsonl` i repo z historią),
+docstring `metrics.py`. Kolejność: testy (czerwone) → kod → dokumentacja. Każda wartość liczona osobno dla okna
+bieżącego i bazowego, jak dotychczasowe; bez danych `—`, nie zero.
+- **Pkt 9 — przegląd planu.** Źródła: `.tf/runs/<KEY>/run.json` (`waits` z `needs: plan` = Checkpoint, `revisions`)
+  i `docs/project/changes/<KEY>/task.json` (zgoda: `artifacts["plan.md"].verified[-1].at`). Liczą się plany
+  zatwierdzone przez człowieka w oknie (czas zgody); przebiegi Auto nie mają zgody, więc nie wchodzą. Wynik: liczba
+  planów, odsetek bez rewizji, mediana godzin od pierwszego Checkpoint do zgody (z rewizjami włącznie — cały
+  przegląd). Uwaga w raporcie „przegląd może być pieczątką”, gdy planów ≥ 5, bez rewizji ≥ 90% i mediana < 5 min;
+  same liczby niczego nie blokują.
+- **Pkt 11 — koszt według faz. Zmiana kontraktu wobec propozycji:** `usage.jsonl` ma jeden wpis na zakończenie
+  subagenta (`SubagentStop`, czas zakończenia) i jeden na całą sesję (`SessionEnd`, czas końca sesji). Na fazy da się
+  więc rozdzielić tylko koszt subagentów; koszt głównego wątku idzie do osobnej pozycji „główny wątek (bez podziału
+  na fazy)”, zamiast udawać dokładność. Fazy przebiegu z `run.json`: specyfikacja i plan = od `started_at` do zgody
+  na plan (bez zgody — do pierwszego kawałka), budowanie = do ostatniego `commit` kawałka w `timeline`, zamknięcie =
+  do `finished_at`/ostatniego wpisu `timeline`. Wpis subagenta trafia do fazy przebiegu, w której przedziale leży
+  jego czas; poza przebiegami → „poza zadaniami”. Koszt rewizji = koszt subagentów między pierwszym Checkpoint a
+  zgodą w przebiegach z rewizją.
+- **Pkt 16 — ponowne zmiany.** Zmiana = commit głównej linii (jak dziś, bez wydań i revertów), starsza niż 14 dni
+  (młodsza jest „w toku” i nie wchodzi). Linie dodane: `git diff --numstat -M` względem pierwszego rodzica (pliki
+  binarne pominięte, przemianowania po nowej ścieżce). Linie, które przetrwały: `git blame --porcelain` w ostatnim
+  commicie głównej linii najpóźniej 14 dni po zmianie, przypisane do tej zmiany; plik usunięty = wszystkie zmienione.
+  **Zmiana w trakcie (wydajność):** blame per plik trwał > 2 min na 791 commitach repo tf; zamiast niego dwa
+  `git diff -U0` na zmianę: linie dodane przez zmianę ∩ linie usunięte lub zastąpione przez diff od niej do
+  ostatniego commitu w ciągu 14 dni po niej (ograniczony do jej plików; plik pozornie usunięty sprawdzany pod kątem przemianowania).
+  Pomiar na repo tf (8 tygodni, 455 zmian): 32 s.
+  Wynik: odsetek dla okna (suma zmienionych / suma dodanych), mediana per zmiana i 5 zmian z najwyższym odsetkiem
+  w raporcie (temat commita). Bez sieci.
 
 ## Kolejność
 Punkt 2 najpierw (mały, bez kosztu modelu, mechaniczny). Punkt 1 przy najbliższej zmianie modelu domyślnego;

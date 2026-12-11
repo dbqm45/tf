@@ -269,6 +269,10 @@ machine without your credentials.
   median PR time (from `gh`, unless `--no-gh`) and the causes of fixes. The factory itself adds the cause of a fix in
   the commit that fixes an earlier change, in the `Rework-Cause:` footer (`spec-gap`, `agent-error`, `requirement-change`,
   `unknown`; from 19.0.0 the older Polish values in past commits count as `unknown`) — you do not have to remember it.
+  The report also shows: how many plans you approved without a revision and how long from the Checkpoint to your
+  consent (a review that never changes anything may be a rubber stamp); the subagents' cost split into specification
+  and plan, building and closing (the main thread's cost is one record per session, so it is not split); and the share
+  of a change's lines changed again within 14 days of it (git only).
 - **The rules:** the cheapest sufficient model for the task and escalation only after a failure (the `core-cost-control`
   skill); you do not change the session's model in the middle of a task, because that wipes the cache; with a long
   context the `context_guard` hook suggests a checkpoint and a new session.
