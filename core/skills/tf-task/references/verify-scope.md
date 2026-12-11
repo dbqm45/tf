@@ -41,7 +41,7 @@ it the same way, with `--rationale "the human: …"`.
 
 ## Hints about the test's fit (never a gate)
 - `finish-slice` prints `⚠ <file>:<line> branches on <value>, which the test uses …` when a production line added by the
-  slice compares with a literal that only the test's data and not the spec or plan name (`test_fit.py`). Check it:
+  slice compares with a literal that only the test's data and not the spec or plan name (the factory runs that check). Check it:
   a special case for the test's data → generalize the code (the criterion's rule, not the example's value); a value the
   rule really needs → name it in the spec. The PR description lists the hints that stayed.
 - `stage plan` prints `High-consequence area …` (`risk_triage.py --rigor`) when the plan's files touch auth, payments,
