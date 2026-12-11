@@ -6,7 +6,7 @@ project, never in the factory.
 
   python3 tools/bench/persona_ab.py run [--persona kuba] [--task simple,medium,sensitive,combo] [--variants A,B,C]
                                         [--runs 2] [--out DIR] [--budget USD] [--timeout MIN] [--model sonnet]
-                                        [--jobs 3] [--clean-config] [--fake-claude PATH] [--yes]
+                                        [--jobs 3] [--clean-config] [--resume] [--fake-claude PATH] [--yes]
   python3 tools/bench/persona_ab.py report DIR [--md FILE]
 
 Variants (the same fixture, the factory installed with pack-it, the same task text, the same model):
@@ -43,6 +43,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -54,6 +55,8 @@ import bench  # noqa: E402  (tools/bench.py: the fixture, the installer, the age
 GEN = Path(".claude") / "agents" / "_generated"
 EXECUTOR_TOOLS = "Read, Grep, Glob, Edit, Write, Bash, Skill"
 ROLE_SECTIONS = ("## Skills and how to combine them", "## Verification")   # role-specific; the rest is common
+LIMIT = re.compile(r"hit your .{0,20}limit", re.I)   # the account's usage limit: the run did not happen
+STOP = threading.Event()                              # set on a hit limit: no further runs start
 PTASKS = Path(__file__).resolve().parent / "persona_tasks"   # tasks of this measurement (+ checks/), beside the bench's
 # one ticket with independent parts: `combo` (the bench's three), `trio` (API + accessible form + discount: work for
 # both roles), `trio-team` (the same ticket, and the human asks for the team: forced delegation)
@@ -283,10 +286,23 @@ def one_run(task: str, variant: str, n: int, o, out: Path) -> dict:
               "result_text": (res.get("result") or "")[-1500:]})
     (dest / "metrics.json").write_text(json.dumps(m, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     shutil.rmtree(work, ignore_errors=True)
-    print(f"{task} {variant} r{n}: accepted={m.get('accepted')} green={m.get('tests_green')} "
+    m["limit_hit"] = bool(LIMIT.search(res.get("result") or ""))
+    (dest / "metrics.json").write_text(json.dumps(m, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    if m["limit_hit"]:
+        STOP.set()
+    print(f"{task} {variant} r{n}: limit={m['limit_hit']} accepted={m.get('accepted')} green={m.get('tests_green')} "
           f"cost={m.get('cost_usd')} turns={m.get('turns')} time={m.get('time_s')} delegations={m['delegations']}",
           flush=True)
     return m
+
+
+def valid(dest: Path) -> bool:
+    """A finished run that the usage limit did not cut short."""
+    try:
+        m = json.loads((dest / "metrics.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return bool(m.get("cost_usd")) and not m.get("limit_hit") and not LIMIT.search(m.get("result_text") or "")
 
 
 def cmd_run(o) -> int:
@@ -307,8 +323,19 @@ def cmd_run(o) -> int:
                 jobs.append((task, v, n))
     (out / "plan.json").write_text(json.dumps({"persona": o.persona, "model": o.model, "budget": o.budget,
                                                "jobs": jobs}, indent=1) + "\n", encoding="utf-8")
+    if o.resume:   # keep the valid runs of an earlier, interrupted run
+        jobs = [j for j in jobs if not valid(out / j[0] / f"{j[1]}-r{j[2]}")]
+        print(f"to run: {len(jobs)}", flush=True)
+
+    def job(j):
+        if STOP.is_set():
+            return None
+        return one_run(*j, o, out)
+
     with ThreadPoolExecutor(max_workers=max(1, o.jobs)) as pool:
-        results = list(pool.map(lambda j: one_run(*j, o, out), jobs))
+        results = [r for r in pool.map(job, jobs) if r]
+    if STOP.is_set():
+        print("stopped: the account's usage limit was hit; rerun later with --resume", flush=True)
     (out / "results.json").write_text(json.dumps(results, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     print(report(out))
     return 0
@@ -317,10 +344,8 @@ def cmd_run(o) -> int:
 # ------------------------------------------------------------------------------------------------------------- report
 
 def load_results(out: Path) -> list[dict]:
-    rows = []
-    for f in sorted(out.glob("*/*-r*/metrics.json")):
-        rows.append(json.loads(f.read_text(encoding="utf-8")))
-    return rows
+    """The valid runs only (a run the usage limit cut short is left out)."""
+    return [json.loads(f.read_text(encoding="utf-8")) for f in sorted(out.glob("*/*-r*/metrics.json")) if valid(f.parent)]
 
 
 def med(xs):
@@ -374,6 +399,7 @@ def main(argv: list[str]) -> int:
     r.add_argument("--jobs", type=int, default=3)
     r.add_argument("--fake-claude")
     r.add_argument("--yes", action="store_true")
+    r.add_argument("--resume", action="store_true", help="run only the jobs without a valid result in --out")
     r.add_argument("--clean-config", action="store_true", help="each run with its own empty CLAUDE_CONFIG_DIR")
     p = sub.add_parser("report")
     p.add_argument("out")

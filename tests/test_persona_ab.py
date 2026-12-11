@@ -99,7 +99,14 @@ def main() -> int:
             m = json.loads((d / "metrics.json").read_text(encoding="utf-8"))
             m.update(accepted=acc, cost_usd=cost, delegations=["executor"] if v == "C" else [])
             (d / "metrics.json").write_text(json.dumps(m), encoding="utf-8")
+        lim = out / "simple" / "B-r1"
+        lim.mkdir(parents=True)
+        (lim / "metrics.json").write_text(json.dumps({"task": "simple", "variant": "B", "cost_usd": 0.5, "result_text":
+                                                       "You've hit your 5-hour limit · resets 11:20pm (UTC)"}), encoding="utf-8")
+        check(not persona_ab.valid(lim) and persona_ab.valid(out / "simple" / "A-r1"),
+              "P-19: a run cut short by the usage limit is not valid")
         rep = persona_ab.report(out)
+        check("| simple | B |" not in rep, "P-20: the report leaves the cut-short run out")
         check("| simple | A | 1 | 1/1 |" in rep and "| C | 1 | 0/1 | 0.50 |" in rep and "executor×1" in rep,
               f"P-14: the report\n{rep}")
 
