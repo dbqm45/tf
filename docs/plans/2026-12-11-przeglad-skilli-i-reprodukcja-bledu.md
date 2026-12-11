@@ -17,6 +17,10 @@ vol. 35): punkty 8 i 9.
 Enterprise Teams” (badanie ETH Zurich 2026 w streszczeniu, oryginału nie czytałem), V. Mysore „SDD at Scale: Jira →
 specs”, „AI Engineering Interview Questions” (benchmark c-CRAB w streszczeniu): krok 7 w punkcie 1, punkty 10–12,
 uzupełnienie punktu 6.
+**Uzupełnienie 2026-12-11 (szósta partia)** po artykułach: U. Barbini „SDD: The New Waterfall”, J. Wasowski „Specs as
+Executable Contracts” i „Test Harness vs Agent Harness”, A. Kokane „When Software Factories Ship End to End”,
+V. Mysore „Your AI Agent Is a Car” (ModulithBench): punkty 13–16, krok 4 w punkcie 4, otwarte pytanie w punkcie 8,
+uzupełnienie punktu 12.
 
 ## 1. Przegląd skilli po zmianie modelu: z nimi i bez nich
 
@@ -170,6 +174,10 @@ jedno sensowne sprawdzenie na końcu jest warte więcej niż recenzja każdego k
 2. **Próg `context_guard`:** porównanie dwóch progów (100k i np. 300k) na flow-evals: koszt, odsetek zadań
    dokończonych, liczba przedwczesnych STOP-ów.
 3. Oba tylko po pomiarze flow-evals w obu wariantach (płatne, na zgodę); bez pomiaru nie zmieniamy.
+4. **Przegląd kroków pętli jednym pytaniem** (V. Mysore): „czy ten krok istnieje, bo ludzie są wolni, czy bo problem
+   jest trudny?”. Każdy obowiązkowy krok tf-task (checkpoint, recenzja per kawałek, try, visual check, rundy PR)
+   dostaje w tym przeglądzie odpowiedź i dane z `metrics.py` (jak często coś zatrzymał); kroki „bo ludzie są wolni”
+   bez zatrzymań to kandydaci do warunkowości — dalej tylko po pomiarze z pkt 3.
 
 ### Testy
 `run_state` wybiera tryb recenzji z oceny ryzyka (atrapa `risk_triage`); `finish-slice` bez recenzji przy `final`;
@@ -255,6 +263,9 @@ bez `spec.md` (mała zmiana) nic nie dopisuje.
 - Granica modułu (katalog? pakiet z wykrytego stosu?) i co przy zmianie przekrojowej.
 - Zmiana poza tf-task (hotfix ręczny) nie trafi do specyfikacji — przyjąć dryf świadomie czy wykrywać (np. plik
   modułu zmieniony bez zadania)?
+- Proza czy spis kryterium → test (U. Barbini: prawdziwą specyfikacją są testy, bo nie da się w nich opisać rzeczy
+  niemożliwej). Wariant spisu: plik modułu trzyma tylko kryterium (jedno zdanie) i nazwę testu; sprawdzenie, że test
+  istnieje i przechodzi, jest mechaniczne, dryf prozy znika. Rozstrzygnąć w pilotażu.
 
 ## 9. Przegląd zamiaru przed kodem — już jest; zostaje tylko pomiar
 
@@ -310,6 +321,81 @@ pokazuje udział każdej fazy i koszt rewizji. Testy na atrapach obu plików.
 - Warstwa stałych zasad oddzielona od specyfikacji zmiany — org pack i `.claude/repo` kontra spec.md.
 - Reguły wykonywalne zamiast tekstu (CodeSpec 71,8% vs 43,8% wg Romanovskiego, niesprawdzone) — wspiera kolejność w pkt 6.
 
+- Testy akceptacyjne należące do człowieka (Mysore: krok CI odrzucający zmianę) — `tf task freeze` zapisuje
+  skrót pliku, `guard_paths` blokuje edycję, zmiana inną drogą blokuje `check` i review. Luka: po `close` ochrona
+  się kończy (u Mysore trwa zawsze) — świadomie, plik zmienia następne zadanie; bez zmiany.
+- „Contract illusion”: reguła doradcza zamiast bramki (Wasowski) — zasada „prompt prosi, hook pilnuje” i tabela w
+  `core-agent-instructions` (to, czego nie wolno pominąć → hook), sprawdzanie reguły A/B.
+- Review bez specyfikacji nie złapie błędu reguły dziedzinowej — `scope-reviewer` dostaje spec.md.
+- Najpierw najbardziej ryzykowna część (Barbini) — `core-delivery-lifecycle/references/cut-plan.md`.
+- Ślad audytu generowany z pracy (Mysore) — `events.jsonl`, `evidence/`.
+- Dokumentacja sprawdzana z kodem i testami (Barbini) — `core-sweep`, `freshness.py`.
+- Agent cofa świadomą decyzję, bo nie zna powodu (Kokane) — decyzje przypięte do kodu (`applies_to`), D8,
+  `decision_cache` w mode-pdi.
+
+## 13. Bramka, która nigdy nie była czerwona
+
+### Problem
+J. Wasowski („Test Harness vs Agent Harness”): bramka, która nigdy nie zgłosiła błędu, niczego nie dowodzi. Jego
+`negative_control.py` psuje jedną rzecz, uruchamia tylko bramkę, która powinna zareagować, i przywraca bajty pliku;
+porażka to „bramka została zielona” albo „zepsucie nic nie zmieniło”.
+
+### Stan (sprawdzony w kodzie 2026-12-11)
+`tdd_guard` wymaga czerwonego testu przed kodem — to kontrola dla pojedynczego testu. `quality_gate.py --status`
+(pokazywane w `tf doctor`) mówi tylko, czy bramka jest włączona i czemu nie działa; nie sprawdza, czy potrafi być
+czerwona. Polecenie testów, które uruchamia 0 testów (zła ścieżka, zły filtr), przechodzi na zielono.
+
+### Propozycja
+1. `quality_gate.py --self-test`: dokłada na chwilę w katalogu testów plik z testem, który musi nie przejść (szablon
+   per stos z `detect_stack`), uruchamia `command` i wymaga czerwonego wyniku; plik usuwa w `finally`. Wynik
+   zielony = „bramka nie widzi testów”. Bez znanego stosu: wynik „nie rozstrzygnięte”, nie „działa”.
+2. Wynik „0 testów uruchomionych” (rozpoznany z wyjścia popularnych runnerów) liczy się jako czerwony z jasnym
+   komunikatem.
+3. `tf doctor` pokazuje datę ostatniego udanego `--self-test`; przy `tf init` i po zmianie `command` w
+   `.claude/quality-gate.json` — przypomnienie.
+
+### Testy
+Atrapa projektu z poleceniem, które nie widzi testów → `--self-test` zgłasza błąd; z poprawnym → przechodzi; plik
+tymczasowy zawsze usunięty (także przy przerwaniu); „0 testów” z wyjść pytest/jest/vitest/go test na atrapach.
+
+## 14. Testy zastępujące atrapą to, co testują, i specjalne przypadki dla danych z testu
+
+### Problem
+U. Barbini: agent sięga po mocki, bo to najkrótsza droga do zielonego testu — test jest zielony i z niczym niepołączony.
+Wasowski i Mysore: druga sztuczka to kod produkcyjny ze specjalnym przypadkiem dla danych z testu (reward hacking).
+
+### Stan
+Zasada „integracja z prawdziwymi zależnościami, nie mockami” jest w `qa-test-design` (pack-it), ale tf-task jej nie
+stosuje. Zamrożenie testów (`tf task freeze`) chroni test przed zmianą, nie przed dopasowaniem kodu do danych testu.
+
+### Propozycja
+`scope-reviewer` dostaje dwa punkty listy kontrolnej: (a) nowy lub zmieniony test podmienia atrapą sam testowany moduł
+albo wszystko poza nim — uwaga z prośbą o test na prawdziwym kodzie; (b) w diffie kodu produkcyjnego warunek na
+literał występujący w danych testu (wartość, nazwa pliku, ID) — uwaga „specjalny przypadek dla testu?”. Tańsza część
+(b) może być heurystyką w skrypcie (literały z testów ∩ porównania w diffie), wynik jako wskazówka dla recenzenta.
+
+### Testy
+Ewaluacja skilla/agenta: scenariusz z testem mockującym testowany moduł → uwaga; z mockiem zewnętrznego API → bez
+uwagi; heurystyka (b) na atrapach diffów.
+
+## 15. Test właściwości przy dużym zasięgu błędu
+
+J. Wasowski („Specs as Executable Contracts”): test właściwości sprawdza regułę na tysiącach losowych danych; w
+cytowanym badaniu (korelacyjnym) łapał ok. 50× więcej mutacji niż zwykły test. W tf nie ma tego nigdzie (grep
+`property-based|hypothesis` 2026-12-11). Propozycja: gdy `risk_triage` daje ryzyko wysokie, a obszar to uwierzytelnianie,
+płatności, integralność danych albo granica usługi, plan kawałka proponuje jeden test właściwości dla niezmiennika
+(biblioteka ze stosu: Hypothesis, fast-check, jqwik…); bez dostępnej biblioteki — zwykły test z kilkoma przypadkami
+brzegowymi i notatka. Rygor dobierany do zasięgu błędu, nie wszędzie (Wasowski: rygor wszędzie powtarza pułapkę MDD).
+Testy: ewaluacja skilla (wysokie ryzyko → propozycja w planie; niskie → brak).
+
+## 16. Ponowne zmiany świeżego kodu
+
+`metrics.py` liczy zmianę przyjętą jako „scalona i bez revertu w 7 dni”. Wasowski radzi bramki na powielanie i
+ponowne zmiany (churn), SlopCodeBench (u Kokane) pokazuje, że kod agentów rośnie i komplikuje się z kolejnymi
+wymaganiami. Propozycja: `metrics.py` liczy odsetek linii z zadania zmienionych ponownie w ciągu 14 dni od merge
+(z `git log`/blame, bez sieci), per zadanie i medianę; wysoki wynik to sygnał do AN9 (przegląd przebiegów). Testy na
+atrapie repo z historią.
+
 ## Kolejność
 Punkt 2 najpierw (mały, bez kosztu modelu, mechaniczny). Punkt 1 przy najbliższej zmianie modelu domyślnego;
 wyzwalacz i raport można zrobić wcześniej, sam przebieg czeka na zgodę. Punkt 3 przed punktem 1: przegląd skilli
@@ -318,3 +404,6 @@ kosztu modelu — razem z punktem 2. Punkt 4 czeka na pomiar flow-evals; punkt 7
 Punkt 9 (tylko pomiar) tani — razem z punktem 2. Punkt 8 jako pilotaż po punktach 2 i 9.
 Punkt 11 (bez kosztu modelu) razem z 9 — oba to liczenie w `metrics.py`. Krok 7 w punkcie 1 w tym samym płatnym
 przebiegu. Punkt 10 po punkcie 2; uzupełnienie punktu 6 razem z 3.4.
+Punkt 13 najwcześniej z nowych (mały, bez kosztu modelu, chroni wszystko inne). Punkt 16 razem z 9 i 11 (liczenie
+w `metrics.py`). Punkty 14 i 15 przy najbliższej zmianie `scope-reviewer` i planu w tf-task (ewaluacja skilla).
+Krok 4 punktu 4 razem z pomiarem z punktu 4.
