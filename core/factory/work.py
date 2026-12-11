@@ -502,7 +502,7 @@ def files_of(base: Path, rel: str) -> dict[str, str]:
 
 def settings_paths(base: Path) -> set[str]:
     """Project files that the commands in settings point to (hooks, statusLine, apiKeyHelper…) and the quality gate command
-    (`.claude/quality-gate.json`, e.g. `./verify.sh` from tf onboard): claude and the hooks execute them, so they belong to
+    (`.claude/quality-gate.json`, e.g. `./verify.sh` from tf init): claude and the hooks execute them, so they belong to
     the control files. It takes every string from settings and every word of it that is a project file."""
     out: set[str] = set()
 

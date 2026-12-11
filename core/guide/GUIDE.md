@@ -8,8 +8,11 @@ mechanical work without tokens. This file describes daily work; answers to frequ
 Four steps from zero to the first PR. The rest of this file is details for the curious.
 
 1. **Install.** In the project directory type `tf`. Answer the questions about packs and modes.
-2. **Prepare the repository.** `tf onboard --yes` detects the project's commands, creates `verify.sh` (lint, types,
-   tests in one command), turns on the quality gate and saves a readiness report in `.tf/reports/readiness.md`. With
+2. **Prepare the repository.** `tf init --yes` detects the project's commands, creates `verify.sh` (lint, types,
+   tests in one command), turns on the quality gate and writes what it learned about the repository into `.claude/`:
+   `rules/repo/index.md` (loaded in every session), the skills `repo-*` (stack and versions; with the dna and standards
+   add-ons: recipes, UI, standards), `repo/knowledge.json` and the readiness report `repo/readiness.md`. Factory
+   updates never remove these files, and a file you change is kept on the next `tf init`. With
    `--verify` it runs the verification once. `tf doctor` tells you whether the installation is healthy and whether the
    gate works.
 3. **Commission the first task.** Run `claude` in the project directory and choose a way from the table below.
@@ -118,7 +121,7 @@ version. Details of how instruction files load: the `core-agent-instructions` sk
 2. **Do not know whom to choose?** The pack's dispatcher (`maja` in `pack-it`; a domain pack can have its own —
    `tf list` and `.claude/catalog.md`) will recognise a problem described
    in plain text and choose personas, skills and an approach.
-3. **Enter the project's commands** (test, lint, types, build): `tf onboard` writes them into the factory rules
+3. **Enter the project's commands** (test, lint, types, build): `tf init` writes them into the factory rules
    (`.tf/plugin/RULES.md`; in the old layout the factory's section in `CLAUDE.local.md` or `CLAUDE.md`) — the executors use
    them for verification.
 
@@ -328,7 +331,7 @@ autonomy policy.
 | the operations the factory asks about or blocks | `.tf/config/config.yaml` → `autonomy` | it can only be tightened (a question → a block) |
 | the language of the conversation and of commits | nothing to set | agents answer in the language you write in; commits in the language of the repository's history (`git log`), in a new repository in English (`.tf/config/config.yaml` → `commit_language.new_repo`) |
 | whether the factory runs feature flags itself | `.tf/config/config.yaml` → `feature_flags.auto` | `true` by default: the factory asks you for the flag's name, creates it and makes sure it is off outside the test environment; `false`: you add flags yourself (in the code, in an external service), and the factory neither creates nor requires them |
-| the project's verification commands | `verify.sh`, `.claude/quality-gate.json` | `tf onboard --yes` or by hand |
+| the project's verification commands | `verify.sh`, `.claude/quality-gate.json` | `tf init --yes` or by hand |
 | turning off the quality gate for yourself | `.claude/settings.local.json` → `env` | `"QG_GATE_DISABLE": "1"` — `tf doctor` will keep reminding you |
 | your own persona, role, trait | `.tf/config/personas/`, `roles/`, `traits/` | a YAML file, then `python3 .tf/factory/build.py` |
 | your own skill | `.claude/skills/<name>/` | `tf new skill`, `tf skill check` |
@@ -356,8 +359,7 @@ autonomy policy.
 | `tf task mode <KEY> [plan\|normal\|auto]`, `tf task approve <KEY> plan.md --by human:<id>` | the task's mode: Plan ends at the plan, normal lets the code in after your consent to the plan, Auto goes without consent (not at full weight) |
 | `tf status` | the list of tasks: the stage, how many slices have current evidence, which files need refreshing and what waits for you (a question with a recommendation); `tf status --open` opens the preview in a browser |
 | `tf task start <KEY> --title "…"`, `tf task stage <KEY> <stage>`, `tf task status <KEY>` | one place for a task: `docs/project/changes/<KEY>/task.json`; `tf status` gives the list of tasks |
-| `tf onboard [--yes] [--verify] [--dry-run] [--json]` | preparing the repository: detecting commands, `verify.sh`, a readiness report, the quality gate, commands in the instruction file |
-| `tf init` | the `.tf/` skeleton for the factory's results (reports, the register, cache, logs) |
+| `tf init [--yes] [--verify] [--dry-run] [--json] [--refresh]` | learning the project: commands, `verify.sh`, the quality gate, the stack and versions, the add-ons' output → `.claude/rules/repo/`, `.claude/skills/repo-*`, `.claude/repo/`; also the `.tf/` skeleton; `--refresh`: only the repository knowledge. `tf onboard` and `tf learn` are its aliases |
 | `tf analyze [--only a,b] [--since <commit>] [--top N] [--list]` | analysing the project with modules → `.tf/reports/<module>.md` |
 | `tf risk [--base <branch>] [--md\|--json]` | a risk triage of the change on the branch (advisory) |
 | `tf metrics [--weeks N] [--revert-days N] [--no-gh]` | the factory's effectiveness → `.tf/reports/metrics.md` |

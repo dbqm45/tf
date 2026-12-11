@@ -664,7 +664,7 @@ COMMANDS_DEFAULT_HINT = "adapt to your project"
 
 
 def keep_commands(section: str, old: str) -> str:
-    """An update keeps the project's commands in the "Commands" subsection (entered by `tf onboard` or by a human).
+    """An update keeps the project's commands in the "Commands" subsection (entered by `tf init` or by a human).
     A subsection with the note "adapt to your project" is a factory template — it is replaced like the rest of the block."""
     start = old.find(MARK_BEGIN)
     mine = COMMANDS_SECTION.search(old, start) if start >= 0 else None
@@ -1360,7 +1360,7 @@ def _main(argv: list[str], tmp: Path) -> int:
     md_base = load_migrations().claude_md_v19(drop_legacy_blocks(md_old, LEGACY_MARKS))   # 19.0.0: Polish subsections
     rules_p = dst_root / PLUGIN / "RULES.md"
     if (plugin and rules_p.is_file()) or (returning and rules_p.is_file() and MARK_BEGIN not in md_base):
-        # the commands entered by tf onboard or a human live in RULES.md in the plugin layout (and come back from it)
+        # the commands entered by tf init or a human live in RULES.md in the plugin layout (and come back from it)
         section = keep_commands(claude_md_section(py, dst_root, cfg),
                                 f"{MARK_BEGIN}\n{rules_p.read_text(encoding='utf-8')}{MARK_END}\n")
     else:                                  # (on the move to the plugin layout: from the old block in CLAUDE.md)
@@ -1557,7 +1557,7 @@ def _main(argv: list[str], tmp: Path) -> int:
         start = dispatcher_hints(packs, available, pm)
         print(f"""
 Next:
-  1. Prepare the repository: `tf onboard --yes` detects the test/lint/build commands, writes them to {md}
+  1. Prepare the repository: `tf init --yes` detects the test/lint/build commands, writes them to {md}
      and turns the quality gate on.
   2. Run `claude` once in the project directory and accept folder trust (hooks and permissions need it).
   3. Start: {' or '.join(start) or 'a persona from .claude/catalog.md'}, e.g. `claude --agent <name>`.

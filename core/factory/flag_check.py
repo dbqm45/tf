@@ -9,7 +9,7 @@ The task flag is recorded by `tf task flag <KEY> set <key> [--remove-by YYYY-MM-
 `tf task flag <KEY> allow <environment> --by human:<id>`.
 
 How the script knows how flags work in the project: from the operations card `.tf/config/operations.json` (created by
-`tf onboard`): {"flags": {"file": "config/flags.json", "envs": ["test", "prod"], "test_env": "test"}}.
+`tf init`): {"flags": {"file": "config/flags.json", "envs": ["test", "prod"], "test_env": "test"}}.
 A JSON file is supported (and YAML, when PyYAML is available) in the layout `environment → flag → state` or
 `flag → environment → state`; the state is a boolean or an object with an `enabled` field. Comparison: the file in the base (git)
 against the working file.

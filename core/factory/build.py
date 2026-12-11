@@ -1091,6 +1091,8 @@ def validate() -> tuple[list[str], list[str]]:
     for name, s in skills.items():
         if name != s["_dir"]:
             errors.append(f"skill {s['_dir']}: name '{name}' ≠ the folder name")
+        if name.startswith("repo-") and not name.startswith(skill_prefixes(cfg)):   # written by tf init: the project's
+            continue
         if not name.startswith(skill_prefixes(cfg)):   # a project skill from outside the factory — we do not judge it by factory rules
             warnings.append(f"skill {name}: outside the factory (no dimension prefix) — skipped in validation; "
                             "for a persona to use it, give it a prefix from .tf/config/config.yaml → facets")

@@ -1,5 +1,5 @@
 name: standards
-version: 0.4.0
+version: 0.5.0
 contract: 1
 title: The project's agreed rules (standards skills, Confluence through MCP, ADR, lint, docs, PR reviews)
 description: >-
@@ -14,6 +14,7 @@ provides:
   rules: out/rules
   decisions: out/decisions.json
   pending: cache/pending.json
+  knowledge: {standards: out/INDEX.md}
   learn: "standards.py learn"
   refresh: "standards.py refresh --quiet"
   verify: "standards.py verify"

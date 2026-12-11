@@ -14,16 +14,17 @@ tf — the team factory command: install, update, packs, health check (standard 
                               # packages, skills not from the factory, isolation basic (exit 1 on a high finding)
                               # missing factory files (engine, hooks, skill scripts; --fix restores them),
                               # and whether the quality gate is on (.claude/quality-gate.json)
-  tf onboard [--yes] [--verify] [--dry-run] [--json]
-                              # prepare the repository: detect test/lint/type/build commands, write verify.sh, the
-                              # readiness report (.tf/reports/readiness.md) and the commands in the instructions file,
-                              # turn the quality gate on; --verify runs the verification once (.tf/factory/onboard.py)
+  tf init [--yes] [--verify] [--dry-run] [--json] [--refresh]
+                              # learn the project: commands, stack and versions, the dna/standards add-ons' output;
+                              # writes verify.sh and the quality gate, and the repository knowledge in .claude/
+                              # (rules/repo/index.md, skills/repo-*, repo/knowledge.json, repo/readiness.md), which
+                              # factory updates keep; --refresh: only the knowledge, no question (.tf/factory/repo_init.py)
+  tf onboard …, tf learn      # aliases of tf init (tf learn: the add-ons' learn, then tf init --refresh)
   tf cooldown [--fix]         # the package manager's 7-day version cooldown the /tf-task loop requires; --fix writes it
                               # (.npmrc, pnpm-workspace.yaml, .yarnrc.yml, [tool.uv] in pyproject.toml)
   tf addon list | add <name|path|git URL> | remove <name> | sync | check [--base <ref>]
                               # add-ons: independent packages in .tf/addons/<name>/ the factory uses through a
                               # contract (addon.yaml); e.g. tf addon add dna (.tf/factory/addons.py)
-  tf learn [<name>]           # run the add-ons' `learn` (e.g. project knowledge) and wire the result in
   tf new skill <name> "<description>" [--role <role>]
                               # your own skill from the template, with a scenario file (.tf/factory/build.py new-skill)
   tf skill check <name>       # quality gate of a skill: structure, scenarios, audit (.tf/factory/skill_gate.py)
@@ -81,7 +82,7 @@ tf — the team factory command: install, update, packs, health check (standard 
   tf work --prs --budget <USD> [--key <KEY>] [--dry-run] | --prs --reset --key <KEY>
                               # one round per Auto task whose open PR has a red check, a conflict or new comments
                               # (/tf-task --pr-round: every comment answered); at most work.pr_rounds, never merges
-  tf init                     # create .tf/ — the one place for factory results (reports, register, cache, logs…)
+  tf init                     # learn the project (above); also creates .tf/ for factory results (reports, register…)
   tf analyze [--only a,b] [--since <commit>] [--top N] [--fail-on high] [--list]
                               # modular project review → .tf/reports/<module>.md with a checklist (.tf/factory/analyze.py)
                               # --fail-on critical/high/medium/low: exit 1 on an open finding that severe or worse (CI)
@@ -902,10 +903,12 @@ def main(argv: list[str]) -> int:
                                 *[a for a in rest if a == "--json"]])
     if cmd == "doctor":
         return cmd_doctor("--fix" in rest, repo or REPO or None)
-    if cmd in ("init", "analyze"):
+    if cmd == "init":
+        return engine("repo_init.py", rest)
+    if cmd == "analyze":
         if not need_project():
             return 2
-        sub = ["init"] if cmd == "init" else (["list"] if "--list" in rest else ["run", *rest])
+        sub = ["list"] if "--list" in rest else ["run", *rest]
         return subprocess.run([sys.executable, str((Path(".tf") / "factory") / "analyze.py"), *sub]).returncode
     if cmd == "risk":
         if not need_project():
@@ -969,10 +972,10 @@ def main(argv: list[str]) -> int:
             print("✗ Usage: tf flag check <KEY> [--base <branch>] [--json]   (set the flag with: tf task flag <KEY> set <key>)")
             return 2
         return engine("flag_check.py", rest)
-    if cmd == "onboard":
-        if not need_project():
-            return 2
-        return subprocess.run([sys.executable, str((Path(".tf") / "factory") / "onboard.py"), *rest]).returncode
+    if cmd == "onboard":   # part of tf init; the alias stays for one major version
+        if need_project():
+            print("ℹ tf onboard is now part of tf init — running: tf init " + " ".join(rest), file=sys.stderr)
+        return engine("repo_init.py", rest)
     if cmd == "code":
         return cmd_code(rest)
     if cmd == "cloud-setup":
@@ -986,8 +989,12 @@ def main(argv: list[str]) -> int:
         return subprocess.run([sys.executable, str(script), "cooldown", *rest]).returncode
     if cmd == "addon":
         return engine("addons.py", rest)
-    if cmd == "learn":
-        return engine("addons.py", ["learn", *rest])
+    if cmd == "learn":     # the add-ons' learn, then the repository knowledge as tf init --refresh writes it
+        if not need_project():
+            return 2
+        print("ℹ tf learn is now part of tf init (tf init --refresh after the add-ons' learn)", file=sys.stderr)
+        rc = engine("addons.py", ["learn", *rest])
+        return engine("repo_init.py", ["--refresh"]) or rc
     if cmd == "metrics":
         if not need_project():
             return 2

@@ -51,6 +51,10 @@ def project(base: Path, name: str, shared: bool = False) -> Path:
     (app / ".tf" / "reports" / "security.md").write_text("# raport\n", encoding="utf-8")
     (app / "docs" / "project").mkdir(parents=True, exist_ok=True)
     (app / "docs" / "project" / "lessons.md").write_text("# lekcje\n", encoding="utf-8")
+    # what tf init learned about the repository: the project's, not the factory's
+    r = subprocess.run([sys.executable, str(app / ".tf" / "factory" / "repo_init.py"), "--refresh"], cwd=app,
+                       capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
+    assert r.returncode == 0, (r.stdout + r.stderr)[-2000:]
     return app
 
 
@@ -111,7 +115,8 @@ def main() -> int:
         check(planned and s.get("permissions", {}).get("defaultMode") in (None, "default"),
               f"UN-5: the planning mode set by the style given back: {planned} {s.get('permissions')}")
         kept = [".claude/skills/moj-skill/SKILL.md", ".tf/config/config.yaml", ".tf/reports/security.md",
-                "docs/project/lessons.md", "src/main.py"]
+                "docs/project/lessons.md", "src/main.py", ".claude/rules/repo/index.md",
+                ".claude/skills/repo-stack/SKILL.md", ".claude/repo/knowledge.json", ".claude/repo/readiness.md"]
         check(all((app / k).is_file() for k in kept), f"UN-6: the human's files stay: {[k for k in kept if not (app / k).is_file()]}")
         zips = sorted((base / "backups").glob("*.zip"))
         names = set()

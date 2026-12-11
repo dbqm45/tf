@@ -196,7 +196,7 @@ def main() -> int:
         check(r.returncode == 0 and "Traceback" not in r.stderr,
               f"DP-28: an unusual deployment record in task.json does not break tf task status: {r.stderr[-200:]}")
 
-        # tf onboard adds the deploy section and detects the smoke test; it does not change existing fields
+        # tf init adds the deploy section and detects the smoke test; it does not change existing fields
         p = Path(t) / "onb"
         p.mkdir()
         (p / "package.json").write_text(json.dumps(NODE), encoding="utf-8")

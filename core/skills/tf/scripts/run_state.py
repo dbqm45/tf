@@ -519,9 +519,9 @@ def cmd_gate_related(run_dir: Path, project: Path, command: str | None, rational
     try:
         cfg = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return fail(".claude/quality-gate.json is missing or not JSON — there is no gate to narrow (tf onboard --yes)")
+        return fail(".claude/quality-gate.json is missing or not JSON — there is no gate to narrow (tf init --yes)")
     if not isinstance(cfg, dict) or not cfg.get("command"):
-        return fail(".claude/quality-gate.json has no `command` — there is no gate to narrow (tf onboard --yes)")
+        return fail(".claude/quality-gate.json has no `command` — there is no gate to narrow (tf init --yes)")
     rationale = " ".join(rationale.split())
     if not rationale:
         return fail("give the evidence: --rationale \"<which build file, how you checked it on one file>\"")

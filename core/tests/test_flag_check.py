@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of the per-task feature flag (`tf task flag`, .tf/factory/flag_check.py, the operations card from `tf onboard`).
+"""Tests of the per-task feature flag (`tf task flag`, .tf/factory/flag_check.py, the operations card from `tf init`).
 python3 .claude/tests/test_flag_check.py"""
 import json
 import os
@@ -154,7 +154,7 @@ def main() -> int:
               f"F-24: a flag recorded in the task is checked even with the automation off: {r.stdout}")
         (p / ".tf" / "config" / "config.yaml").unlink()
 
-    with tempfile.TemporaryDirectory() as t:      # the operations card from tf onboard
+    with tempfile.TemporaryDirectory() as t:      # the operations card from tf init
         p = Path(t)
         git(p, "init", "-q", "-b", "main")
         write(p, "package.json", json.dumps({"scripts": {"test": "node -e 0"}}))

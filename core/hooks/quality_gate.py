@@ -521,7 +521,7 @@ def gate_status(root: Path, env=None) -> tuple[str, str]:
         return "disabled", (f"⚠ Quality gate disabled by the variable QG_GATE_DISABLE=1 ({where}). {OFF} "
                             "To turn it on: remove this variable.")
     cfg_path = root / ".claude" / "quality-gate.json"
-    hint = 'To turn it on: tf onboard --yes (it detects the test command) or write it in this file, e.g. {"command": "npm test"}.'
+    hint = 'To turn it on: tf init --yes (it detects the test command) or write it in this file, e.g. {"command": "npm test"}.'
     if not cfg_path.is_file():
         return "no-config", f"⚠ Quality gate disabled: no .claude/quality-gate.json file. {OFF} {hint}"
     try:

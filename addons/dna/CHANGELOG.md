@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0 — 2026-12-11
+- `provides.knowledge` (contract 1): `docs`, `recipes`, `ui` point `tf init` to `out/docs-index.md`, `out/exemplars.md`
+  and `out/catalog/ui.md`; it writes the skills `repo-stack` (documentation line), `repo-recipes` and `repo-ui` that
+  send the agent to them. The output itself is unchanged.
+
 ## 0.10.0 — 2026-11-24
 - Code conventions (`lib/conventions.py`, prompt `prompts/conventions.md`): the cheapest model in the session infers
   a few project-wide conventions from the exemplar files and the tracked paths (pending item `tool: model` in

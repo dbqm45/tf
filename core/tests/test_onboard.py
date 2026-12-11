@@ -300,13 +300,14 @@ def main() -> int:
                               ".claude/factory-manifest.json": {"version": "1.0.0"}})
         (p / ".tf" / "factory").mkdir(parents=True)
         shutil.copy(ONBOARD, p / ".tf" / "factory" / "onboard.py")
+        shutil.copy(ONBOARD.parent / "repo_init.py", p / ".tf" / "factory" / "repo_init.py")   # tf onboard = tf init
         r = subprocess.run([sys.executable, str(CTF), "onboard", "--json"], cwd=p, capture_output=True, text=True,
                            stdin=subprocess.DEVNULL, timeout=60)
         try:
             ok = cmds(json.loads(r.stdout)).get("test") == "npm test"
         except ValueError:
             ok = False
-        check(ok, f"O-19: tf onboard runs .tf/factory/onboard.py: {r.stdout}{r.stderr}")
+        check(ok, f"O-19: tf onboard (an alias of tf init) passes its arguments: {r.stdout}{r.stderr}")
         r = subprocess.run([sys.executable, str(CTF), "onboard"], cwd=base / "empty", capture_output=True, text=True,
                            stdin=subprocess.DEVNULL, timeout=60)
         check(r.returncode == 2 and "tf install" in r.stdout, f"O-20: without the factory in the directory -> an install hint: {r.stdout}")

@@ -1,5 +1,5 @@
 name: dna
-version: 0.10.0
+version: 0.11.0
 contract: 1
 title: Project knowledge for writing code like the team
 description: >-
@@ -16,6 +16,7 @@ provides:
   conventions: out/conventions.json
   pending: cache/pending.json
   plan: out/knowledge.json
+  knowledge: {docs: out/docs-index.md, recipes: out/exemplars.md, ui: out/catalog/ui.md}
   learn: "dna.py learn"
   refresh: "dna.py refresh --quiet"
   verify: "dna.py verify"
