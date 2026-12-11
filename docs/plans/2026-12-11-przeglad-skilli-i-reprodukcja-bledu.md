@@ -1,9 +1,12 @@
-# Przegląd skilli po zmianie modelu i test odtwarzający błąd
+# Przegląd skilli po zmianie modelu, test odtwarzający błąd i sędzia sprawdzony na ocenach człowieka
 
 **Data:** 2026-12-11 · **Status:** propozycja, bez zmian w kodzie.
 **Źródło:** przegląd pięciu artykułów o agentach (harness, software factories, skille, wzorce, „30 agentów”),
 decyzja właściciela 2026-12-11: dopisać oba punkty do planu. Trzeci punkt z tego przeglądu („zmęczenie
 zatwierdzaniem”) jest w pdi: `docs/plan-budowy-suity.md`, AN8.
+**Uzupełnienie 2026-12-11** po drugiej partii artykułów (m.in. kurs ewaluacji M. Wyss, „MeMo” F. Khana): porównanie
+parami i progi z góry w punkcie 1, nowy punkt 3 (sędzia sprawdzony na ocenach człowieka). Analiza błędów
+na prawdziwych przebiegach i jakość eskalacji agenta są w pdi (AN9, AN10); strona fabryki AN9 — punkt 3.4.
 
 ## 1. Przegląd skilli po zmianie modelu: z nimi i bez nich
 
@@ -34,12 +37,22 @@ Code usunięto ponad 80% bez mierzalnej straty w ewaluacjach [cytat z artykułu,
 4. **Sygnał bierny:** `metrics.py --after-update` rozszerzone o zmianę modelu (model z `usage.jsonl`): te same
    wskaźniki przed i po.
 
+5. **Porównanie parami, nie odsetkami.** Dziś raport porównuje odsetek pełnych zaliczeń obu wariantów z pasmem
+   szumu (rozrzut między powtórzeniami). Przy kilku scenariuszach na skill to mało czułe. Raport liczy dodatkowo
+   scenariusze, które **zmieniły wynik** (z skillem zaliczony / bez niego nie i odwrotnie) i test McNemara na tych
+   parach; reszta scenariuszy nic nie mówi o różnicy. Przy powtórzeniach scenariusz liczy się jako zaliczony tylko,
+   gdy przeszedł we wszystkich powtórzeniach (pass^k: niezawodność, nie „czasem się udaje”).
+6. **Progi przed przebiegiem.** Werdykt `pomaga` / `bez różnicy` / `szkodzi` ma progi zapisane w raporcie
+   **przed** uruchomieniem (plik progów z datą w `.tf/reports/`; przebieg odmawia startu bez niego). Bez tego łatwo
+   dopasować wniosek do wyniku.
+
 ### Testy
 Wyzwalacz i raport bez sieci (atrapa wyników ewaluacji); werdykt z progów na danych testowych; przebieg płatny
 nigdy w CI.
 
 ### Otwarte
-- Próg „bez różnicy” (szum ewaluacji przy kilku scenariuszach na skill jest duży; być może potrzeba kilku powtórzeń).
+- Wartości progów z pkt 6 (szum ewaluacji przy kilku scenariuszach na skill jest duży; McNemar przy małej liczbie
+  zmienionych par rzadko da istotność — wtedy werdykt „nie rozstrzygnięte”, nie „bez różnicy”).
 - Czy to samo robić dla `core/CLAUDE.md` i reguł z `.claude/rules/` (ewaluacja przepływu bez nich).
 
 ## 2. Przy błędzie najpierw test, który go odtwarza
@@ -75,6 +88,45 @@ FAIL; test przechodzący na bazie → FAIL; `--reason` → przechodzi z zapisem.
 - Koszt czasu: drugi przebieg testów kawałka (tylko testy kawałka, więc zwykle krótki).
 - Kawałek `fix` bez zmian kodu produkcyjnego (sam test) — pominąć sprawdzenie.
 
+## 3. Sędzia sprawdzony na ocenach człowieka
+
+### Problem
+Ewaluacje skilli i przepływów oceniają odpowiedzi sędzią (model albo Jev). Sędzia, który przepuszcza wszystko, ma
+idealną zgodność na dobrych odpowiedziach i zerową na złych — a my nie wiemy, ile złych odpowiedzi nasz łapie.
+Kurs ewaluacji: sędziego mierzy się na zbiorze ocenionym ręcznie, osobno dwie liczby: odsetek dobrych odpowiedzi,
+które przepuszcza (TPR), i odsetek złych, które łapie (TNR); obie ~90% to rozsądny próg.
+
+### Stan (sprawdzony w kodzie 2026-12-11)
+- `jev_calibration.py --judge` porównuje ocenę Jev z oceną, którą przebieg już ma (etykieta: przebiegi, w których
+  spełniono wszystkie albo żadne wymaganie) — czyli automat z automatem, bez człowieka.
+- `run_skill_evals.py` ma `--judge`, `--holdout` (zbiór zamknięty, nie stroimy pod niego), `--repeats`.
+- Sędzia czyta odpowiedzi w obu kolejnościach (N17 w `test_flow_evals.py`).
+
+### Propozycja
+1. **Zbiór ocen człowieka** `core/tests/skill_evals/labels/`: ~100 zapisanych odpowiedzi z dotychczasowych
+   przebiegów (`docs/evals/*.jsonl`), z dobrymi i złymi po równo, ocenionych przez właściciela per wymaganie
+   (spełnione / nie / nie da się ocenić) z jednym zdaniem uzasadnienia. Podział losowy (ziarno) na część
+   strojenia i część testową.
+2. **Pomiar** `run_skill_evals.py --judge-check`: sędzia na zapisanych odpowiedziach (bez ponownego uruchamiania
+   skilli), TPR i TNR osobno, z przedziałem ufności (przy 10 złych odpowiedziach 9 złapanych to 60–98%).
+   Płatny tylko w części sędziego; na zgodę.
+3. **Rozbieżności do przeczytania**: raport listuje każdy przypadek niezgodności z uzasadnieniem sędziego; zmiana
+   promptu sędziego jest sprawdzana na części testowej, której nie używano do strojenia.
+4. **Strona fabryki AN9 (pdi)**: przypadek z analizy błędów na prawdziwych przebiegach, raz naprawiony, zostaje
+   jako scenariusz regresji w `skill_evals` albo `flow_evals` (pole `source` z odnośnikiem do przebiegu) — nie
+   usuwamy go po naprawie.
+5. Wersja sędziego (model, wersja promptu) zapisywana przy każdym wyniku; wyniki z różnymi wersjami sędziego nie
+   są porównywane wprost.
+
+### Testy
+Liczenie TPR/TNR i przedziałów na atrapie ocen; raport rozbieżności; odmowa porównania wyników z różnymi wersjami
+sędziego; bez sieci.
+
+### Otwarte
+- Ile ocen jest wykonalne dla jednej osoby (właściciel jest jedynym oceniającym — bez drugiej osoby nie zmierzymy
+  zgodności oceniających; rubryka musi być na tyle jednoznaczna, żeby to nie przeszkadzało).
+
 ## Kolejność
 Punkt 2 najpierw (mały, bez kosztu modelu, mechaniczny). Punkt 1 przy najbliższej zmianie modelu domyślnego;
-wyzwalacz i raport można zrobić wcześniej, sam przebieg czeka na zgodę.
+wyzwalacz i raport można zrobić wcześniej, sam przebieg czeka na zgodę. Punkt 3 przed punktem 1: przegląd skilli
+opiera się na sędzim, więc najpierw trzeba wiedzieć, ile złych odpowiedzi łapie.
