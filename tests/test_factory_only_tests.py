@@ -79,7 +79,7 @@ def main() -> int:
     ws = load("tf_workspace_fo", ROOT / "tools" / "workspace.py")
     tests = ws.factory_only_tests()
     names = sorted(p.name for p in tests)
-    check(names == ["test_export_pdi_runs.py", "test_flow_evals.py"],
+    check(names == ["test_export_pdi_runs.py", "test_flow_evals.py", "test_judge_check.py"],
           f"FO-6: workspace.py check runs the factory-only tests: {names}")
     check(all(p.is_file() and p.parent == ROOT / "core" / "tests" for p in tests),
           f"FO-6: from the core/tests/ source: {tests}")

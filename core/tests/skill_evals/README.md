@@ -95,6 +95,28 @@ Raport ma sekcję „Protokół: wynik czy koszt”. Dla każdego ramienia (mode
 - **niestabilne** — scenariusze z różnym wynikiem między powtórzeniami (`--repeats`).
 
 
+## Sędzia sprawdzony na ocenach człowieka (`labels/`)
+
+Gdy wyrażenie nie trafia, wymaganie ocenia sędzia (model albo Jev). Ile złych odpowiedzi przepuszcza, mierzymy na
+ocenach człowieka (plan `docs/plans/2026-12-11-przeglad-skilli-i-reprodukcja-bledu.md`, pkt 3):
+
+```bash
+python3 tests/judge_check.py sample --n 40 --seed 0      # formularz w skill_evals/labels/<data>-sedzia.md
+python3 tests/judge_check.py status skill_evals/labels/2026-12-11-sedzia.md
+python3 tests/judge_check.py run skill_evals/labels/2026-12-11-sedzia.md --split test   # płatne: pyta albo --yes
+```
+
+- Próbka to zapisane odpowiedzi z `docs/evals/*.jsonl`, które ocenił sędzia; do oceny idą tylko wymagania, których
+  wyrażenie nie trafia. Formularz nie pokazuje dawnego werdyktu sędziego.
+- Wynik: **TPR** (odsetek „tak” człowieka, które sędzia przepuszcza) i **TNR** (odsetek „nie”, które łapie), każdy
+  z 95% przedziałem Wilsona; cel około 90% obu. Raport wymienia każdą niezgodność z uzasadnieniem obu stron.
+- Prompt sędziego stroimy na części `tune`, wynik podajemy na `test`.
+- **Wersja sędziego:** `JUDGE_VERSION` (skrót promptu sędziego) jest zapisywana przy każdym ocenionym wyniku
+  (`judge_version`) i w raporcie `judge_check.py`. `--contribution` odmawia porównania wyników ocenionych przez różnych
+  sędziów (model albo wersja promptu; stare wyniki bez wersji to wersja „unknown”), chyba że `--mixed-judges`.
+- **Scenariusz regresji:** przypadek z analizy błędów na prawdziwym przebiegu, raz naprawiony, zostaje w zbiorze z polem
+  `"source": "<plik przebiegu:linia albo PR>"` — nie usuwamy go po naprawie.
+
 ## Scenariusze zadaniowe (`tasks/`)
 
 Pytanie i odpowiedź mierzą wiedzę; scenariusz zadaniowy mierzy **procedurę** skilla na projekcie z kodem
