@@ -180,9 +180,11 @@ SessionStart → tf init --refresh (tylko skrypt, tylko gdy źródła się zmien
    kandydaci z review (przyjęcie przez `init.standards.accept`); trafiają do `repo-standards` i `--check`. Celowo bez
    wyciągania reguł regexem z docs/ADR/skilli (sprzeczne z „indeks, nie treść”); źródła git standardów firmy
    (`addons.standards.sources`) nie przeniesione. `addons/standards` znika w kroku 5.
-5. **Sprzątanie (wersja główna):** usunięcie `addons/`, `addons.py`, `onboard.py` (kod w `knowledge/`), poleceń
-   `tf onboard`, `tf learn`, `tf addon` — bez aliasów i komunikatów; hook startu → `tf init --refresh`;
-   `CLAUDE.md` bez sekcji komend (jest w `index.md`).
+5. [zrobione, PR #498] **Sprzątanie (wersja główna):** usunięte `addons/`, `addons.py`, polecenia `tf onboard`,
+   `tf learn`, `tf addon` — bez aliasów i komunikatów; `onboard.py` → `knowledge/project.py`; klucz `addons` w
+   konfiguracji i reguły z `.tf/addons/*/addon.yaml` nie są już czytane (reguły tylko z `knowledge/agreed.py`); hook
+   startu `repo_refresh.py` uruchamia `tf init --refresh` w tle i mówi, co czeka na `/tf-init`; `CLAUDE.md` bez sekcji
+   komend (są w `index.md`), aktualizacja usuwa starą sekcję z bloku fabryki.
 
 ### Wpływ na Suite
 Trzy warstwy wiedzy z trzech źródeł:

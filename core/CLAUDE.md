@@ -2,10 +2,6 @@
 
 <!-- This file loads into EVERY agent and subagent — keep it short (token cost). -->
 
-## Commands
-- Test: `npm test` · Lint: `npm run lint` · Typecheck: `npm run typecheck` · Build: `npm run build`
-  (adapt to your project — executors use them for verification)
-
 ## Stack
 - `python3 .claude/hooks/detect_stack.py` checks the technology versions (also automatically at session start); apply technology skills within the project's version range.
 

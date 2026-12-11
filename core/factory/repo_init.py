@@ -37,7 +37,7 @@ update never removes (not in the install manifest):
   .claude/repo/readiness.md           the readiness report
 
 and, with consent, the project setup (knowledge/project.py): verify.sh, .claude/quality-gate.json, the operations card, the
-version cooldown and the commands in the instructions file. A file of the repository knowledge the human changed since
+version cooldown; the commands go to the index, not to the instructions file. A file of the repository knowledge the human changed since
 `tf init` wrote it is kept, and the run says so; a file no longer produced is removed when unchanged. The prefix `repo-`
 belongs to the project: the factory ships no skill with it. Git: a private install keeps the knowledge local
 (.git/info/exclude), a shared one commits it. Standard library + the vendored PyYAML; the network only for documentation.

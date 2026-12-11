@@ -149,7 +149,7 @@ def main() -> int:
         check(not (p / ".claude").exists() and not (p / ".tf").exists(), "O-17: --dry-run writes nothing")
         check("lockfile" not in r.stdout.lower() or "no dependency lockfile" in r.stdout.lower(), f"O-18: a missing version lock file is named: {r.stdout}")
 
-        # part 2: one verification command (lint, types, tests), commands in the instructions file, a trial run on request
+        # part 2: one verification command (lint, types, tests), commands in the repo index, a trial run on request
         if os.name != "nt":
             p = make(base, "verify", {"package.json": NODE, "package-lock.json": "{}"})
             run(p, "--yes")
@@ -191,43 +191,20 @@ def main() -> int:
                       f"O-34: long --verify output -> the beginning and the end on screen, all of it in a file: {r.stdout[-400:]}")
 
         block = ("moje zasady\n\n<!-- team-factory:begin -->\n## Agent team (team factory)\n\n### Commands\n"
-                 "- Test: `npm test` · Lint: `npm run lint` · Typecheck: `npm run typecheck` · Build: `npm run build`\n"
-                 "  (adapt to your project — executors use them for verification)\n\n### Stack\n- x\n"
+                 "- Test: `npm test` (adapt to your project)\n\n### Stack\n- x\n"
                  "<!-- team-factory:end -->\nna końcu\n")
         p = make(base, "md", {"pyproject.toml": "[tool.pytest.ini_options]\n[tool.ruff]\n", "uv.lock": "",
                               "CLAUDE.local.md": block})
         r = run(p, "--yes")
-        md = (p / "CLAUDE.local.md").read_text(encoding="utf-8")
-        check("Test: `uv run pytest`" in md and "Lint: `uv run ruff check .`" in md and "npm" not in md
-              and "adapt to your project" not in md and md.startswith("moje zasady\n") and md.endswith("na końcu\n")
-              and "### Stack\n- x" in md and "CLAUDE.local.md" in r.stdout,
-              f"O-26: the project's commands in the 'Commands' section of the factory block, the rest of the file unchanged: {md}")
+        index = p / ".claude" / "rules" / "repo" / "index.md"
+        idx = index.read_text(encoding="utf-8") if index.is_file() else ""
+        check((p / "CLAUDE.local.md").read_text(encoding="utf-8") == block and "Test `uv run pytest`" in idx
+              and "Lint `uv run ruff check .`" in idx,
+              f"O-26: the project's commands go to the repo index, the instructions file stays untouched: {idx}")
         p = make(base, "nomd", {"pyproject.toml": "[tool.pytest.ini_options]\n", "CLAUDE.md": "# moje\n"})
         run(p, "--yes")
         check((p / "CLAUDE.md").read_text() == "# moje\n" and not (p / "CLAUDE.local.md").exists(),
-              "O-27: an instructions file without the factory block stays untouched; no new one is created")
-
-        # on update the installer keeps commands adapted to the project
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("tf_install_t", ROOT / ".tf" / "factory" / "install.py")
-        inst = importlib.util.module_from_spec(spec)
-        try:
-            spec.loader.exec_module(inst)
-            keep = getattr(inst, "keep_commands", None)
-        except Exception as e:  # noqa: BLE001
-            keep = None
-            fails.append(f"install.py cannot be imported: {e}")
-        fresh = "<!-- team-factory:begin -->" + block.split("<!-- team-factory:begin -->", 1)[1].split("na końcu")[0]
-        out = keep(fresh, md) if keep else ""
-        check("Test: `uv run pytest`" in out and "npm" not in out and "### Stack" in out,
-              f"O-28: an update keeps the commands written by tf init: {out}")
-        out = keep(fresh.replace("### Stack\n- x", "### Stack\n- nowe"), block) if keep else ""
-        check("npm test" in out and "adapt to your project" in out and "- nowe" in out,
-              f"O-29: an unadapted section (with the 'adapt to your project' note) is replaced with the current one: {out}")
-        out = keep(fresh.replace("`npm test`", "`pnpm test`"), block) if keep else ""
-        check("pnpm test" in out and "`npm test`" not in out,
-              f"O-29b: the template commands come from the new block, not the old template: {out}")
-        check(keep and keep(fresh, "bez bloku") == fresh, "O-30: the first write of the block unchanged")
+              "O-27: an instructions file stays untouched; no new one is created")
 
         # private installation: the files from tf init stay local, the working tree clean (the /tf-task loop requires it)
         if shutil.which("git") and os.name != "nt":

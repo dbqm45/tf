@@ -34,8 +34,6 @@ NO_TEST = re.compile(r"no test specified", re.I)
 MAX_BLOCKING = 5
 VERIFY = "./verify.sh"
 VERIFY_KINDS = ("lint", "typecheck", "test")   # order in verify.sh: from the fastest check
-MARK_BEGIN, MARK_END = "<!-- team-factory:begin -->", "<!-- team-factory:end -->"   # as in install.py
-COMMANDS = re.compile(r"(### Commands\n)(.*?)(?=\n### |\n" + re.escape(MARK_END) + ")", re.S)
 LABELS = {"test": "Test", "lint": "Lint", "typecheck": "Typecheck", "build": "Build"}
 
 
@@ -305,20 +303,6 @@ def proposal(root: Path, det: dict) -> tuple[list[str], dict]:
         say.append("  Speed: at the first /tf-task the loop works out `related` itself — only the tests of the changed files, "
                    "a command for this project's stack checked on one file (the whole `command` stays for `verify --full` "
                    "and CI); nothing to write by hand.")
-    line = commands_line(det, verify)
-    for name in ("CLAUDE.local.md", "CLAUDE.md"):
-        old = _read(root / name)
-        new = with_commands(old, line) if line else old
-        if new != old:
-            files[root / name] = new
-            say.append(f"• {name} — the project's commands in the \"Commands\" section.")
-    rules = root / ".tf" / "plugin" / "RULES.md"   # factory mode: the factory's rules (with its "Commands") live in the plugin
-    old = _read(rules)
-    if old and line:
-        new = with_commands(f"{MARK_BEGIN}\n{old}{MARK_END}", line)[len(MARK_BEGIN) + 1:-len(MARK_END)]
-        if new != old:
-            files[rules] = new
-            say.append("• .tf/plugin/RULES.md — the project's commands in the \"Commands\" section of the factory rules.")
     card = root / ".tf" / "config" / "operations.json"
     try:                                  # the card may have been created earlier without flags (e.g. a tracker write by the /tf-task loop)
         known = json.loads(card.read_text(encoding="utf-8")) if card.exists() else {}
@@ -350,22 +334,6 @@ def proposal(root: Path, det: dict) -> tuple[list[str], dict]:
     files[root / ".tf" / "reports" / "readiness.md"] = report(det, verify)
     say.append("• .tf/reports/readiness.md — the readiness report.")
     return say, files
-
-
-def commands_line(det: dict, verify: bool) -> str:
-    parts = ([f"Verification: `{VERIFY}`"] if verify else []) + [
-        f"{LABELS[k]}: `{det['commands'][k]['command']}`" for k in KINDS if k in det["commands"]]
-    return "- " + " · ".join(parts) if parts else ""
-
-
-def with_commands(text: str, line: str) -> str:
-    """Replaces the content of the "Commands" subsection in the factory block; a file without the block or without the subsection stays unchanged."""
-    start = text.find(MARK_BEGIN)
-    end = text.find(MARK_END, start)
-    if start < 0 or end < 0:
-        return text
-    block = text[start:end + len(MARK_END)]
-    return text[:start] + COMMANDS.sub(lambda m: m.group(1) + line + "\n", block, count=1) + text[end + len(MARK_END):]
 
 
 def run_verify(root: Path, command: str, timeout: float = 900) -> tuple[bool, str]:

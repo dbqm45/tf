@@ -659,20 +659,6 @@ def load_migrations():
     return mig
 
 
-COMMANDS_SECTION = re.compile(r"(### Commands\n)(.*?)(?=\n### |\n" + re.escape(MARK_END) + ")", re.S)
-COMMANDS_DEFAULT_HINT = "adapt to your project"
-
-
-def keep_commands(section: str, old: str) -> str:
-    """An update keeps the project's commands in the "Commands" subsection (entered by `tf init` or by a human).
-    A subsection with the note "adapt to your project" is a factory template — it is replaced like the rest of the block."""
-    start = old.find(MARK_BEGIN)
-    mine = COMMANDS_SECTION.search(old, start) if start >= 0 else None
-    if not mine or COMMANDS_DEFAULT_HINT in mine.group(2):
-        return section
-    return COMMANDS_SECTION.sub(lambda m: m.group(1) + mine.group(2), section, count=1)
-
-
 def with_block(text: str, begin: str, end: str, block: str, replace: bool, where: str = "the instructions file") -> str:
     """Inserts a block between markers at the end of the file or (with replace) replaces the existing one."""
     if begin not in text:
@@ -1358,13 +1344,7 @@ def _main(argv: list[str], tmp: Path) -> int:
     md_p = dst_root / ("CLAUDE.md" if shared else "CLAUDE.local.md")
     md_old = md_p.read_text(encoding="utf-8") if md_p.exists() else ""
     md_base = load_migrations().claude_md_v19(drop_legacy_blocks(md_old, LEGACY_MARKS))   # 19.0.0: Polish subsections
-    rules_p = dst_root / PLUGIN / "RULES.md"
-    if (plugin and rules_p.is_file()) or (returning and rules_p.is_file() and MARK_BEGIN not in md_base):
-        # the commands entered by tf init or a human live in RULES.md in the plugin layout (and come back from it)
-        section = keep_commands(claude_md_section(py, dst_root, cfg),
-                                f"{MARK_BEGIN}\n{rules_p.read_text(encoding='utf-8')}{MARK_END}\n")
-    else:                                  # (on the move to the plugin layout: from the old block in CLAUDE.md)
-        section = keep_commands(claude_md_section(py, dst_root, cfg), md_base)
+    section = claude_md_section(py, dst_root, cfg)   # the project's commands are in .claude/rules/repo/index.md (tf init)
     if plugin:     # the rules reach a factory session through the plugin's SessionStart hook (factory_rules.py)
         body = section.replace(MARK_BEGIN + "\n", "").replace(MARK_END + "\n", "")
         plan.copy(None, PLUGIN + "/RULES.md", body.encode("utf-8"))

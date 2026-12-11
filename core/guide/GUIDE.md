@@ -128,9 +128,9 @@ version. Details of how instruction files load: the `core-agent-instructions` sk
 2. **Do not know whom to choose?** The pack's dispatcher (`maja` in `pack-it`; a domain pack can have its own —
    `tf list` and `.claude/catalog.md`) will recognise a problem described
    in plain text and choose personas, skills and an approach.
-3. **Enter the project's commands** (test, lint, types, build): `tf init` writes them into the factory rules
-   (`.tf/plugin/RULES.md`; in the old layout the factory's section in `CLAUDE.local.md` or `CLAUDE.md`) — the executors use
-   them for verification.
+3. **The project's commands** (test, lint, types, build): `tf init` writes them into `.claude/rules/repo/index.md`,
+   which every session loads — the executors use them for verification. Wrong ones: fix the manifest or `verify.sh`
+   and run `tf init --refresh`.
 
 Shared agents, available to every persona:
 - `scout` (cheap code search);

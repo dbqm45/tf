@@ -129,16 +129,18 @@ def main() -> int:
         r = install(src, proj)
         check(r.returncode == 0 and not factory_new(proj) and "You changed these factory files" not in r.stdout,
               f"U-4: an update of a clean install without *.factory-new: {factory_new(proj)} {r.stdout[-500:]}")
-        # U-5 (19.0.0): a factory block from before 14.x — the project's commands under „### Komendy” survive the update
-        import re
+        # U-5: a factory block from before 25.0 (a commands subsection, also the Polish „### Komendy” from before 14.x)
+        # loses it on update — the project's commands live in .claude/rules/repo/index.md (tf init); the rest stays
         md = proj / "CLAUDE.md"
-        old = re.sub(r"### Commands\n.*?(?=\n### )", "### Komendy\n- Test: `make proj-test`\n", md.read_text(encoding="utf-8"),
-                     count=1, flags=re.S)
-        md.write_text(old, encoding="utf-8")
+        begin = "<!-- team-factory:begin -->"
+        cur = md.read_text(encoding="utf-8")
+        old = cur.replace(begin, begin + "\n### Komendy\n- Test: `make proj-test`\n", 1)
+        md.write_text("# mine\n" + old, encoding="utf-8")
         r = install(src, proj)
         new = md.read_text(encoding="utf-8")
-        check("### Komendy" in old and "### Commands\n- Test: `make proj-test`" in new and "Komendy" not in new,
-              f"U-5: the Polish commands subsection migrated before the block is rewritten: {new[:800]}")
+        check("### Komendy" in old and "Komendy" not in new and "### Commands" not in new and "make proj-test" not in new
+              and new.startswith("# mine\n") and begin in new,
+              f"U-5: an old commands subsection goes with the block's update, the rest of the file stays: {new[:800]}")
         # U-6: a required factory file missing before an update (deleted, antivirus, broken copy) is restored, and the
         # update does not crash on it; a deleted skill stays deleted (the project's choice)
         skill_md = proj / ".claude/skills/aa-run/SKILL.md"

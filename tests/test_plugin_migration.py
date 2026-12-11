@@ -103,7 +103,7 @@ def main() -> int:
         check(r.returncode == 0 and (q / ".claude" / "skills" / "tf" / "SKILL.md").is_file() and not (q / ".tf" / "plugin").exists(),
               f"MG-9: --layout default zostawia stary układ: {r.returncode} {r.stdout[-300:]}")
 
-        # tf init wpisuje polecenia projektu do reguł fabryki we wtyczce, a aktualizacja ich nie kasuje
+        # tf init zapisuje polecenia projektu w indeksie repo (.claude/rules/repo/index.md), nie w regułach fabryki
         o = base / "onboard"
         o.mkdir()
         subprocess.run(["git", "init", "-q", str(o)], check=True)
@@ -112,11 +112,14 @@ def main() -> int:
         r = subprocess.run([sys.executable, ".tf/factory/tf.py", "init", "--yes", "--offline"], cwd=o, capture_output=True, text=True,
                            timeout=600, env=env(base))
         rules = (o / ".tf" / "plugin" / "RULES.md").read_text(encoding="utf-8")
-        check("npm test" in rules and not (o / "CLAUDE.local.md").exists(),
-              f"MG-11: tf init wpisuje polecenia do .tf/plugin/RULES.md, nie tworzy CLAUDE.local.md: {r.stdout[-300:]} {rules[:300]!r}")
+        index = o / ".claude" / "rules" / "repo" / "index.md"
+        check("npm test" in (index.read_text(encoding="utf-8") if index.is_file() else "") and "### Commands" not in rules
+              and not (o / "CLAUDE.local.md").exists(),
+              f"MG-11: tf init zapisuje polecenia w indeksie repo, RULES.md bez sekcji poleceń, bez CLAUDE.local.md: "
+              f"{r.stdout[-300:]} {rules[:300]!r}")
         install(o, base)
-        check("npm test" in (o / ".tf" / "plugin" / "RULES.md").read_text(encoding="utf-8"),
-              "MG-12: aktualizacja zachowuje polecenia projektu w RULES.md")
+        check(index.is_file() and "npm test" in index.read_text(encoding="utf-8"),
+              "MG-12: aktualizacja zachowuje indeks repo z poleceniami projektu")
 
         # odinstalowanie w układzie wtyczki sprząta wtyczkę, Twój skill zostaje
         r = subprocess.run([sys.executable, ".tf/factory/uninstall.py", "--yes"], cwd=o, capture_output=True, text=True,
