@@ -1,9 +1,5 @@
 # Changelog
 
-## 0.5.0 — 2026-12-11
-- `provides.knowledge` (contract 1): `standards` points `tf init` to `out/INDEX.md`; it writes the skill
-  `repo-standards` that sends the agent to it. The output itself is unchanged.
-
 ## 0.4.0 — 2026-11-24
 - PR review comments as a source (`lib/reviews.py`, prompt `prompts/reviews.md`): a pending item `tool: code-review`
   asks the agent to read the review bodies and inline comments of the last `pr_reviews.max_prs` (default 30) merged

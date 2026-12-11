@@ -301,6 +301,8 @@ def main() -> int:
         (p / ".tf" / "factory").mkdir(parents=True)
         shutil.copy(ONBOARD, p / ".tf" / "factory" / "onboard.py")
         shutil.copy(ONBOARD.parent / "repo_init.py", p / ".tf" / "factory" / "repo_init.py")   # tf onboard = tf init
+        shutil.copytree(ONBOARD.parent / "knowledge", p / ".tf" / "factory" / "knowledge",
+                        ignore=shutil.ignore_patterns("__pycache__"))
         r = subprocess.run([sys.executable, str(CTF), "onboard", "--json"], cwd=p, capture_output=True, text=True,
                            stdin=subprocess.DEVNULL, timeout=60)
         try:

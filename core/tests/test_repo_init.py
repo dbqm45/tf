@@ -35,6 +35,8 @@ def make(base: Path, name: str, files: dict, mode: str = "private") -> Path:
     (p / ".tf" / "factory").mkdir(parents=True, exist_ok=True)
     for name_ in ENGINE_FILES:
         shutil.copy(ENGINE / name_, p / ".tf" / "factory" / name_)
+    shutil.copytree(ENGINE / "knowledge", p / ".tf" / "factory" / "knowledge",
+                    ignore=shutil.ignore_patterns("__pycache__"))
     if (ENGINE / "_vendor").is_dir():
         shutil.copytree(ENGINE / "_vendor", p / ".tf" / "factory" / "_vendor")
     (p / ".claude" / "hooks").mkdir(parents=True, exist_ok=True)
@@ -143,12 +145,12 @@ def main() -> int:
         check(k["files"][".claude/skills/repo-stack/SKILL.md"] != mine,
               "R-4: the checksum of a kept file stays the one tf init wrote (a later run still sees the human's change)")
 
-        # R-5 the add-ons' output (`provides.knowledge` in addon.yaml) → repo-recipes, repo-ui, repo-standards;
+        # R-5 the add-ons' output (`provides.knowledge` in addon.yaml) → repo-recipes, repo-ui;
         # gone output → the skill goes (if unchanged). The core knows no add-on by name: two made-up ones here.
         know = {"name": "know", "version": "1.0.0", "contract": 1, "provides": {"knowledge": {
             "docs": "out/docs.md", "recipes": "out/exemplars.md", "ui": "out/ui.md", "escape": "../../../x.md"}}}
         agreed = {"name": "agreed", "version": "1.0.0", "contract": 1,
-                  "provides": {"knowledge": {"standards": "out/INDEX.md", "ui": "out/other-ui.md"}}}
+                  "provides": {"knowledge": {"ui": "out/other-ui.md"}}}
         p = make(base, "addons", {"package.json": NODE, ".tf/addons/know/addon.yaml": know,
                                   ".tf/addons/know/out/exemplars.md": "# Exemplars\n", ".tf/addons/know/out/ui.md": "# UI\n",
                                   ".tf/addons/know/out/docs.md": "# Docs\n", ".tf/addons/agreed/addon.yaml": agreed,
@@ -156,8 +158,7 @@ def main() -> int:
                                   ".tf/addons/agreed/out/other-ui.md": "# Other\n"})
         run(p, "--yes")
         for name, path in (("repo-recipes", ".tf/addons/know/out/exemplars.md"),
-                           ("repo-ui", ".tf/addons/agreed/out/other-ui.md"),
-                           ("repo-standards", ".tf/addons/agreed/out/INDEX.md")):
+                           ("repo-ui", ".tf/addons/agreed/out/other-ui.md")):
             text = read(p / ".claude" / "skills" / name / "SKILL.md")
             check(text.startswith(f"---\nname: {name}\ndescription: ") and path in text,
                   f"R-5: {name} points to {path}: {text[:200]}")

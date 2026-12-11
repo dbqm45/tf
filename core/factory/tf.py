@@ -14,8 +14,9 @@ tf — the team factory command: install, update, packs, health check (standard 
                               # packages, skills not from the factory, isolation basic (exit 1 on a high finding)
                               # missing factory files (engine, hooks, skill scripts; --fix restores them),
                               # and whether the quality gate is on (.claude/quality-gate.json)
-  tf init [--yes] [--verify] [--dry-run] [--json] [--refresh]
-                              # learn the project: commands, stack and versions, the dna/standards add-ons' output;
+  tf init [--yes] [--verify] [--dry-run] [--json] [--refresh] [--sources]
+                              # learn the project: commands, stack and versions, where the standards are (asked
+                              # once; --sources asks again), the add-ons' output;
                               # writes verify.sh and the quality gate, and the repository knowledge in .claude/
                               # (rules/repo/index.md, skills/repo-*, repo/knowledge.json, repo/readiness.md), which
                               # factory updates keep; --refresh: only the knowledge, no question (.tf/factory/repo_init.py)
