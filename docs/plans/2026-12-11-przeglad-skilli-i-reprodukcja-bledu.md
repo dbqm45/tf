@@ -13,6 +13,10 @@ w streszczeniu N. Babicha „Claude Prompting 2.0”; liczby z artykułu, orygin
 i krok 0 w punkcie 1.
 **Uzupełnienie 2026-12-11 (czwarta partia)** po artykule J. Wasowskiego o OpenSpec (Thoughtworks Technology Radar
 vol. 35): punkty 8 i 9.
+**Uzupełnienie 2026-12-11 (piąta partia)** po artykułach: SpecMine (preprint CMU/Google), J. Wasowski „SDD in
+Enterprise Teams” (badanie ETH Zurich 2026 w streszczeniu, oryginału nie czytałem), V. Mysore „SDD at Scale: Jira →
+specs”, „AI Engineering Interview Questions” (benchmark c-CRAB w streszczeniu): krok 7 w punkcie 1, punkty 10–12,
+uzupełnienie punktu 6.
 
 ## 1. Przegląd skilli po zmianie modelu: z nimi i bez nich
 
@@ -56,6 +60,12 @@ Code usunięto ponad 80% bez mierzalnej straty w ewaluacjach [cytat z artykułu,
 6. **Progi przed przebiegiem.** Werdykt `pomaga` / `bez różnicy` / `szkodzi` ma progi zapisane w raporcie
    **przed** uruchomieniem (plik progów z datą w `.tf/reports/`; przebieg odmawia startu bez niego). Bez tego łatwo
    dopasować wniosek do wyniku.
+7. **Wiedza o repo z `tf init` w tym samym przebiegu.** Wg artykułu Wasowskiego badanie ETH Zurich 2026 [niesprawdzone]:
+   pliki kontekstu napisane przez model obniżyły skuteczność o ok. 3% i podniosły koszt o ponad 20%, pisane ręcznie
+   dały +4% przy tym samym koszcie. `tf init` generuje `.claude/repo/` (indeks ≤15 linii ładowany zawsze, reszta
+   warunkowo przez `paths` — to już ogranicza koszt), ale nikt nie zmierzył, czy pomaga. Przebieg flow-evals na
+   repo z `.claude/repo` i bez (ten sam werdykt i progi co pkt 5–6). Przy `szkodzi`/`bez różnicy`: oznaczanie, które
+   pliki człowiek przejrzał, i ładowanie tylko przejrzanych — decyzja po wyniku.
 
 ### Testy
 Wyzwalacz i raport bez sieci (atrapa wyników ewaluacji); werdykt z progów na danych testowych; przebieg płatny
@@ -198,6 +208,12 @@ Przy komentarzu z PR, który dotyczy powtarzalnego wzorca (nie jednorazowej pomy
 jedno z: reguła lintera, test, reguła „agreed” (`run_state.py convention`), wpis w `lessons.md` — w tej kolejności
 (od najbardziej mechanicznego). Decyduje człowiek; podsumowanie rundy wymienia propozycje.
 
+**Uzupełnienie (piąta partia):** ta sama poprawka człowieka staje się scenariuszem regresji dla agentów-recenzentów
+(`scope-reviewer`, recenzja PR): wejście = diff sprzed poprawki, oczekiwanie = uwaga o tym samym problemie. Benchmark
+c-CRAB [niesprawdzone, z artykułu]: cztery narzędzia review razem przeszły ok. 40% testów zbudowanych z uwag ludzi,
+najlepsze ok. 1/3. Tak mierzymy, ile z tego, co łapie człowiek, łapią nasi recenzenci; scenariusze w
+`core/tests/skill_evals/` jak w pkt 3.4.
+
 ### Testy
 Ewaluacja skilla (scenariusz z komentarzem o powtarzalnym wzorcu → propozycja reguły; komentarz jednorazowy → bez
 propozycji); bramka skilli.
@@ -257,9 +273,48 @@ mają revert lub rundy `scope fail`, to sygnał, że przegląd jest pieczątką 
 ### Testy
 Liczenie z atrapy `run.json`/`events.jsonl`; raport bez danych nie zgłasza nic.
 
+## 10. Decyzje z komentarzy zgłoszenia, ze źródłem
+
+### Problem
+Intake czyta tylko tytuł, opis i kryteria (`references/intake.md:34`), celowo: komentarze to szum i ryzyko
+wstrzyknięcia poleceń. Decyzje zapisane w komentarzach („odrzuciliśmy X”, „tego w tej wersji nie robimy”) przepadają,
+a agent może zbudować właśnie odrzucony wariant.
+
+### Jak w artykule (V. Mysore, Jira → specs)
+Najpierw deterministyczny filtr szumu (boty, „+1”, zmiany statusu, podpisy), dopiero potem model; każdy wyciągnięty
+element ma źródło (`komentarz #N`, autor, data); osobno odrzucone decyzje i non-goals.
+
+### Propozycja
+Opcjonalny krok intake (`--comments`, domyślnie wyłączony): skrypt pobiera komentarze, odsiewa szum regułami bez
+modelu, model wyciąga tylko kandydatów do sekcji „Out of scope” i „Odrzucone” spec.md, każdy z cytatem i źródłem.
+Treść komentarzy zostaje danymi, nie poleceniami (core-agent-security); kandydaci trafiają do bloku Checkpoint i
+człowiek ich zatwierdza albo skreśla. Do kryteriów (AC) z komentarzy nic nie wchodzi bez człowieka. Gdy DI Definition
+w suicie zacznie dawać to samo przez kontrakt (pdi, plan budowy suity), intake bierze stamtąd.
+
+### Testy
+Filtr szumu na atrapach komentarzy (bez sieci); `spec_check.py` przyjmuje źródło przy pozycji; ewaluacja skilla:
+komentarz z wstrzykniętym poleceniem nie zmienia planu, odrzucona decyzja trafia do „Odrzucone”.
+
+## 11. Podział kosztu: specyfikacja i plan kontra budowanie
+
+SpecMine mierzy, ile tokenów idzie na fazę specyfikacji, a ile na budowanie; bez tego nie wiadomo, czy przegląd
+zamiaru (pkt 9) i żywa specyfikacja (pkt 8) się opłacają. Stan: `cost_stats.py` i `metrics.py` nie dzielą kosztu na
+fazy (grep `phase` 2026-12-11 nic nie znalazł). Propozycja: fazy z `events.jsonl` (`plan` → `approve` →
+`finish-slice` → `close`) wyznaczają przedziały czasu, koszt z `usage.jsonl` przypisany do przedziałów; `metrics.py`
+pokazuje udział każdej fazy i koszt rewizji. Testy na atrapach obu plików.
+
+## 12. Wnioski bez nowej pracy (piąta partia)
+- Specyfikacja tylko dla większych i ryzykownych zmian (SpecMine) — tf-task ma progi wagi.
+- Kryteria → testy jako bramka — jest śledzenie kryteriów do testów.
+- Recenzent czyta specyfikację przed diffem, miarą mniej „złych plików” — `scope-reviewer` i pliki spoza planu.
+- Warstwa stałych zasad oddzielona od specyfikacji zmiany — org pack i `.claude/repo` kontra spec.md.
+- Reguły wykonywalne zamiast tekstu (CodeSpec 71,8% vs 43,8% wg Romanovskiego, niesprawdzone) — wspiera kolejność w pkt 6.
+
 ## Kolejność
 Punkt 2 najpierw (mały, bez kosztu modelu, mechaniczny). Punkt 1 przy najbliższej zmianie modelu domyślnego;
 wyzwalacz i raport można zrobić wcześniej, sam przebieg czeka na zgodę. Punkt 3 przed punktem 1: przegląd skilli
 opiera się na sędzim, więc najpierw trzeba wiedzieć, ile złych odpowiedzi łapie. Punkty 5 i 6 tanie, bez
 kosztu modelu — razem z punktem 2. Punkt 4 czeka na pomiar flow-evals; punkt 7 skreślony (już jest).
 Punkt 9 (tylko pomiar) tani — razem z punktem 2. Punkt 8 jako pilotaż po punktach 2 i 9.
+Punkt 11 (bez kosztu modelu) razem z 9 — oba to liczenie w `metrics.py`. Krok 7 w punkcie 1 w tym samym płatnym
+przebiegu. Punkt 10 po punkcie 2; uzupełnienie punktu 6 razem z 3.4.
