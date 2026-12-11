@@ -3264,6 +3264,10 @@ def cmd_plan(run_dir: Path, project: Path, weight: str | None, rationale: str, f
     hint = implementer_hint(project, task_weight(run_dir, load(run_dir) or {}) or weight)
     if hint:
         print(hint)
+    key = (load(run_dir) or {}).get("key")
+    ms = run_report.engine(project, "module_spec.py", "hint", key) if key else None
+    if ms is not None and ms.returncode == 0 and ms.stdout.strip():
+        print(ms.stdout.strip())
     meta = load(run_dir) or {}
     if not auto and meta.get("key") and checkpoint.gate_of(meta) == "plan":
         lines = brief_lines(run_dir, project, meta)
@@ -3305,6 +3309,7 @@ def commit_task_files(run_dir: Path, project: Path) -> int:
         paths.append(f"{run_report.CHANGES}/{meta['change']}/runs/{meta['task']}.md")
     elif (project / run_report.CHANGES / "INDEX.md").is_file():
         paths.append(f"{run_report.CHANGES}/INDEX.md")
+    paths.append("docs/project/specs")          # module specs composed by close (the pilot), when there are any
     paths = [x for x in paths if (project / x).exists()]
     git = lambda *a: subprocess.run(["git", "-C", str(project), *a], capture_output=True, text=True, timeout=60)
     add = git("add", "--", *paths)
@@ -3465,6 +3470,11 @@ def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = Fal
         print("✗ close: the criteria trace has an error — fix the test (a criterion without a test or a foreign AC-n), "
               "then run `run_state.py close` again")
         return rc
+    if meta0.get("key"):      # the module-spec pilot (specs.modules): the task's criteria into docs/project/specs/
+        ms = run_report.engine(project, "module_spec.py", "compose", meta0["key"], *b)
+        out = (ms.stdout + ms.stderr).strip() if ms is not None else ""
+        if out and not out.startswith("• module specs: off"):
+            print(out)
     if extra_gate(run_dir, project, "pr", base) != 0:
         print("✗ close: an extra step before the PR gate (loop.extra_steps) did not pass — fix it, then run `run_state.py "
               "close` again")

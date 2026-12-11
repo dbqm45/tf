@@ -18,6 +18,15 @@ and the facts in `.claude/repo/` (`knowledge.json`, `code.json`). The session st
   You do not write it into the standards and do not enforce it beyond the exemplar. The factory counts candidates across
   tasks (`run_state.py conventions`); one seen in 2 tasks is listed by `close` for the human to accept or reject.
 
+## Module specs (a pilot, only with `specs.modules` configured)
+A mapped module has `docs/project/specs/<module>.md`: an index of the requirements earlier tasks left there
+(`<KEY> AC-n`, the criterion in one sentence, the test that holds it). `run_state.py plan` names the module specs the
+plan's files touch. Read the file and write the spec against it: what this task must keep goes to "Unchanged" by id
+(`- EBO-12 AC-1: the daily cap stays 45`); a criterion that changes a requirement carries `[replaces EBO-12 AC-1]`; a
+requirement the task drops goes to `## Removed` as `- EBO-12 AC-3: <why>` (`tf spec check`, SPEC-012). You do not edit
+the module file: `close` composes it after a green trace (a criterion without a test does not enter) and commits it
+with the task files, so it is reviewed in the same PR.
+
 ## Agreed rules win over the code's conventions
 `repo-standards` states what the code must be (lint restrictions, rules quoted from the confirmed standards pages,
 review candidates a human accepted); `repo-recipes` and `repo-ui` state what the code is. A `hard` rule holds always

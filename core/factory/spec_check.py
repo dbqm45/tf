@@ -26,6 +26,8 @@ An optional `## Rejected` section lists variants decided against. An item taken 
 (`intake.py comments`) carries `[comment #N, <author>, <YYYY-MM-DD>: "<quote>"]`: SPEC-010 a criterion with such a source
 (criteria come from the human, not from comments) · SPEC-011 a source in a wrong format or — with `comments.md` next to
 spec.md — one whose number, author, date or quote does not match that comment.
+Module specs (`module_spec.py`, a pilot): a criterion may carry `[replaces <KEY> AC-n]` (it takes that requirement's
+place) and an optional `## Removed` section lists `- <KEY> AC-n: <reason>`; SPEC-012 either in another form.
 SPEC-009 (warning, does not block the stage): no criterion describes forbidden behavior — a refusal, an error,
 "nie …" in the Then part; checked only for a specification without errors.
 SPEC-004 also covers a connector of a further action in the When part ("a następnie", "potem", "oraz", "and then").
@@ -59,6 +61,7 @@ SECTIONS = {"criteria": ("acceptance criteria", "criteria"),
             "unchanged": ("unchanged",),
             "out": ("out of scope",),
             "rejected": ("rejected",),
+            "removed": ("removed",),
             "questions": ("open questions",)}
 LABEL = {"unchanged": "Unchanged", "out": "Out of scope"}
 AC_START = re.compile(r"^\s*(?:[-*]\s+|#{3,6}\s+)?\**(AC-\d+)\**\s*[:—–-]?\s*(.*)$")
@@ -77,6 +80,10 @@ NEGATIVE = re.compile(r"\b(nie|odmaw\w*|odmow\w*|odrzuc\w*|blokuj\w*|zablok\w*|b
                       r"not|no|never|cannot|rejects?|rejected|denie[sd]|deny|error|forbidden|blocked)\b", re.I)
 # an item taken from the issue's comments: [comment #N, <author>, <YYYY-MM-DD>: "<quote>"] (intake.py comments)
 COMMENT_REF = re.compile(r"\[comment #")
+# module specs (module_spec.py): a criterion that takes an earlier one's place, and the requirements a task removes
+REPLACES_ANY = re.compile(r"\[replaces\b[^\]]*\]")
+REPLACES_OK = re.compile(r"\[replaces [A-Z][A-Z0-9]*-[A-Za-z0-9][A-Za-z0-9-]* AC-\d+\]")
+REMOVED_OK = re.compile(r"^[A-Z][A-Z0-9]*-[A-Za-z0-9][A-Za-z0-9-]* AC-\d+:\s*\S")
 COMMENT_TAG = re.compile(r"\[comment #(\d+), ([^,\]]+), (\d{4}-\d{2}-\d{2}): [\"„“]([^\"”\]]+)[\"”]\]")
 COMMENT_HEAD = re.compile(r"^### Comment #(\d+) · (.+?) · (\d{4}-\d{2}-\d{2})\s*$")
 TEMPLATE = """# Spec: {title}
@@ -239,6 +246,13 @@ def check_text(text: str, comments: dict[int, dict] | None = None) -> dict:
         if not PLACEHOLDER.search(line) and BLOCKING.search(line):
             add("SPEC-006", n, "open question blocks the start — a human must answer: " + line[:120])
     check_sources(text, comments, add)
+    for c in criteria:
+        for m in REPLACES_ANY.finditer(c["text"]):
+            if not REPLACES_OK.fullmatch(m.group(0)):
+                add("SPEC-012", c["line"], f"{c['id']}: write the replaced requirement as [replaces <KEY> AC-n]")
+    for n, line in filled(data["sections"].get("removed", [])):
+        if not REMOVED_OK.match(line):
+            add("SPEC-012", n, "a „Removed” item is `<KEY> AC-n: <reason>` — the requirement of the module spec and why it goes")
     errors.sort(key=lambda e: (e["line"], e["rule"]))
     warnings: list[dict] = []
     outcomes = [c["text"][THEN.search(c["text"]).end():] for c in criteria if THEN.search(c["text"])]
