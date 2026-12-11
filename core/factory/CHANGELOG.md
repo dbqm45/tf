@@ -3,6 +3,11 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.9.0] — 2026-12-11
+### Added
+- **core:** take tracker issues unattended only from trusted authors (#511)
+- **core:** enforce the class B verdict for foreign skills on install and update (#510)
+
 ## [25.8.0] — 2026-12-11
 ### Added
 - **core:** turn human review fixes into reviewer regression scenarios (#508)
