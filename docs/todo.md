@@ -136,9 +136,10 @@ Ocena skilla nie tylko „czy działa”, ale „czy nie czyta, czego nie powini
 skopiowany i przerobiony”, według spisanego standardu. Plan: `docs/plans/2026-12-01-audyt-bezpieczenstwa-skilli.md`
 (standard SSS 1.0, klasy zaufania A/B/C, poziomy `tf skill audit --level static|provenance|semantic|dynamic|full`;
 silnik jako program w Pythonie rozszerzający `skill_audit.py`, procedura jako skill).
-- [ ] SA1 standard SSS 1.0 w repo + identyfikator SSS w ustaleniach `skill_audit.py`
-- [ ] SA2 poziom provenance (pochodzenie, diff do oryginału, sygnały z `git log`, podobieństwo do znanych skilli)
+- [x] SA1 standard SSS 1.0 w repo + identyfikator SSS w ustaleniach `skill_audit.py` — zrobione (sprawdzone 2026-12-11): `core/factory/SKILL_SECURITY.md` SSS-1…9, pole `sss` w ustaleniach `skill_audit.py`.
+- [x] SA2 poziom provenance (pochodzenie, diff do oryginału, sygnały z `git log`, podobieństwo do znanych skilli) — zrobione (sprawdzone 2026-12-11): `skill_audit.py --level provenance` (SSS-8: `skill-origin.json`, diff do `--upstream`, podobieństwo do `--known`).
 - [ ] SA3 werdykt z odciskiem treści, egzekwowany przez instalator i `tf update` dla skilli obcych
+  **Stan 2026-12-11:** jest odcisk i werdykt (`skill_audit.py` `fingerprint`, `--record`, `verify`, `.claude/skill-security.json`); brakuje egzekwowania: `install.py` `audit_external` i `update.py` `audit_new` robią tylko audyt statyczny, nie wymagają werdyktu klasy B ani nie porównują odcisku.
 - [ ] SA4 poziom dynamic (kontener bez sieci, kanarki, dziennik dostępu i egress) — płatny, za zgodą
 - [ ] SA5 poziom semantic (przegląd modelem bez narzędzi, cytaty sprawdzane skryptem) — płatny, za zgodą
 - [ ] SA6 zakres włączania na modelu (scenariusze „poza celem” w `skill_gate --model`) — płatny, za zgodą
@@ -216,6 +217,7 @@ Decyzja człowieka z 2026-11-16: miejsce ustawień zostaje jak jest, wrócić p�
     tak jak przy zablokowanym płatnym przebiegu w sesji 2026-11-23.
   - Do ustalenia z architekturą suity: format i wersjonowanie, praca bez połączenia, droga migracji z istniejących
     `pack-<firma>` (jednorazowy import), co z `team_defaults`.
+  **Stan 2026-12-11:** jest warstwa firmy jako nakładka (`packs.py` `org_defaults`/`team_defaults`, `config_layers`) i `tf login`; brakuje pobierania ustawień z DI Suite jako kopii tylko do odczytu, modelu ról i ustawień wymuszonych, importu z `pack-<firma>` (czeka na organizacje i tożsamość w pdi).
 - [x] **Generator standardów z dokumentów firmy z kontrolą cytatów skryptem** (zrobione 2026-11-16, `org/standards_from_docs.py`). Dziś `org/README.md` daje gotowe
   polecenie dla agenta, a cytaty sprawdza człowiek. Plan (wzorzec rekonstrukcji projektu z kodu): (1) dokumenty
   (eksport z Confluence: HTML, Word, PDF, Markdown; albo pobrane przez połączenie MCP z adresem i datą) do `sources/`;
@@ -419,13 +421,14 @@ Pokryte częściowo:
 - [x] **K9: hasła w `tools/coverage_areas.json`** (zrobione 2026-11-15; dziury po zmianie: diff systemu, okno kontekstu, code mode — K2, K5, K3) — dopisać hasła, po których mapa pokrycia wykryje powyższe obszary
   (np. „metody formalne”, „tla+”, „diff systemu”, „code mode”, „a2a”, „po wydaniu”, „syntetyczny użytkownik”,
   „tokeniz”), żeby kolejny przegląd był powtarzalny bez ręcznego szukania. Mały krok, można razem z K1.
-- [ ] **K10: metody formalne w wiedzy EV — przeniesione do `ev-intelligence`** (decyzja człowieka 2026-11-15:
+- [x] **K10: metody formalne w wiedzy EV — przeniesione do `ev-intelligence`** (decyzja człowieka 2026-11-15:
   `pack-ev` wycofany z `tf`, wiedza EV scalana ze skillami `ev-*` w `dbqm45/ev-intelligence`, stan w
   `todo/tf-pack-ev/STATUS.md` tam). Zapis historyczny poniżej. Treść niezależna od miejsca: sekcja „model przed symulacją”
   w odpowiedniku `dom-ev-simulation-testing` z odnośnikiem do `qa-formal-methods` (przy `pack-ev` w `tf` sprawdzić
   zależność `pack-ev` → `pack-it` dla `refs`), tłumaczenie śladu TLC na oś czasu scenariusza `evtest`; scenariusz
   ewaluacji przed treścią, bramka. Pilot w kodzie `evtest` i uzasadnienie są w repo `dbqm45/ev-testing`:
   `docs/todo.md`, `docs/plans/2026-11-15-metody-formalne.md` (gałąź `claude/intelligent-ramanujan-rjm26k`).
+  **Stan 2026-12-11:** nieaktualne w `tf`: praca prowadzona w `dbqm45/ev-intelligence`, zamknięte tutaj.
 
 ## Luki katalogu i polityka autonomii (przegląd listy „Autonomous Full Stack Agent”) — zapisane 2026-11-09
 Plan: `docs/plans/2026-11-09-luki-katalogu-i-autonomia.md`. Decyzja człowieka: najpierw sekcja A, potem B. Skille wg
@@ -519,6 +522,7 @@ Decyzja 2026-11-08: na początek tylko `tf analyze` i porządek w katalogach (`.
   P3 co w 10 sekund (co czeka na moją decyzję, potem co robią agenci), P4 zasięg (cel: wiele repo, start: jedno),
   P5 gdzie praca z fabryką (lokalnie / sesje w chmurze / CI — przesądza, czy podgląd lokalny w ogóle zadziała),
   P6 decyzje w interfejsie (start: tylko podgląd).
+  **Stan 2026-12-11:** są szczeble 0–2: `tf status [--json] [--open] [--all]`, statyczny `.tf/runs/dashboard.html` i lokalny podgląd na żywo (`dashboard_live.py`); brakuje osobnego `tf status --html` i nazwy `tf ui`, rund wywiadu P1–P6 i szczebla 3 (konsola pdi) — decyzje właściciela.
 - [x] (2026-12-07: przegląd w `docs/plans/2026-12-07-przeglad-luk-pdi-l1-l10.md` — zamknięte L1, L2, L4, L7, L9; L5, L6, L8 zostają przy R2–R6 ci_for_sdlc, S7 i S4; L3 + L10 niżej jako jedna pozycja) **Integracja planu z pdi i ci_for_sdlc — luki L1–L10** (z przeglądu planu 2026-11-08): L1 dwa źródła prawdy
   (`.tf/register/` i `decisions.md` vs rejestr pdi — przy podłączonym pdi pdi jest źródłem, rejestr to kopia i kolejka
   wysyłki); L2 brak w kontrakcie pdi 0.10.0 typów dla pytań i blokad pętli (`question.raised`/`question.answered`,
@@ -530,12 +534,13 @@ Decyzja 2026-11-08: na początek tylko `tf analyze` i porządek w katalogach (`.
   z krokami pdi (K-2, K-3, G6/P1, DA5); L10 hook startu sesji „co czeka na mnie / na człowieka / co wróciło”.
   Uwaga dla kroku 1 planu: format rejestru i ustalenia projektować tak, żeby dało się je później zmapować na kontrakt
   pdi (L1, L2, L6), bez integracji teraz.
-- [ ] **Sesja lokalna a skrzynka pdi (L3 + L10)**: przy starcie sesji linia „czeka na człowieka: N bramek, wróciło: M
+- [x] **Sesja lokalna a skrzynka pdi (L3 + L10)**: przy starcie sesji linia „czeka na człowieka: N bramek, wróciło: M
   decyzji od ostatniej sesji” i zapis `gate.decided` do `changes/CHG-n/decisions.md` bez `decision import` z ręki.
   Najmniejsza droga przed pdi jako usługą (DA4): polecenie `pdi-records inbox --since ZNACZNIK` w pdi, czytane jak
   `changes` przez `TF_DECISION_CACHE_CMD`; docelowo API pdi. Przegląd: `docs/plans/2026-12-07-przeglad-luk-pdi-l1-l10.md`.
   Stan 2026-12-07: `inbox_sync.py` (#491); z `PDI_URL` i `TF_PDI_TOKEN_CMD` oba hooki czytają API pdi jako usługi
   (`/api/v1/…`, pdi#285, `pdi_api.py`). Osoba loguje się raz `tf login` (S4, wyżej) zamiast polecenia z tokenem.
+  **Zrobione (sprawdzone 2026-12-11):** `modes/mode-pdi/hooks/inbox_sync.py` przy starcie sesji wypisuje „Skrzynka pdi: czeka na człowieka N — …” i „Wróciło z pdi N, zapisane w changes/*/decisions.md”, decyzje zapisuje przez `decision_record.py`.
 - [ ] **Adaptery wychwytywania decyzji w pdi** dla Teams, Confluence, Miro (obok `/record-decision` i
   `/decisions-from` dla Slacka i transkrypcji): szkic z cytatem w skrzynce, zatwierdza człowiek — do TODO pdi przy
   powrocie do tematu.
@@ -1272,6 +1277,7 @@ treści (angielska), bez równoległej polskiej.
       `flow-evals --validate` (runner w `core/tests`), `content_language: pl` w szkieletach `pack.yaml` (pole nieczytane),
       opisy w `docs/` i `.claude/skills/tf-new-pack` cytujące dawne etykiety.
   - [ ] pack-editorial-pl: instrukcje po angielsku, przykłady i reguły polszczyzny zostają po polsku (to ich przedmiot).
+  **Stan 2026-12-11:** zrobione 4a i 4b-1…4b-3; zostają dalsze partie 4b (m.in. `core-project-record`, pozostałe skille), nakładki, dokumentacja i komentarze w kodzie; próbka na Haiku ok. 2 USD na partię za zgodą właściciela.
 
 Treść fabryki jest dziś po polsku. Chodzi o:
 - skille (`SKILL.md`, `references/`) rdzenia i wszystkich nakładek;
@@ -1330,7 +1336,9 @@ Decyzja: adaptacja własnymi słowami po polsku do istniejących skilli; nowy sk
 
 ## Rekonstrukcja projektu z kodu
 Plan: `docs/plans/2026-10-23-rekonstrukcja-z-kodu.md` (F0–F7, decyzje D1–D4). Zakres teraz: tylko kod; bez PHP.
-- [ ] F0–F5 wg planu — zrobione F0–F3 i F5; F4 część A (ewaluacja skilla na Haiku, 1,48 USD, 10/10 ze skillem, treść bez skilli 3/6) zrobiona 2026-10-24 — `docs/evals/2026-10-24-f4-rekonstrukcja-haiku.md`; część B (benchmark vs maister na 3 repozytoriach, 10,55 USD) zrobiona 2026-10-24 — `docs/evals/2026-10-24-f4-benchmark-maister.md`: pokrycie ważone 85% vs 80%, poprawność 96% vs 90%, koszt 68% maistera (cel ≤ 50% niespełniony).
+- [x] F0–F5 wg planu — zrobione F0–F3 i F5; F4 część A (ewaluacja skilla na Haiku, 1,48 USD, 10/10 ze skillem, treść bez skilli 3/6) zrobiona 2026-10-24 — `docs/evals/2026-10-24-f4-rekonstrukcja-haiku.md`; część B (benchmark vs maister na 3 repozytoriach, 10,55 USD) zrobiona 2026-10-24 — `docs/evals/2026-10-24-f4-benchmark-maister.md`: pokrycie ważone 85% vs 80%, poprawność 96% vs 90%, koszt 68% maistera (cel ≤ 50% niespełniony).
+  Cel kosztu ≤ 50% maistera zastąpiony poziomem 76–85% zaakceptowanym przez człowieka (2026-10-24, niżej „Po F4”); zamknięte 2026-12-11.
+- [ ] F6 (opcjonalnie: mod z panelem postępu, tryb Workflow dla bardzo dużych repo, tryb wsadowy Batches) i F7 (odłożone do decyzji: konektory GitHub, Confluence, Slack) wg `docs/plans/2026-10-23-rekonstrukcja-z-kodu.md`.
 - [x] **Po F4:** w `eng-project-reconstruction` obowiązkowa tabela stacku (wersje, profile, CI, testy) i lista modułów z odpowiedzialnością (luka 9/12 i 9,5/12 wobec 12/12 maistera) + scenariusz ewaluacji — `recon_check.py --final` wymusza wiersze tabeli i wpis każdego modułu z kart (2026-10-24).
 - [x] **Po F4:** ponowny pomiar stacku i modułów — `docs/evals/2026-10-24-f4-benchmark-v2.md`: stack 9→11/12, moduły 9,5→10/12, pokrycie 86%, poprawność 97% (2026-10-24).
 - [x] **Po F4 v2:** `recon_cards.py` generuje `modules/<moduł>.md` z kart (dowody sprawdzane przez `recon_check`, ścieżki względne wobec partii poprawiane) i szkic sekcji Moduły z kluczowymi elementami; `recon_check --final` wymaga aktualnych `.md` kart i dowodu z pliku pipeline'u w wierszu CI, gdy CI jest w repo (2026-10-24). Na danych v2: łapie „brak CI” w petclinic i 7 dowodów względnych w kartach eShopOnWeb.
@@ -2630,6 +2638,7 @@ Brak:
   - kod celu uruchamiany tylko przy izolacji `sandbox` albo `container`; bez niej ustalenie zostaje „do weryfikacji”;
   - katalog wyników wybiera człowiek albo konfiguracja, nigdy nazwa z audytowanego repo (w skillu Cloudflare otwarte
     zgłoszenie: wrogie repo steruje miejscem zapisu przez własną nazwę).
+  **Stan 2026-12-11:** `eng-code-audit` (SKILL.md, sekcja dowodów) wymaga dowodu `plik:linia` i przenosi niedowiedzione do „Hipotez”; brakuje świeżego podagenta obalającego, trzech werdyktów, progu notatki o wzmocnieniu, liczby przejść, uruchamiania tylko w piaskownicy i zasady wyboru katalogu wyjścia.
 - [ ] **`sec-llm-security`: reguła granicy przy ocenie ustaleń.** Samo wstrzyknięcie promptu to nie ustalenie;
   ustaleniem jest dopiero przekroczenie realnej granicy w kodzie (wyciek danych, do których atakujący nie ma dostępu,
   albo użycie uprawnienia, którego nie ma). Do tego wprost: prompt ochronny nie jest granicą bezpieczeństwa. Skill
@@ -2642,6 +2651,7 @@ Brak:
   - poprawki zrobione po panelu nie przeszły przez recenzentów: przy wysokim ryzyku krótki przegląd tylko zmienionych
     fragmentów, inaczej adnotacja w raporcie;
   - opcjonalnie: recenzent „czy to rozwiązuje właściwy problem” (zoom out) obok przeciwnika, operatora i wykonawcy.
+  **Stan 2026-12-11:** `spec-review.md` ma decyzję przy każdym ustaleniu i zastrzeżenie „ten sam dostawca”; brakuje kroku „rozstrzygnij” ze sprawdzeniem ustaleń w kodzie, zakazu przyjmowania poprawek osłabiających cel, ponownego przeglądu poprawek po panelu i recenzenta „z oddali”.
 - [ ] **`eng-testing`: wroga atrapa usługi zewnętrznej** (Google EGM). Obok „fake za własnym portem”: atrapa ma być
   tak wroga jak prawdziwa usługa (brak operacji atomowych, losowe opóźnienia, wyścigi), a ryzykowną ścieżkę przed
   wydaniem sprawdza się raz na kopii prawdziwej usługi; zielone testy na grzecznej atrapie dają fałszywą pewność.
@@ -2651,9 +2661,11 @@ Brak:
   wystarczy jedna linia. Tani krok przeciw duplikacji i kosztowi tokenów; pasuje do planu cięć albo do sprawdzenia
   „nadmiaru” w przeglądzie zakresu. Najpierw sprawdzić, czy `eng-design-principles` (YAGNI, DRY) już tego nie pokrywa
   w miejscu, które `tf-task` czyta.
+  **Stan 2026-12-11:** drabinka jest w `eng-design-principles` (wskazana z `core-plan-interview`), `qa-change-review` ma sprawdzenie „Oszczędność”; brakuje odnośnika w `tf-task` i kroku w pętli wycinka.
 - [ ] **`tf risk`: bramka według rodzaju zmiany, nie osoby** (Kikimora: prezes wdrożył migrację bazy na produkcję
   przez fabrykę i nikt z inżynierów o tym nie wiedział). Sprawdzić, że migracja schematu albo zmiana uprawnień
   wymaga zgody właściciela obszaru także wtedy, gdy zadanie zleca osoba spoza zespołu; jeśli nie — dopisać.
+  **Stan 2026-12-11:** `risk_triage.py` ocenia schemat i uwierzytelnianie jako wysokie, `core-git-workflow` wymaga CODEOWNERS na tych ścieżkach i wyklucza je z auto-scalania; brakuje bramki w `tf risk` / `tf-task` według rodzaju zmiany ze zgodą właściciela obszaru.
 
 Dalsze transkrypcje (zapisane 2026-12-04): „How I Make Claude Code Build Apps Autonomously”, „How to Build a
 Self-Improving AI Software Factory That Actually Ships”, „I Built a Coding Agent That Builds Itself”, „My Super Simple
@@ -2685,6 +2697,7 @@ Brak:
   duplikaty, wartości z sąsiednich klas równoważności); w filmach agenci zaliczali testy na grzecznych danych,
   a psuli się na prawdziwych. Najpierw sprawdzić, czy `qa-test-design` (klasy równoważności, brzegi) już tego nie
   pokrywa w miejscu, które czyta `eng-testing`.
+  **Stan 2026-12-11:** `qa-test-design` (zgadywanie błędów: puste, duplikaty, Unicode, strefy czasowe, DST) i odnośnik z `eng-testing`; brakuje wprost zasady „dane jak z produkcji, nie foo/test” w `eng-testing`.
 
 Trzecia paczka (zapisane 2026-12-05): „I Built A Self-Improving AI Software Factory” (Machinist), „I have a software
 factory, it's just all skills”, „Software Engineering Is Becoming Factory Engineering” i „What it takes to build a
@@ -2708,16 +2721,19 @@ Brak:
   projektu do repo fabryki: scenariusz zostaje w projekcie, nie w `tools/stress/library/`.
   Wyzwalacz (AI-Native SDLC Playbook, czwarta paczka): poza uruchomieniem ręcznym także zmiana fabryki w projekcie
   (CLAUDE.md, skill, hook, `tf update`) — 20–50 takich scenariuszy przed przyjęciem zmiany, wynik obok poprzedniego.
+  **Stan 2026-12-11:** `tools/stress.py` ma `--model`, `--set`, `--max-total-usd` i historię kosztów; brakuje scenariuszy z zakończonego zadania projektu, raportu macierzy koszt × zdawalność i uruchamiania po zmianie fabryki.
 - [ ] **Ocena zapisów przebiegów na próbce, z nazwanymi błędami** (Warp, „scoring”). Rubryki w kodzie (np. zbędne
   testy, te same pliki czytane wiele razy, pętle poprawek) i sędzia LLM na próbce przebiegów z `.tf/logs`, z progiem
   zaliczenia; wynik to liczba wystąpień każdego błędu w wielu przebiegach, która zasila `core-agent-retro`. Dziś
   rubryki są tylko dla artefaktów (`core/tests/flow_evals/rubrics/`), a retro nie liczy powtórzeń tego samego błędu.
   Płatne: tylko za zgodą i na próbce.
+  **Stan 2026-12-11:** rubryki są tylko dla artefaktów (`core/tests/flow_evals/`), `core-agent-retro` łapie powtórki przez pamięć; brakuje rubryk i sędziego dla przebiegów z `.tf/logs` oraz liczenia nazwanych błędów między przebiegami.
 - [ ] **`metrics.py`: interwencje człowieka na zadanie** (Warp, Factory). Obok cofnięć, kosztu i czasu: ile razy
   człowiek wszedł w zadanie (STOP, poprawki planu, odpowiedzi na pytania, rewizje z `run_state.py`). Tani wskaźnik
   autonomii; liczony z danych, które fabryka już zapisuje.
   Do tego (Tessl, czwarta paczka): komentarze ludzi w PR, przejęcia zadania przez człowieka (dokończone ręcznie)
   i odsetek PR otwartych bez udziału człowieka.
+  **Stan 2026-12-11:** `metrics.py` liczy rewizje planu, czekanie na człowieka i udział zatwierdzeń; brakuje liczby STOP i odpowiedzi, przejęć przez człowieka, komentarzy człowieka w PR i udziału PR otwartych bez człowieka.
 - [ ] **Odrzucone uwagi recenzenta AI jako sygnał dla jego skilla** (Warp, „skill loop”). Gdy człowiek odrzuca albo
   poprawia komentarze przeglądu AI, retro zbiera to jako kandydata do zmiany skilla recenzenta (przez scenariusze
   ewaluacji i bramkę, jak każdą zmianę skilla).
@@ -2743,6 +2759,7 @@ Brak:
   zatrzymany bez następnego kroku, pytanie do człowieka bez odpowiedzi od N dni: `tf status` pokazuje wiek i
   bezczynność, a raport zbiera takie zadania. Dziś `task_state.py` zna stan, ale nie jego wiek. Najpierw sprawdzić,
   czy `run_state.py` zapisuje znaczniki czasu, z których da się to policzyć bez nowego zapisu.
+  **Stan 2026-12-11:** są znaczniki czasu (`run_state.py` `updated_at`, `needs_at`, oś czasu; `task_state.py` „od” przy czekaniu na człowieka); brakuje wieku/bezczynności w `tf status`, raportu zawieszonych zadań i sprawdzenia otwartych PR bez ruchu.
 - [ ] **Usterka, która wraca po naprawie** (Builder.io, „lookback”). Zgłoszenie zamknięte poprawką, a potem ten sam
   objaw znowu: zadanie dostaje znacznik nawrotu, głębszą weryfikację (test odtwarzający z pierwszej poprawki, przegląd
   przyczyny) albo decyzję człowieka zamiast kolejnej szybkiej łatki. Retro liczy powtórzone błędy agenta, nie
@@ -2793,6 +2810,7 @@ Brak:
   może wystarczy przenieść jego wynik do opisu PR.
   Opcjonalnie (show-me, UML; szósta paczka): diagram tego, co się zmieniło (moduły, przepływ), z szablonów
   `tf-design/references/diagrams.md`, gdy zmiana dotyka więcej niż jednego modułu.
+  **Stan 2026-12-11:** `run_state.py` wstawia do opisu PR sekcję `risk_triage.py --md`; brakuje sekcji „Jak czytać” z kolejnością plików i miejscami do uważnego przejrzenia oraz opcjonalnego diagramu.
 - [ ] **Powiadomienie o STOP z treścią** (cmux: „Claude is waiting for your input” bez kontekstu nic nie mówi). Przy
   nienadzorowanym `--drain` STOP dociera jako klucz zadania, powód i to, czego potrzeba od człowieka, jednym kanałem
   wybranym przez człowieka. Najpierw sprawdzić, co dziś wysyła `run_state.py`.
@@ -2821,6 +2839,7 @@ Brak:
   danych, obsługa błędów, dobry test, komponent UI) w pliku konfiguracji; zadanie dostaje te wskazania, gdy dotyka
   danej sprawy. `core-sweep` dostaje tryb kodu: co weszło od ostatniego przeglądu innym wzorcem niż bazowy, z
   dowodem (plik:linia, wzorzec bazowy) i niezależnym sprawdzeniem jak dziś; raport dla człowieka, bez poprawek.
+  **Stan 2026-12-11:** `tf-task/references/repo-knowledge.md` każe zwiadowcy znaleźć plik-wzór na wycinek; brakuje wzorców bazowych konfigurowanych w projekcie i trybu kodu w `core-sweep` (dziś dokumentacja, reguły, twierdzenia).
 - [ ] **Jakość kodu w czasie jako miara** (Horthy, SlopCodeBench: modele bez nadzoru psują utrzymywalność przy
   kolejnych funkcjach). `metrics.py` mierzy cofnięcia, koszt i czas, nie strukturę. Tanie, deterministyczne sygnały
   na każdy scalony PR: przyrost dużych plików i duplikacji, nowe wyłączenia lintera, `any`/`ts-ignore` i ich
