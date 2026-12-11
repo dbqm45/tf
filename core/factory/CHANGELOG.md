@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.3.0] — 2026-12-11
+### Added
+- **skills:** take rejected decisions from issue comments, with source (#503)
+
 ## [25.2.0] — 2026-12-11
 ### Added
 - **core:** metrics report plan review, cost by phase and 14-day churn (#502)
