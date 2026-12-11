@@ -2682,7 +2682,9 @@ Brak:
   pytanie na końcu pętli kawałka: czy to, co powstało, ujawniło brakujący kawałek albo kryterium (obsługa błędu,
   migracja, uprawnienie)? Nowy kawałek w zakresie zadania trafia do `plan.md` jako nowy wiersz; poza zakresem —
   do Odchyleń i pytania do człowieka, nigdy cicho do kodu (reguła 6).
-- [ ] **`core-agent-security` / `tf-task`: zaufani autorzy zgłoszeń przy pracy bez nadzoru.** Zgłoszenie z trackera
+- [x] **`core-agent-security` / `tf-task`: zaufani autorzy zgłoszeń przy pracy bez nadzoru.** Zrobione 2026-12-11:
+  `work.trusted_authors` / `work.trusted_labels`, `tf task origin`, `mode_by: style|human`, odmowa w `work.py`
+  (plan `docs/plans/2026-12-11-zaufani-autorzy-tf-work.md`). Zgłoszenie z trackera
   podejmowane automatycznie (Kikimora, filmy o fabrykach podejmujących issues same) tylko od autorów z listy
   zespołu albo po etykiecie nadanej przez członka zespołu; od innych — tylko z nadzorem. Treść zgłoszenia jest już
   traktowana jako dane, nie polecenia (`tf-task`); brakuje filtra *czyje* zgłoszenie w ogóle trafia do kolejki.

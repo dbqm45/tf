@@ -7,6 +7,7 @@ the model calls commands, it does not edit the state by hand. No model and no ne
   tf task start <CHG>-<TSK> --title "<title>" --change <CHG> --cut <TSK>      # a pdi change cut task
   tf task start <KEY> --title "<title>" --after <KEY>[,<KEY>…]   # a part of a split: tf work takes it once those are merged
   tf task after <KEY> <KEY>[,<KEY>…] | -                          # set (or clear: -) what the task waits for
+  tf task origin <KEY> --tracker github|jira [--author <id>]… [--label <name>]…   # who wrote the issue (tf work's trusted authors)
   tf task stage <KEY> <stage> [--force]
   tf task status <KEY> [--json]
   tf task slice <KEY> S1 planned|implemented|blocked [--title "<value>"] [--reason "<block reason>"]
@@ -1070,6 +1071,30 @@ def after_refusal(root: Path, key: str, deps: list[str]) -> str | None:
     return None
 
 
+ORIGIN_TRACKERS = ("github", "jira")
+ORIGIN_ITEM = re.compile(r"[^\x00-\x1f\x7f]{1,120}")
+
+
+def cmd_origin(root: Path, key: str, tracker: str, authors: list[str], labels: list[str]) -> int:
+    """Who wrote the issue and its labels, as the script read them from the tracker (`run_report.py start --from-tracker`):
+    `tf work` takes a task in Auto mode from the work style only from a trusted author or with a trusted label."""
+    task = load(root, key)
+    if task is None:
+        return fail(f"no task {key} — tf task start {key} --title \"…\"")
+    if tracker not in ORIGIN_TRACKERS:
+        return fail(f"unknown tracker \"{tracker}\" — choose from: {', '.join(ORIGIN_TRACKERS)}", 2)
+    bad = [x for x in [*authors, *labels] if not ORIGIN_ITEM.fullmatch(x)]
+    if bad:
+        return fail(f"an author or a label is empty, too long or has control characters: {bad[0][:40]!r}", 2)
+    task["origin"] = {"tracker": tracker, "authors": list(dict.fromkeys(authors)), "labels": list(dict.fromkeys(labels)),
+                      "at": now()}
+    task["updated"] = task["origin"]["at"]
+    save(root, task)
+    print(f"✓ {key}: an issue from {tracker} by {', '.join(authors) or 'an unknown author'}"
+          + (f", labels: {', '.join(labels)}" if labels else ""))
+    return 0
+
+
 def cmd_after(root: Path, key: str, deps: list[str]) -> int:
     task = load(root, key)
     if task is None:
@@ -1102,13 +1127,14 @@ def cmd_start(root: Path, key: str, title: str, weight: str, mode: str | None, c
     if task_path(root, key).exists():   # unreadable (hand-edited, a bad merge): a new task would lose its slices and evidence
         return fail(f"{CHANGES / key / 'task.json'} exists but cannot be read as a task — fix it by hand (git diff, "
                     "git checkout) or remove it; it is not overwritten")
+    mode_by = "human"                # an explicit --mode is the human's choice for this task
     if mode is None:                 # the default mode from configuration (a person's work style within company and project limits)
-        mode = work_style(root).get("default_mode") or "normal"
+        mode, mode_by = work_style(root).get("default_mode") or "normal", "style"
     elif mode_refusal(root, mode):
         return fail(mode_refusal(root, mode), 2)
     stamp = now()
     task = {"schema": SCHEMA, "key": key, "title": title, "stage": STAGES[0], "weight": weight, "mode": mode,
-            "created": stamp, "updated": stamp}
+            "mode_by": mode_by, "created": stamp, "updated": stamp}
     if change:                       # a pdi change cut task
         task["change"], task["cut"] = change, cut
     if after:                        # a part of a split: unattended work takes it once these are merged (closed)
@@ -1720,6 +1746,11 @@ def main(argv: list[str]) -> int:
     s.add_argument("--change", default=None, help="the pdi change key, e.g. CHG-12 (a cut task; together with --cut)")
     s.add_argument("--cut", default=None, help="the cut key from the change plan, e.g. TSK-57 (together with --change)")
     s.add_argument("--after", default=None, help="KEY[,KEY…]: tasks that must be merged first (a part of a split)")
+    og = sub.add_parser("origin")
+    og.add_argument("key")
+    og.add_argument("--tracker", required=True)
+    og.add_argument("--author", action="append", default=[])
+    og.add_argument("--label", action="append", default=[])
     af = sub.add_parser("after")
     af.add_argument("key")
     af.add_argument("deps", help="KEY[,KEY…] or - (none)")
@@ -1857,6 +1888,8 @@ def main(argv: list[str]) -> int:
                             f"--change {a.change} --cut {a.cut}", 2)
         return cmd_start(root, a.key, a.title.strip(), a.weight, a.mode, a.change, a.cut,
                          [d.strip() for d in (a.after or "").split(",") if d.strip()])
+    if a.cmd == "origin":
+        return cmd_origin(root, a.key, a.tracker, a.author, a.label)
     if a.cmd == "after":
         return cmd_after(root, a.key, [] if a.deps.strip() == "-" else [d.strip() for d in a.deps.split(",") if d.strip()])
     if a.cmd == "finding":

@@ -652,5 +652,11 @@ work:
   setup_timeout_minutes: 15
   # tf work --prs: at most this many PR rounds per task (a red check, a conflict or new comments), then a STOP for a human
   pr_rounds: 3
+  # Trusted issue authors: a tracker issue whose Auto mode comes from the work style (not from a human's `tf task mode
+  # <KEY> auto`) is taken unattended only from these authors (GitHub login; Jira accountId, name or e-mail) or with one of
+  # these labels, case-insensitive. Empty — no such issue goes unattended. The list comes with the repository, so a
+  # change to it in a pull request needs the same review as any configuration change.
+  trusted_authors: []
+  trusted_labels: []
 # Extra environment variables for the agent (e.g. GITHUB_TOKEN) you provide in your own environment: TF_WORK_ENV_ALLOW=GITHUB_TOKEN
 # — deliberately not here, because this file comes with the repository.

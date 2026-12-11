@@ -33,6 +33,11 @@ The `TF_WORK_GH` variable replaces the `gh` command (tests). Run it from cron or
 
 A task that can be taken: Auto mode, light or normal weight, stage before PR, not waiting for a human, no worktree yet
 (resuming in an existing worktree only via `--key`) and not taken by another run (`.tf/locks/<KEY>.json`).
+Trusted authors: an issue from a tracker whose Auto mode came from the work style (`task.default_mode`, `mode_by: style`)
+and not from a human is taken only when its author (`origin.authors` in task.json, written by `run_report.py start
+--from-tracker`) is in `work.trusted_authors` or it has a label from `work.trusted_labels` (case-insensitive); empty lists
+take none, and an issue the script did not read has an unknown author. Not filtered: the human's `tf task mode <KEY> auto`
+or `tf task start … --mode auto`, a pdi cut and a local `T-<date>-…` task.
 Exit code: 0 — run finished, 2 — refusal, 3 — no task to take, other — the agent's code.
 Agent: `claude -p "/tf-task <KEY> --auto --budget <USD>" --max-budget-usd <USD> --permission-mode <mode, default acceptEdits>
 --permission-prompts none --output-format json --strict-mcp-config`, only with allowed environment variables; before the start
@@ -80,7 +85,8 @@ MANIFEST = Path(".claude") / "factory-manifest.json"
 OWN_CONFIG = Path(".tf") / "config"
 OPEN_STAGES = ("intake", "spec", "plan", "implementation", "review")
 DEFAULTS = {"budget_usd": 0, "task_budget_usd": 20, "permission_mode": "acceptEdits", "lock_hours": 6, "timeout_minutes": 180, "model": "", "model_by_weight": {},
-            "port_base": 20000, "port_step": 100, "setup": "", "teardown": "", "setup_timeout_minutes": 15, "pr_rounds": 3}
+            "port_base": 20000, "port_step": 100, "setup": "", "teardown": "", "setup_timeout_minutes": 15, "pr_rounds": 3,
+            "trusted_authors": [], "trusted_labels": []}
 # unattended, nobody answers a permission question: in -p mode a tool outside the allowed list is rejected.
 # acceptEdits (default) accepts file edits in the working directory (worktree) — without it the loop cannot write code, because
 # the factory settings do not allow Edit/Write (pilot 2026-11-15); dontAsk rejects edits too; broader modes are out
@@ -108,6 +114,7 @@ ENV_PREFIXES = ("LC_", "CLAUDE_CODE_", "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_") 
 ENV_EXTRA = "TF_WORK_ENV_ALLOW"   # extra variables (e.g. GITHUB_TOKEN) are given by the human in their own environment, not the repository
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+LOCAL_KEY = re.compile(r"^T-[0-9]{8}-")   # a task a person created in the project, not an issue from a tracker
 
 
 def now() -> str:
@@ -157,6 +164,26 @@ def clean(text, limit: int = 120) -> str:
     return CONTROL.sub(" ", str(text or ""))[:limit]
 
 
+def _names(value) -> set[str]:
+    return {str(x).strip().lower() for x in value if str(x).strip()} if isinstance(value, list) else set()
+
+
+def untrusted_author(root: Path, task: dict, key: str) -> str | None:
+    """An issue from a tracker in Auto mode that did not come from a human (the work style's default) is taken only from
+    an author in `work.trusted_authors` or with a label in `work.trusted_labels`; empty lists take none. Not filtered: the
+    human's `tf task mode <KEY> auto` (consent for this task), a pdi cut (approved at the gate), a local `T-…` task."""
+    if task.get("mode_by") == "human" or task.get("change") or LOCAL_KEY.match(key):
+        return None
+    cfg = config(root)
+    origin = task.get("origin") if isinstance(task.get("origin"), dict) else {}
+    authors, labels = _names(origin.get("authors")), _names(origin.get("labels"))
+    if authors & _names(cfg.get("trusted_authors")) or labels & _names(cfg.get("trusted_labels")):
+        return None
+    who = ", ".join(clean(a, 60) for a in sorted(authors)) if authors else "an unknown author (the script did not read the issue)"
+    return (f"{key}: an issue by {who}, not in work.trusted_authors and without a label from work.trusted_labels — "
+            f"Auto from the work style is not enough for unattended work. After reading the issue: tf task mode {key} auto")
+
+
 def refusal(root: Path, task: dict, folder: str) -> str | None:
     """Why the task must not be taken unattended; None — allowed. The key is the task folder name, and the `key` field
     in task.json must match it (task.json comes from the repository, e.g. from someone else's PR)."""
@@ -170,6 +197,9 @@ def refusal(root: Path, task: dict, folder: str) -> str | None:
     if task.get("mode") != "auto":
         return (f"{key}: mode {clean(task.get('mode') or 'normal', 30)}, not auto. A human must allow unattended work: "
                 f"tf task mode {key} auto")
+    untrusted = untrusted_author(root, task, key)
+    if untrusted:
+        return untrusted
     if waits_for_human(root, key):
         return f"{key}: waits for a human (tf status). It returns to the queue after the answer"
     after = task.get("after")

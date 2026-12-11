@@ -363,7 +363,7 @@ def fetch_jira(root: Path, key: str) -> dict:
     fields_cfg = {**(org_fields if isinstance(org_fields, dict) else {}),
                   **(tracker.get("fields") if isinstance(tracker, dict) and isinstance(tracker.get("fields"), dict) else {})}
     acceptance = fields_cfg.get("acceptance") if re.fullmatch(r"[A-Za-z0-9_]+", str(fields_cfg.get("acceptance") or "")) else None
-    wanted = ",".join(["summary", "description"] + ([acceptance] if acceptance else []))
+    wanted = ",".join(["summary", "description", "reporter", "labels"] + ([acceptance] if acceptance else []))
     data = _jira_get(root, f"/rest/api/2/issue/{quote(key.upper())}?fields={wanted}")
     fields = data.get("fields") if isinstance(data, dict) and isinstance(data.get("fields"), dict) else {}
     title = " ".join(str(fields.get("summary") or key).split())
@@ -378,7 +378,11 @@ def fetch_jira(root: Path, key: str) -> dict:
     if criteria:
         text += "\n\n## Acceptance criteria\n\n" + as_data(criteria[:MAX_TICKET])
     url = f"{jira_base(root)}/browse/{key.upper()}"
-    return {"key": key.upper(), "title": title, "text": text, "url": url, "source": f"jira {key.upper()} ({url})"}
+    reporter = fields.get("reporter") if isinstance(fields.get("reporter"), dict) else {}
+    authors = [str(reporter[k]) for k in ("accountId", "name", "emailAddress") if reporter.get(k)]   # ids, not the display name
+    labels = [str(x) for x in fields.get("labels") or [] if isinstance(x, str)] if isinstance(fields.get("labels"), list) else []
+    return {"key": key.upper(), "title": title, "text": text, "url": url, "source": f"jira {key.upper()} ({url})",
+            "tracker": "jira", "authors": authors, "labels": labels}
 
 
 GH_REPO = re.compile(r"github\.com[/:]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?(?:/|$)")
@@ -437,8 +441,12 @@ def fetch_github(root: Path, key: str, source: str | None = None) -> dict:
         text = text[:MAX_TICKET].rstrip() + f"\n\n(the description was cut after {MAX_TICKET} characters — the rest is in the issue)"
     url = str(data.get("html_url") or f"https://github.com/{repo}/issues/{m.group(1)}")
     kind = "pull request" if data.get("pull_request") else "issue"
+    user = data.get("user") if isinstance(data.get("user"), dict) else {}
+    labels = [str(x.get("name")) for x in data.get("labels") or [] if isinstance(x, dict) and x.get("name")] \
+        if isinstance(data.get("labels"), list) else []
     return {"key": key.upper(), "title": title, "text": as_data(text), "url": url,
-            "source": f"github {kind} {repo}#{m.group(1)} ({url})"}
+            "source": f"github {kind} {repo}#{m.group(1)} ({url})", "tracker": "github",
+            "authors": [str(user["login"])] if user.get("login") else [], "labels": labels}
 
 
 def fetch_issue(root: Path, key: str, source: str | None = None) -> dict:
