@@ -26,7 +26,9 @@ loop), whose PR (`gh pr view story/<key>`) is open and has a red check (not a pe
 not seen (issue comments, reviews with a body or changes requested, review comments; without the `<!-- tf:pr-round -->`
 marker of the factory's own answers) gets one round: `/tf-task <KEY> --auto --budget <USD> --pr-round` in its worktree
 with the signals in `.tf/runs/<KEY>/pr-signals.json` (references/pr-round.md: every comment answered, never a merge).
-A red check or a conflict counts again only on a new head commit. At most `work.pr_rounds` rounds (default 3) per task
+A human's comment from outside the team (its author's association is not OWNER, MEMBER or COLLABORATOR, and the login is
+neither in `work.trusted_authors` nor the `gh` user) goes to the file without its body (`trusted: false`), does not start
+a round by itself and is printed for a human. A red check or a conflict counts again only on a new head commit. At most `work.pr_rounds` rounds (default 3) per task
 and the task's total limit; then, and after 5 failed reads of the PR in a row, the watch of that task stops
 (`event: pr_watch_stop`) until a human runs `tf work --prs --reset --key <KEY>`. State: `.tf/runs/<KEY>/pr-watch.json`.
 The `TF_WORK_GH` variable replaces the `gh` command (tests). Run it from cron or after `--drain`; it never merges.
@@ -1007,8 +1009,24 @@ def is_bot(login: str, flag) -> bool:
     return bool(flag) or login.endswith("[bot]") or login.startswith("app/")
 
 
-def pr_signals(root: Path, key: str, seen: set[str]) -> tuple[dict | None, str]:
-    """The PR of `story/<key>` and what is new on it; (signals, "") or (None, why: closed, merged, a read error)."""
+TEAM_ASSOCIATIONS = {"OWNER", "MEMBER", "COLLABORATOR"}   # GitHub: people who can already write to the repository
+WITHHELD = ("(withheld: the author is not a collaborator, not in work.trusted_authors and not the gh user — "
+            "for a human, not for the agent)")
+
+
+def pr_trusted(root: Path) -> set[str]:
+    """Logins whose PR comments reach the agent besides the repository's team: work.trusted_authors and the gh user."""
+    names = _names(config(root).get("trusted_authors"))
+    ok, out = gh(root, "api", "user", "--jq", ".login")
+    if ok and out.strip():
+        names.add(out.strip().lower())
+    return names
+
+
+def pr_signals(root: Path, key: str, seen: set[str], trusted: set[str] | None = None) -> tuple[dict | None, str]:
+    """The PR of `story/<key>` and what is new on it; (signals, "") or (None, why: closed, merged, a read error).
+    A human's comment from outside the team (association, `trusted`) is kept without its body: `trusted: false`."""
+    trusted = pr_trusted(root) if trusted is None else trusted
     ok, out = gh(root, "pr", "view", f"story/{key.lower()}", "--json",
                  "number,state,mergeable,baseRefName,headRefOid,url,statusCheckRollup,comments,reviews")
     if not ok:
@@ -1032,21 +1050,28 @@ def pr_signals(root: Path, key: str, seen: set[str]) -> tuple[dict | None, str]:
                            "url": clean(c.get("detailsUrl") or c.get("targetUrl"), 300)})
     comments = []
 
-    def add(cid, kind, login, flag, body, url, when, **where):
+    def add(cid, kind, login, flag, body, url, when, assoc, **where):
         cid = str(cid)
         if not cid or cid in seen or PR_MARK in str(body or ""):
             return
-        comments.append({"id": cid, "kind": kind, "author": clean(login, 60), "human": not is_bot(str(login), flag),
-                         "url": clean(url, 300), "at": str(when or ""), **where, "body": str(body or "")[:4000]})
+        human = not is_bot(str(login), flag)
+        item = {"id": cid, "kind": kind, "author": clean(login, 60), "human": human, "url": clean(url, 300),
+                "at": str(when or ""), **where, "body": str(body or "")[:4000]}
+        if human:
+            item["trusted"] = str(assoc or "").upper() in TEAM_ASSOCIATIONS or str(login).strip().lower() in trusted
+            if not item["trusted"]:
+                item["body"] = WITHHELD
+        comments.append(item)
 
     for c in v.get("comments") or []:
         a = c.get("author") or {}
-        add(c.get("id"), "issue", a.get("login", ""), a.get("is_bot"), c.get("body"), c.get("url"), c.get("createdAt"))
+        add(c.get("id"), "issue", a.get("login", ""), a.get("is_bot"), c.get("body"), c.get("url"), c.get("createdAt"),
+            c.get("authorAssociation"))
     for c in v.get("reviews") or []:
         a = c.get("author") or {}
         if (c.get("body") or "").strip() or c.get("state") == "CHANGES_REQUESTED":
             add(c.get("id"), "review", a.get("login", ""), a.get("is_bot"), c.get("body") or f"({c.get('state')})",
-                c.get("url"), c.get("submittedAt"))
+                c.get("url"), c.get("submittedAt"), c.get("authorAssociation"))
     ok, out = gh(root, "api", f"repos/{{owner}}/{{repo}}/pulls/{number}/comments?per_page=100")
     if not ok:
         return None, f"read error: {out}"
@@ -1057,7 +1082,7 @@ def pr_signals(root: Path, key: str, seen: set[str]) -> tuple[dict | None, str]:
     for c in inline if isinstance(inline, list) else []:
         u = c.get("user") or {}
         add(c.get("id"), "review_comment", u.get("login", ""), u.get("type") == "Bot", c.get("body"), c.get("html_url"),
-            c.get("created_at"), path=clean(c.get("path"), 200), line=c.get("line"))
+            c.get("created_at"), c.get("author_association"), path=clean(c.get("path"), 200), line=c.get("line"))
     comments.sort(key=lambda c: (not c["human"], c["at"]))
     return {"pr": number, "state": state, "base": clean(v.get("baseRefName"), 100), "head": clean(v.get("headRefOid"), 64),
             "url": clean(v.get("url"), 300), "conflict": v.get("mergeable") == "CONFLICTING", "checks_failed": failed,
@@ -1116,6 +1141,7 @@ def run_prs(root: Path, key: str | None, budget_arg: str | None, dry: bool, rese
         print("• no task at the pr stage to watch" + (f" ({clean(key, 64)})" if key else ""))
         return 3
     ran, failed = 0, 0
+    trusted: set[str] | None = None      # read once, at the first PR that is read
     for k, _task, why in tasks:
         if why:
             print(f"• {why}")
@@ -1125,7 +1151,9 @@ def run_prs(root: Path, key: str | None, budget_arg: str | None, dry: bool, rese
             print(f"• {k}: the PR watch stopped ({w['stopped']}). After a look: tf work --prs --reset --key {k}")
             failed += 1
             continue
-        sig, note = pr_signals(root, k, set(w["seen"]))
+        if trusted is None:
+            trusted = pr_trusted(root)
+        sig, note = pr_signals(root, k, set(w["seen"]), trusted)
         if sig is None:
             w["read_failures"] += 1
             if w["read_failures"] >= PR_READ_FAILURES:
@@ -1149,10 +1177,14 @@ def run_prs(root: Path, key: str | None, budget_arg: str | None, dry: bool, rese
             red = ""
         if not red:                      # a red check or a conflict already handled on this head: only comments count
             sig = {**sig, "checks_failed": [], "conflict": False}
-        humans = sum(c["human"] for c in sig["comments"])
-        bots = len(sig["comments"]) - humans
-        if not red and not sig["comments"]:
-            print(f"• {k}: PR #{sig['pr']}: nothing new")
+        outside = [c for c in sig["comments"] if c.get("trusted") is False]
+        for c in outside:
+            print(f"• {k}: PR #{sig['pr']}: a comment by {c['author']}, outside the team — for a human, not for the agent "
+                  f"({c['url']})")
+        humans = sum(c["human"] and c.get("trusted") is not False for c in sig["comments"])
+        bots = sum(not c["human"] for c in sig["comments"])
+        if not red and not humans and not bots:   # comments from outside the team alone start no round
+            print(f"• {k}: PR #{sig['pr']}: nothing new" + (" for the agent" if outside else ""))
             if not dry:
                 save_watch(root, k, w)
             continue
