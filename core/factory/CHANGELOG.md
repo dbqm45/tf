@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.23.0] — 2026-12-12
+### Added
+- **tf-work:** record the account limit's reset and resume the drain after it (#528)
+
 ## [25.22.0] — 2026-12-12
 ### Added
 - **tf-work:** send a queued task's STOP with its content to the human's channel (#527)
