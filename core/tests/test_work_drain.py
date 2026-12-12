@@ -248,6 +248,34 @@ def main() -> int:
               f"D-27: after the reset the drain resumes with the recorded settings and the rest of its limit: "
               f"{r.returncode} {len(calls)} {r.stdout[-700:]}")
 
+    # D-28..30 (plan 2026-12-12): --dry-run shows per task whether it qualifies for unattended work (core-async-delegation)
+    with tempfile.TemporaryDirectory() as t:
+        base = Path(t)
+        qa = wo.project(base, "qa")
+        for key in ("A-1", "A-2", "A-3"):
+            wo.task(qa, "", "start", key, "--title", f"Task {key}", "--mode", "auto")
+        doc = qa / "docs" / "project" / "changes" / "A-1"
+        (doc / "spec.md").write_text("# Spec\n\n## Acceptance criteria\n\n- AC-1: Given a, when b, then c.\n"
+                                     "- AC-2: Given d, when e, then f.\n", encoding="utf-8")
+        (doc / "plan.md").write_text("- [ ] S1 — a · criteria: AC-1 · files: src/a.py, src/b.py · verify: `true`\n"
+                                     "- [ ] S2 — b · criteria: AC-2 · files: src/b.py, tests/ · verify: `true`\n", encoding="utf-8")
+        tj = qa / "docs" / "project" / "changes" / "A-3" / "task.json"
+        t3 = json.loads(tj.read_text(encoding="utf-8"))
+        t3["flag"] = {"key": "new_export", "allowed": {"prod": {"by": "human:ala", "at": "2026-12-12T10:00:00Z"}}}
+        tj.write_text(json.dumps(t3), encoding="utf-8")
+        r = wo.work(qa, "--drain", "--budget", "1", "--dry-run", TF_WORK_ENV_ALLOW="TF_FAKE_OUT,GITHUB_TOKEN,MY_FLAG",
+                    GITHUB_TOKEN="ghp_secretvalue")
+        out = r.stdout
+        part = lambda key: out.split(f"- {key}", 1)[-1].split("\n  - ", 1)[0]
+        check(r.returncode == 0 and "✓ done check: 2 criteria" in part("A-1") and "✓ scope: 3 files" in part("A-1")
+              and "? done check" in part("A-2") and "? scope" in part("A-2"),
+              f"D-28: the criteria and the scope from spec.md and plan.md; unknown without them: {out}")
+        check("✗ production" in part("A-3") and "prod" in part("A-3") and "✓ production" in part("A-1"),
+              f"D-29: a flag consent for production is marked: {out}")
+        check("GITHUB_TOKEN" in out and "MY_FLAG" not in out.split("secrets", 1)[-1].split("\n", 1)[0]
+              and "ghp_secretvalue" not in out and "never a merge" in out,
+              f"D-30: once per batch — reversible, and the secret-like variables passed (names only): {out}")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} drain tests")
