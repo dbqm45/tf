@@ -207,7 +207,9 @@ one class of problems; packs provide the modules (`pack-it`, `accessibility` —
 `tf risk [--base main]` assesses the current branch's diff against the base: a high, medium or low level and a list of
 "what a human must see" (the file, the reason). A high level comes from e.g. authentication, payments, the database
 schema, deployment and CI, the specification and weakened tests (removed assertions, skips, a deleted test); a new
-module without an ADR is an "evidence" point on the list. `--md` gives a section for the PR description (the `/tf-task` loop
+module without an ADR is an "evidence" point on the list. Under the list, "How to read": the changed files in
+reading order (contract and specification, tests, code, configuration, documentation; the largest change first) and
+2-3 places to look at closely. `--md` gives a section for the PR description (the `/tf-task` loop
 inserts it itself: `run_state.py pr-body`), `--json` a result for scripts. The triage is advisory and never blocks a
 merge. Your own rules (e.g. price list paths as high risk) you enter in `autonomy.triage` in `.tf/config/config.yaml`.
 

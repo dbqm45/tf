@@ -14,6 +14,9 @@ Deterministic, no model: changed files and lines of the `base...HEAD` diff → a
 - low: documentation only or dependency manifests and lockfiles only;
 - medium: the rest — green tests and an independent reviewer's review; the list also shows missing evidence
   (a new module without an ADR).
+How to read (`guide`): the changed files in reading order (contract and specification, tests, code, configuration,
+documentation; in a group the largest change first) and 2-3 places to look at closely (high risk items, then the
+largest code changes).
 `--rigor <files>` (run_state.py plan, plan point 15): the plan's files in auth, payments, schema or a service contract
 (`.proto`, `openapi*`, `contracts/`, `schemas/`) → a proposal of one property test for an invariant, with the
 property-test library found in the manifests (Hypothesis, fast-check, jqwik, proptest, rapid…) or, without one, edge cases.
@@ -248,7 +251,71 @@ def triage(repo: Path, base: str | None = None, rules: dict | None = None) -> di
         if i["category"] in gate and i["file"] not in seen:
             seen.add(i["file"])
             owners.append({"file": i["file"], "category": i["category"], "owners": owners_of(co, i["file"])})
-    return {"base": base, "level": level, "files": files, "items": items, "owners": owners}
+    return {"base": base, "level": level, "files": files, "items": items, "owners": owners,
+            "guide": reading_guide(repo, base, files, items, rules)}
+
+
+GROUPS = (("contract", "the specification and contracts"), ("tests", "tests"), ("code", "code"),
+          ("config", "configuration, CI and dependencies"), ("docs", "documentation"))
+FOCUS_MAX = 3
+
+
+def _sizes(repo: Path, base: str) -> dict[str, int]:
+    """Changed lines (added + removed) per file; binary files 0."""
+    out: dict[str, int] = {}
+    for line in _git(repo, "diff", "--numstat", "-M", f"{base}...HEAD").splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 3:
+            n = sum(int(x) for x in parts[:2] if x.isdigit())
+            path = parts[-1]
+            if " => " in path:   # a rename: `dir/{old => new}` or `old => new`
+                path = re.sub(r"\{[^{}]* => ([^{}]*)\}", r"\1", path)
+                path = path.split(" => ")[-1].replace("//", "/")
+            out[path] = n
+    return out
+
+
+def _group(path: str, rules: dict) -> str:
+    high = rules.get("high") or {}
+    if _any(high.get("spec") or [], path) or _any(BOUNDARY, path):
+        return "contract"
+    if _any(rules.get("test_files") or [], path):
+        return "tests"
+    if _any(high.get("deploy") or [], path) or _any(rules.get("low_deps") or [], path):
+        return "config"
+    if _any(rules.get("low_docs") or [], path):
+        return "docs"
+    return "code"
+
+
+def reading_guide(repo: Path, base: str, files: list[str], items: list[dict], rules: dict) -> dict:
+    """How to read the PR: file groups in reading order (contract, tests, code, config, docs; in a group the largest
+    change first) and 2-3 places to look at closely (high risk items first — the gated areas, weakened tests, the rest —
+    then the largest code changes)."""
+    try:
+        sizes = _sizes(repo, base)
+    except RuntimeError:
+        sizes = {}
+    order = []
+    for key, label in GROUPS:
+        fs = sorted((f for f in files if _group(f, rules) == key), key=lambda f: (-sizes.get(f, 0), f))
+        if fs:
+            order.append({"group": key, "label": label, "files": fs})
+    gate = set(rules.get("owner_gate") or [])
+    rank = lambda i: 0 if i["category"] in gate else 1 if i["category"] == "tests-weakened" else 2
+    focus, seen = [], set()
+    for i in sorted((i for i in items if i["level"] == "high"), key=rank):
+        if i["file"] not in seen and len(focus) < FOCUS_MAX:
+            seen.add(i["file"])
+            focus.append({"file": i["file"], "reason": i["reason"]})
+    code = sorted((f for f in files if _group(f, rules) == "code" and f not in seen and sizes.get(f, 0) > 0),
+                  key=lambda f: (-sizes[f], f))
+    want = min(FOCUS_MAX, max(2, len(focus)))
+    for f in code:
+        if len(focus) >= want:
+            break
+        focus.append({"file": f, "reason": f"the largest code change: {sizes[f]} lines"})
+    return {"order": order, "focus": focus}
 
 
 RIGOR_AREAS = ("auth", "payments", "schema")      # high-consequence areas where one property test pays (plan point 15)
@@ -315,6 +382,16 @@ def to_markdown(res: dict) -> str:
                   "| File | Area | Owners |", "|---|---|---|"]
         lines += [f"| `{o['file']}` | {LABELS.get(o['category'], o['category'])} | "
                   f"{' '.join(o['owners']) if o['owners'] else 'no owner in CODEOWNERS'} |" for o in res["owners"]]
+    guide = res.get("guide") or {}
+    if guide.get("order"):
+        lines += ["", "### How to read", ""]
+        for n, o in enumerate(guide["order"], 1):
+            shown = ", ".join(f"`{f}`" for f in o["files"][:5])
+            more = f" +{len(o['files']) - 5} more" if len(o["files"]) > 5 else ""
+            lines.append(f"{n}. {o['label'].capitalize()}: {shown}{more}")
+        if guide.get("focus"):
+            lines += ["", "Look closely at:"]
+            lines += [f"- `{f['file']}` — {f['reason']}" for f in guide["focus"]]
     return "\n".join(lines) + "\n"
 
 
