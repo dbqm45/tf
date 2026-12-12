@@ -14,7 +14,8 @@ Four steps from zero to the first PR. The rest of this file is details for the c
    the documentation of these versions, asked with `tf docs <tech> "<topic>"`; `repo-recipes`: exemplar files and their
    tests; `repo-ui`: components, tokens and styling; `repo-standards`: an index of where the standards are — tool
    configs, ADR, documents, team skills, wiki links — after one question in the terminal, "Where are this project's
-   standards?"), `repo/knowledge.json` and the readiness report `repo/readiness.md`. Fetching documentation is the
+   standards?"), `repo/knowledge.json` and the readiness report `repo/readiness.md` (with "Module boundaries": whether a linter rule
+   or an architecture test guards the modules, and if not, a proposal for your stack). Fetching documentation is the
    only network use (`--offline` skips it); `tf init --check` checks a change against what was learned. What only a
    session can do — read the standards pages you confirmed and recent pull request reviews, ask the cheapest model
    about conventions and the rules of a page — `tf init` lists with an estimate; run `/tf-init` in Claude Code to have
