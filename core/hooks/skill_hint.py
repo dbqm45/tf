@@ -315,7 +315,7 @@ def _mentioned(prompt: str, variants: list[str]) -> bool:
 def off_stack(prompt: str) -> set[str]:
     """Framework and language skills from the technology registry (detect_stack) that were not detected in the project and that
     the prompt does not mention. An empty set when no technology was detected (a new project) or with
-    CLAUDE_SKILL_HINT_STACK=0. Measurement 2026-11-16 (docs/todo.md): in a Spring Boot repo the hook suggested the NestJS skill."""
+    CLAUDE_SKILL_HINT_STACK=0. Measurement 2026-11-16 (docs/todo-archiwum.md): in a Spring Boot repo the hook suggested the NestJS skill."""
     if os.environ.get("CLAUDE_SKILL_HINT_STACK") == "0":
         return set()
     try:

@@ -229,6 +229,37 @@ def main() -> int:
         check("`a.py:2" in walk and "return x * 9 // 10" in walk and "test_a.py" not in walk,
               f"C-12: the PR description shows the change's code at file:line, cut from the diff, without tests: {walk[:500]}")
 
+        # C-13 (dogfood 2026-12-12): a task created by `tf task start` (tf work copies its folder into the worktree,
+        # untracked) is the task's own file, not a human's change — start --begin takes it; another file still stops
+        for name, extra, ok in (("adopt", None, True), ("adopt-dirty", "notes.txt", False)):
+            q = base / name
+            q.mkdir()
+            env_q = {**env, "CLAUDE_PROJECT_DIR": str(q)}
+            gq = lambda *a: subprocess.run(["git", "-C", str(q), *a], capture_output=True, text=True, env=env_q, timeout=60)
+            gq("init", "-q", "-b", "main")
+            (q / "a.py").write_text("x = 1\n")
+            (q / ".gitignore").write_text(".tf/\n")
+            gq("add", "-A")
+            gq("commit", "-qm", "init")
+            key = f"T-20261212-{name}"
+            (q / "docs" / "project" / "changes" / key).mkdir(parents=True)
+            (q / "docs" / "project" / "changes" / key / "task.json").write_text(json.dumps(
+                {"schema": 1, "key": key, "title": "Adopt", "stage": "intake", "weight": "light", "mode": "auto",
+                 "mode_by": "human"}), encoding="utf-8")
+            (q / ".tf-story.md").write_text("Adopt the task.\n", encoding="utf-8")
+            if extra:
+                (q / extra).write_text("mine\n", encoding="utf-8")
+            r = subprocess.run([sys.executable, str(REPORT), "start", "Adopt", "--key", key, "--story-file", ".tf-story.md",
+                                "--begin", "--auto"], cwd=q, capture_output=True, text=True, env=env_q, timeout=300)
+            branch = gq("branch", "--show-current").stdout.strip()
+            if ok:
+                check(r.returncode == 0 and branch.startswith("story/"),
+                      f"C-13: the task's own untracked folder does not stop start --begin: {r.returncode} {branch} "
+                      f"{r.stdout[-500:]}")
+            else:
+                check(r.returncode == 3 and "notes.txt" in r.stdout and key not in r.stdout.split("Reason:")[-1].split(")")[0],
+                      f"C-13b: a human's file still stops it, the task's folder is not listed: {r.returncode} {r.stdout[-500:]}")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} composite loop command tests")

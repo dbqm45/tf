@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests of the Polish hint index (`hint.pl.txt`) in the skill_hint hook: a skill translated into English keeps the
 relevance for Polish prompts, because the hook adds the pre-translation text to the skill's content (the model does not load it).
-The sources section (`## Sources` / `## Źródła`) does not go into the index. The owner's decision of 2026-11-17 (docs/todo.md, stage 4).
+The sources section (`## Sources` / `## Źródła`) does not go into the index. The owner's decision of 2026-11-17 (docs/todo-archiwum.md, stage 4).
 python3 core/tests/test_skill_hint_pl_index.py"""
 import importlib.util
 import shutil

@@ -1,6 +1,6 @@
 # Luka „strojenie − holdout” — Haiku, 12 skilli (2026-11-01)
 
-Wariant B pomiaru „wynik czy koszt” (pozycje w `docs/todo.md`: „Skille fabryki: wynik czy tylko koszt”, „Fabryka sama
+Wariant B pomiaru „wynik czy koszt” (pozycje w `docs/todo-archiwum.md`: „Skille fabryki: wynik czy tylko koszt”, „Fabryka sama
 tuninguje na egzaminie”).
 
 - **Zbiory:**

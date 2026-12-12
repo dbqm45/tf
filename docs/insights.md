@@ -205,7 +205,7 @@ State according to the Claude Code documentation (code.claude.com, the "Subagent
   which agent may call whom is stated by the prompt, and `disallowedTools: Agent` blocks it hard.
 - **Sessions are isolated from each other.** A persona started as `claude --agent jan` does not see the conversation of
   the persona `claude --agent oskar`, even in the same repository. There is no channel through which one session asks
-  another a question and gets an answer (exception: the experimental agent teams, `docs/todo.md`).
+  another a question and gets an answer (exception: the experimental agent teams, `docs/todo-archiwum.md`).
 - **A subagent does not see the conversation that called it.** It gets only a brief and returns one report.
 
 A "free conversation" of the IT persona with a persona of another domain overlay is therefore not possible. Something narrower is possible:
