@@ -120,7 +120,7 @@ after a failed gate the next one (at most two).
    `related` for `--files`, else `command`; or `--command "<polecenie>"`; the same code again reuses the evidence, `--force`
    reruns), the scan (`security_scan.py`), the step states, the commit (body `Slice S<n>`, `Flag:` footer), the tick, the
    next slice. `GATE S<n>: FAIL` → fix, call it again (the next round); scan findings: `security/S<n>/feedback.md`; after 2
-   attempts STOP, no commit. No scanner = FAIL (`references/security.md`); `close` runs the full suite.
+   attempts STOP, no commit. No scanner = FAIL (`references/security.md`).
    Separately: `verify`, `security_scan.py scan --slice S<n>`, `run_state.py done`. Footers: `references/pdi-cuts.md`.
 5. **A gap the slice revealed** (error handling, empty input): in scope → a new `S<n>` in `plan.md`; out of
    scope → a deviation, a question (`--auto`: `parked.md`); never quietly in code.
@@ -128,15 +128,16 @@ after a failed gate the next one (at most two).
    --weight <heavier> --rationale "escalated: …"`; down only with the human's OK. **Budget:** `run_report.py status`.
 
 ## 4. Finishing
-1. The conditional phases from the plan (only those).
+1. The plan's conditional phases (only those).
 2. Full weight: the panel first, `run_state.py panel <katalog>` (`security-reviewer`, `spec-reviewer`).
 3. **Try it as a user** (≥ normal): `run_state.py try <katalog> "AC-n: <what>" -- <cmd>`, `references/manual-check.md`.
-4. **One call:** `run_state.py close <katalog> --base <gałąź domyślna>` — agreement with the plan (`plan_drift`: a change
-   outside the plan → revert it or describe a deviation), the artifact budget (`Verdict: OVER` → shorten or describe the
-   exception), the criteria trace (an error stops it: fix the test, rerun), the pr stage, the PR description
-   (`run_state.py pr-body` → `.tf/runs/<KEY>/pr-body.md`, with "Jak cofnąć"), a STOP (no remote; Auto: the push) exit 3, `report.md`,
-   in Auto (or `--commit`) the commit of the task's files.
-   Then push (asked first) and one PR: `gh pr create --body-file <plik>`; you add only deviations and the `pr_budget`
+4. **One call:** `run_state.py close <katalog> --base <gałąź domyślna>` — the full suite, `extra_steps`
+   (`references/verify-scope.md`), plan agreement (`plan_drift`: a change outside the plan → revert or
+   describe a deviation), the artifact budget (`Verdict: OVER` → shorten or describe the exception), the criteria trace
+   (an error: fix the test, rerun), the pr stage, the PR description (`run_state.py pr-body` →
+   `.tf/runs/<KEY>/pr-body.md`, with "Jak cofnąć"), a STOP (no remote; Auto: the push) exit 3, `report.md`, in Auto (or
+   `--commit`) commits the task's files.
+   Push (asked first), one PR: `gh pr create --body-file <plik>`; you add only deviations and the `pr_budget`
    exception. You do not merge. After the PR: `run_state.py stage <katalog> done --pr <numer>`.
 5. **The task's files — one commit** on `story/<slug>` (unless `close` did), also after a STOP. Show time, cost.
 6. **Lessons:** observation → evidence → rule; project: `tf task close … --evidence`; a new convention:

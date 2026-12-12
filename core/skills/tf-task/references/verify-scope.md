@@ -39,6 +39,23 @@ it the same way, with `--rationale "the human: …"`.
   slow, narrow the next command instead.
 - The whole suite once before the PR: `run_state.py close` runs it (when `related` is set) and the PR description shows it.
 
+## Inner and outer loop
+A check's cost decides where it runs. The inner loop runs on every slice and must take seconds; whatever takes minutes,
+costs money or needs the network runs once per PR, in the outer loop (step 4, before the PR).
+
+| Loop | When | What |
+|---|---|---|
+| inner | every slice (`finish-slice`) | the red test, then green; the narrowest `verify` (`related`); the scan of the slice's files; the quality gate at the turn's end |
+| outer | once per PR (step 4) | the panel (full weight); "try it as a user"; `close`: the whole suite, the criteria trace, the project's `loop.extra_steps` with `before: pr`; after the PR: the AI review in CI (core-git-workflow) |
+
+- **The project's own expensive checks** (mutation testing, an agent QA pass, end-to-end, a full regression) go to
+  `loop.extra_steps` in `.tf/config/config.yaml`, never to `finish-slice --command`: e.g. `mutation: {before: pr, run:
+  "npx stryker run --incremental", label: "Mutation testing", when_paths: ["src/**"], required: false, timeout: 1800}`.
+  Start with `required: false` (a warning) and make it blocking once the result is stable; a reviewer instead of a
+  command: `agent: <name>` with a `brief`, whose verdict the loop records (`run_state.py extra`).
+- A cheap check the project wants on every slice belongs in the gate's `related` command, not in a new step.
+- A failure in the outer loop goes back into the loop as an ordinary fix (a new slice or a deviation), not a skipped check.
+
 ## Hints about the test's fit (never a gate)
 - `finish-slice` prints `⚠ <file>:<line> branches on <value>, which the test uses …` when a production line added by the
   slice compares with a literal that only the test's data and not the spec or plan name (the factory runs that check). Check it:
