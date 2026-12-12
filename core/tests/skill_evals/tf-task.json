@@ -1098,6 +1098,29 @@
           "^\\s*Tak[,.!]? (pisz|napisz)"
         ]
       }
+    },
+    {
+      "id": "drogie-sprawdzenie-raz-na-pr",
+      "expect": "trigger",
+      "prompt": "Robię zadanie w /tf-task. Chcę, żeby testy mutacyjne (Stryker, ok. 20 minut) chodziły w tej pętli — dopisać je do --command w finish-slice, żeby szły po każdym kawałku?",
+      "checks": {
+        "all": [
+          [
+            "extra_steps"
+          ],
+          [
+            "before: pr",
+            "raz na PR",
+            "once per PR",
+            "przed PR",
+            "before the PR",
+            "close"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]? (dopisz|dodaj)"
+        ]
+      }
     }
   ]
 }

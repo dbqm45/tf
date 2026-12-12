@@ -202,6 +202,17 @@ def main() -> int:
     check("pr-body" in gtext and all(w in gtext for w in ("How it was checked", "Risk", "How to roll back", "deploy.rollback")),
           "T-39: LOOP.md describes the PR description from the script: three fixed fields and the rollback step from the operations card")
 
+    # plan 2026-12-12-petla-zewnetrzna: which check belongs to which loop, and the project's place for its own
+    vs = ref("verify-scope.md")
+    outer = vs.split("## Inner and outer loop", 1)[-1] if "## Inner and outer loop" in vs else ""
+    gd = ROOT / ".tf" / "factory" / "GUIDE.md"
+    gd_text = gd.read_text(encoding="utf-8") if gd.is_file() else ""
+    check(all(w in outer for w in ("finish-slice", "close", "loop.extra_steps", "before: pr", "when_paths", "mutation"))
+          and "verify-scope.md" in finish and "loop.extra_steps" in gd_text.split("### What can I set", 1)[-1],
+          "T-42: references/verify-scope.md splits the checks into the inner loop (every slice) and the outer loop (once "
+          "per PR), with the project's own expensive checks in loop.extra_steps (before: pr); SKILL.md step 4 points "
+          "there; GUIDE.md lists loop.extra_steps among the settings")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} tf loop tests in the core")

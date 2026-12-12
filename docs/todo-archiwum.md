@@ -2799,9 +2799,11 @@ Brak:
   idą przed komentarzami botów, a każdy dostaje jawną odpowiedź: „zgoda, poprawione w <commit>” albo „nie robię,
   bo …”. Dziś `core-git-workflow/references/agent-prs.md` tego nie mówi. Łączy się z pozycją o odrzuconych uwagach
   recenzenta AI (trzecia paczka): odpowiedzi „nie robię” to dane dla jego skilla.
-- [ ] **Pętla zewnętrzna dla drogich sprawdzeń** (Tessl, „outer loop”). Testy mutacyjne, agentowe QA czy pełna
+- [x] **Pętla zewnętrzna dla drogich sprawdzeń** (Tessl, „outer loop”). Testy mutacyjne, agentowe QA czy pełna
   regresja raz na PR (przed oddaniem do przeglądu), nie w każdej iteracji agenta; w pętli wewnętrznej tylko szybkie
   bramki. Opisać w tf-task, które sprawdzenie należy do której pętli, i dać projektowi miejsce na własne.
+  Zrobione 2026-12-12: `tf-task/references/verify-scope.md` „Inner and outer loop” (tabela pętli; miejsce projektu:
+  `loop.extra_steps` z `before: pr`, przykład testów mutacyjnych), odsyłacz w kroku 4 SKILL.md, wiersz w GUIDE.md.
 - [ ] **Powtarzalna ręczna praca jako kandydat na skill** (Tessl). Okresowy przegląd PR, zgłoszeń i interwencji
   (z `metrics.py`) pod kątem czynności, które ludzie powtarzają ręcznie; wynik to lista kandydatów na skill, hook albo
   skrypt, przyjmowanych przez człowieka jak propozycje retro (`feedback_report.py`). Płatne, jeśli przez LLM: tylko
