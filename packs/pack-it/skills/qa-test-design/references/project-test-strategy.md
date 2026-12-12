@@ -16,9 +16,9 @@ Read what exists, and give every fact in the document a source (a document, a co
 requirements (`docs/project/03-requirements/`), the roadmap or project plan, closed changes and the review record, the stack
 and its test runner, `CLAUDE.md`.
 Classify the existing test base with one of three words used by the template:
-- `brak` — no tests that run;
-- `rzadki` — some tests, but they do not protect the main flows (or are mostly on trivial code);
-- `znaczący` — a suite that already guards the main flows; the strategy then fills gaps instead of starting over.
+- `none` — no tests that run;
+- `sparse` — some tests, but they do not protect the main flows (or are mostly on trivial code);
+- `substantial` — a suite that already guards the main flows; the strategy then fills gaps instead of starting over.
 Write one sentence of justification (e.g. "12 tests, all in `src/utils/`, none on checkout").
 
 ## 3. Step 2 — where the code changes (git history)
@@ -30,7 +30,7 @@ git log --since=30.days --name-only --pretty=format: -- src | grep -v '^$' | cut
 
 - Count only hand-written code: skip lockfiles, generated clients, migrations snapshots, vendored code.
 - Show the human the window and the directories you counted, and let them accept or change the scope.
-- Fewer than about 5 commits in the window → skip this step and write "pominięte (< 5 commitów)" in the document.
+- Fewer than about 5 commits in the window → skip this step and write "skipped (< 5 commits)" in the document.
 
 ## 4. Step 3 — a short interview
 Questions to the human, **one at a time**; after three skipped questions stop and continue with what you have.
@@ -65,20 +65,20 @@ Before the document is saved, go through the map once more:
 - is each risk backed by evidence (a defect, an incident, a real change), or is it speculation?
 - did an example from the interview leak into every row (anchoring on one story)?
 - does the plan protect against real regressions, or does it just raise coverage numbers?
-Remove or rephrase what fails, and note it under "Wyniki kontroli".
+Remove or rephrase what fails, and note it under "Review results".
 
 ## 8. Step 7 — rollout phases and their states
 - 3–5 phases, each named after the protection it proves ("phase 1 — wrong totals cannot reach an invoice"), each tied to risks
   and the kinds of tests it adds.
 - A phase's state is derived from what is on disk (the change folder for that phase and its files), in this fixed order:
-  `nie rozpoczęta` → `otwarta` → `zbadana` → `zaplanowana` → `w realizacji` → `zakończona`.
+  `not started` → `open` → `researched` → `planned` → `in progress` → `done`.
 - Each phase is delivered as an ordinary change through core-delivery-lifecycle.
 
 ## 9. Step 8 — quality gates, recipes, exclusions, freshness
 - **Quality gates** — each is either already wired (pre-commit, CI job) or tied to the phase that will introduce it
   (eng-local-quality-gates, ops-ci-cd).
-- **Recipes** ("Przepisy") — how a unit, integration and e2e test is written in this project. Until a phase delivers one,
-  the line reads `TBD — faza N (ochrona przed <zachowanie>)`. After each phase, fill it in and copy the short form into `CLAUDE.md`,
+- **Recipes** — how a unit, integration and e2e test is written in this project. Until a phase delivers one,
+  the line reads `TBD — phase N (protects against <behaviour>)`. After each phase, fill it in and copy the short form into `CLAUDE.md`,
   so agents follow it.
 - **What we knowingly do not test** — a short list (about five items) with the reason and when to reassess
   (e.g. "admin CSV export — used twice a year, manual check; reassess when customers get access").
@@ -87,7 +87,7 @@ Remove or rephrase what fails, and note it under "Wyniki kontroli".
 
 ## 10. Example
 A two-year-old SaaS invoicing app, 12 tests in `src/utils/`.
-- Profile: `rzadki` — "12 tests, all on formatters; nothing on invoice totals or payments".
+- Profile: `sparse` — "12 tests, all on formatters; nothing on invoice totals or payments".
 - Git (30 days): `src/billing` 41, `src/invoices/pdf` 17, `src/auth` 6 commits.
 - W1: "wrong amounts on invoices". W2: "last quarter a VAT change broke reduced rates".
 - Risk map (top 3): wrong VAT total on an invoice (high/high, W1+W2); a customer sees another customer's invoice (high/low → test + monitoring);

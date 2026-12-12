@@ -4,57 +4,57 @@ phase: plan
 status: draft
 version: 1
 author: <agent>
-created: <RRRR-MM-DD>
-updated: <RRRR-MM-DD>
+created: <YYYY-MM-DD>
+updated: <YYYY-MM-DD>
 inputs: [docs/project/03-requirements/requirements.md]
 ---
 
-# Strategia testów projektu
+# Project test strategy
 
 ## TL;DR
-<!-- 3–5 zdań: profil bazy testów, top 3 ryzyka, bieżąca faza, najbliższa bramka. -->
+<!-- 3–5 sentences: the test base profile, the top 3 risks, the current phase, the next gate. -->
 
-## Wejścia
-- Profil bazy testów: `brak` | `rzadki` | `znaczący` — <uzasadnienie jednym zdaniem>
-- Gorące miejsca (git, ostatnie 30 dni, zakres zaakceptowany przez człowieka): <katalog — liczba commitów> | pominięte (< 5 commitów)
-- Wywiad: W1 … · W2 … · W3 … · W4 … · W5 …
+## Inputs
+- Test base profile: `none` | `sparse` | `substantial` — <the reason in one sentence>
+- Hot spots (git, last 30 days, scope accepted by the human): <directory — number of commits> | skipped (< 5 commits)
+- Interview: Q1 … · Q2 … · Q3 … · Q4 … · Q5 …
 
-## Mapa ryzyk
-| # | Ryzyko (scenariusz awarii) | Wpływ | Prawdopodobieństwo | Źródło (bez plik:linia) |
+## Risk map
+| # | Risk (failure scenario) | Impact | Probability | Source (no file:line) |
 |---|---|---|---|---|
-| 1 | | wysoki/średni/niski | wysoki/średni/niski | |
+| 1 | | high/medium/low | high/medium/low | |
 
-Monitoring zamiast testu: <ryzyka wysoki wpływ × niskie prawdopodobieństwo>
-Wyniki kontroli: <usunięte lub przeformułowane ryzyka>
+Monitoring instead of a test: <risks with high impact × low probability>
+Review results: <removed or rephrased risks>
 
-## Odpowiedź na ryzyko
-| Ryzyko | Co udowodni ochronę | Założenie do podważenia | Kontekst do ustalenia w kodzie | Najtańsza warstwa (hipoteza) | Antywzorzec |
+## Risk response
+| Risk | What proves the protection | Assumption to challenge | Context to establish in the code | Cheapest layer (hypothesis) | Anti-pattern |
 |---|---|---|---|---|---|
 | #1 | | | | | |
 
-## Fazy wdrażania
-| # | Faza | Jaką ochronę udowadnia | Ryzyka | Rodzaje testów | Stan | Folder zmiany |
+## Rollout phases
+| # | Phase | What protection it proves | Risks | Kinds of tests | State | Change folder |
 |---|---|---|---|---|---|---|
-| 1 | | | #1 | | nie rozpoczęta | |
-<!-- Stany: nie rozpoczęta → otwarta → zbadana → zaplanowana → w realizacji → zakończona -->
+| 1 | | | #1 | | not started | |
+<!-- States: not started → open → researched → planned → in progress → done -->
 
-## Bramki jakości
-| Bramka | Warstwa (edycja / commit / push / CI) | Wymagana od | Co łapie |
+## Quality gates
+| Gate | Layer (edit / commit / push / CI) | Required from | What it catches |
 |---|---|---|---|
-| | | od fazy N | |
+| | | from phase N | |
 
-## Przepisy
-- Testy jednostkowe: TBD — faza N (ochrona przed <zachowanie>)
-- Testy integracyjne: TBD — faza N
-- E2E: TBD — faza N
+## Recipes
+- Unit tests: TBD — phase N (protects against <behaviour>)
+- Integration tests: TBD — phase N
+- E2E: TBD — phase N
 
-## Czego świadomie nie testujemy
-| Co | Powód | Kiedy ponownie ocenić |
+## What we knowingly do not test
+| What | Reason | When to reassess |
 |---|---|---|
 
-## Świeżość
-- Przegląd strategii: <RRRR-MM-DD>
-- Narzędzia i wersje (sprawdzone: <RRRR-MM-DD>):
+## Freshness
+- Strategy review: <YYYY-MM-DD>
+- Tools and versions (checked: <YYYY-MM-DD>):
 
 ## Handoff
-<!-- Co następna faza/osoba musi wiedzieć; otwarte pytania do człowieka. -->
+<!-- What the next phase/person must know; open questions for the human. -->

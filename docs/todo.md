@@ -12,14 +12,14 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-1. **Tłumaczenie, etap 4: domknięcie** — opisy skilli są już po angielsku wszędzie; sprawdzić listę 4b (rdzeń) i
-    pack-editorial-pl w archiwum („Tłumaczenie treści fabryki na angielski”) i odhaczyć albo dokończyć.
+1. **Wzorce bazowe projektu i tryb kodu w `core-sweep`; granice architektury przy `tf onboard`** — wróciło
+    z „Odłożonych” 2026-12-12 (warunek: pusta lista); zakres do ustalenia przed planem (archiwum).
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
 - **Oceny sędziego** w `core/tests/skill_evals/labels/2026-12-11-sedzia.md` (40 odpowiedzi), potem płatny pomiar
-  sędziego; po nim przegląd skilli na nowym modelu i scenariusze recenzenta
-  (`docs/plans/2026-12-11-przeglad-skilli-i-reprodukcja-bledu.md`).
+  sędziego (razem z nim: prompty sędziego po angielsku, te same scenariusze przed i po); po nim przegląd skilli
+  na nowym modelu i scenariusze recenzenta (`docs/plans/2026-12-11-przeglad-skilli-i-reprodukcja-bledu.md`).
 - **Sesja pomiarowa z budżetem** (propozycja: 20–30 USD, jedna lista): flow-evals w dwóch wariantach (punkt 4 planu
   z 2026-12-11; razem ze zmienionymi promptami recenzentów), „wynik czy koszt” na pytaniach `h2-*`, ewaluacja
   mode-quorum (`qrm-task-check`), ponowny benchmark z Maister 3.0.
@@ -45,7 +45,6 @@ Zasady (porządki 2026-12-12):
 | OpenSpec: scalanie specyfikacji zmiany do głównej przy zamknięciu CHG | decyzja o kontrakcie dziennika zmiany w mode-pdi |
 | Recenzent innego dostawcy przy wysokim ryzyku | projekt ma model innego dostawcy |
 | `tf stress` ze scenariuszem z prawdziwego zadania; jakość kodu w czasie (SlopCodeBench) | po sesji pomiarowej |
-| Wzorce bazowe projektu i tryb kodu w `core-sweep`; granice architektury przy `tf onboard` | lista „Do zrobienia” jest pusta |
 | Usterka, która wraca po naprawie | decyzja: fabryka czy suita (zgłoszenia w pdi) |
 
 ## Skreślone 2026-12-12 (rekomendacja; do przywrócenia słowem właściciela)
