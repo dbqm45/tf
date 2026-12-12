@@ -132,6 +132,10 @@ Deprecation works like this:
   `before`, `after`, `warnings`, `notes`, `rollback`, and `model_change` with `change`, `from`, `to` and the same
   window fields) and the log `.tf/logs/hook-blocks.jsonl` (`ts`, `hook`, `decision`) written by
   `hook_errors.record_block` from the hooks that block.
+- `tf metrics` (`.tf/reports/metrics.json`, each window): `interventions` with `tasks`, `stops`, `stop_codes`, `answers`,
+  `revisions`, `area_approvals`, `total`, `per_task`, `untouched`, `untouched_rate`, `auto_tasks`, `auto_untouched`;
+  it reads `run.json` `waits` entries `{from, to, needs, code}` (`code`: the STOP's code, kept by `run_state.py` when a
+  STOP wait ends; older entries without it count as `unknown`).
 - `skill_review.py status [--days N]` (also at the session start and in `tf doctor`), `thresholds --model <m> [--out DIR]`,
   `run --model <m> --thresholds <file> [--skills …] [--budget-usd N] [--yes]`, `report --thresholds <file> <jsonl…>
   [--out DIR]`; the review record `.tf/factory/skill_reviews.json` (model → `date`, `report`, `thresholds`, `verdicts`:

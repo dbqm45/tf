@@ -269,6 +269,9 @@ def main() -> int:
         r = run(STATE, "close", rel, "--base", "main")
         check(r.returncode == 2 and "002_drop.sql" in r.stdout,
               f"C-15d: a new file in the area after the consent stops again: {r.returncode} {r.stdout[-400:]}")
+        waits = json.loads((d / "run.json").read_text()).get("waits") or []
+        check(any(w.get("needs") == "stop" and w.get("code") == "permissions" for w in waits),
+              f"C-15f: a finished STOP wait keeps its code (tf metrics counts STOPs by code): {waits}")
         perms = {}
         for name in ("settings.json", "settings.local.json"):
             f = ROOT / ".claude" / name

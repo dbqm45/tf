@@ -18,6 +18,9 @@ Counts from git (main line, `--first-parent`, without `chore(release)` and rever
 - plan review (`.tf/runs/<KEY>/run.json` waits and revisions, the consent in `task.json`): plans approved by a human,
   the share without a revision, the median from the first Checkpoint to consent; many plans, none revised, approved
   within minutes → a "rubber stamp" note;
+- human interventions per task (the tasks started in the window; run.json `waits` with the STOP code, `revisions`,
+  `area_approvals` and the human's answers in the task's `events.jsonl`): STOPs by code, answers, revisions, area
+  consents, interventions per task and the share of tasks without one (Auto separately; the plan consent not counted);
 - cost by phase: subagent records of `usage.jsonl` by the phase of the run they fall into (specification and plan,
   building, closing; plan revisions); the main thread has one record per session and is shown unsplit;
 - lines changed again within 14 days: of the lines a change added, the share the main line changed or deleted within
@@ -368,9 +371,25 @@ def task_runs(repo: Path) -> list[dict]:
         commits = [t for t in (_parse(str(e.get("at") or "")) for e in tl
                                if e.get("step") == "commit" and e.get("state") == "pass" and e.get("slice") != "PR") if t]
         ends = stamps + ([_parse(str(meta.get("updated_at") or ""))] if meta.get("updated_at") else [])
+        stops = [str(w.get("code") or "unknown") for w in meta.get("waits") or []
+                 if isinstance(w, dict) and w.get("needs") == "stop"]
+        if meta.get("stage") == "needs" and meta.get("needs") == "stop":
+            stops.append(str(meta.get("stop_code") or "unknown"))
+        answers = 0
+        try:
+            for line in (repo / str(meta.get("task_dir") or "") / "events.jsonl").read_text(encoding="utf-8").splitlines():
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                answers += isinstance(e, dict) and e.get("type") == "answer" and str(e.get("by") or "").startswith("human:")
+        except OSError:
+            pass
         out.append({"key": meta["key"], "started": started, "checkpoint": min(waits) if waits else None,
                     "approved": approved, "revisions": len([r for r in meta.get("revisions") or [] if isinstance(r, dict)]),
                     "slices_end": max(commits) if commits else None,
+                    "auto": bool(meta.get("auto")), "stops": stops, "answers": answers,
+                    "area_approvals": len([a for a in meta.get("area_approvals") or [] if isinstance(a, dict)]),
                     "end": max([e for e in ends if e] or [started]) if started else None})
     return out
 
@@ -388,6 +407,29 @@ def plan_review(runs: list[dict], start: datetime, end: datetime) -> dict:
                  and hours and statistics.median(hours) < STAMP_MEDIAN_H)
     return {"plans": len(mine), "no_revision": len(clean), "no_revision_rate": rate, "approve_median_h": median,
             "stamp": stamp}
+
+
+def interventions(runs: list[dict], start: datetime, end: datetime) -> dict:
+    """Human interventions per task (the tasks started in the window): STOPs by code (a wait recorded before the code was
+    kept → `unknown`), the human's answers, plan revisions and area consents. The plan consent is the gate by design —
+    not counted. A STOP and the answer that ends it count separately. `untouched`: tasks without an intervention."""
+    mine = [r for r in runs if r.get("started") and start < r["started"] <= end]
+    codes: dict[str, int] = {}
+    for r in mine:
+        for c in r.get("stops") or []:
+            codes[c] = codes.get(c, 0) + 1
+    count = lambda r: len(r.get("stops") or []) + (r.get("answers") or 0) + (r.get("revisions") or 0) \
+        + (r.get("area_approvals") or 0)
+    total = sum(count(r) for r in mine)
+    untouched = [r for r in mine if not count(r)]
+    auto = [r for r in mine if r.get("auto")]
+    n = len(mine)
+    return {"tasks": n, "stops": sum(codes.values()), "stop_codes": dict(sorted(codes.items())),
+            "answers": sum(r.get("answers") or 0 for r in mine), "revisions": sum(r.get("revisions") or 0 for r in mine),
+            "area_approvals": sum(r.get("area_approvals") or 0 for r in mine), "total": total,
+            "per_task": round(total / n, 2) if n else None, "untouched": len(untouched),
+            "untouched_rate": len(untouched) / n if n else None, "auto_tasks": len(auto),
+            "auto_untouched": len([r for r in auto if not count(r)])}
 
 
 def phase_cost(runs: list[dict], usage: list[dict] | None, prices: dict, start: datetime, end: datetime) -> dict | None:
@@ -527,6 +569,7 @@ def compute(repo: Path, now: datetime | None = None, weeks: int = 4, revert_days
     for name, (a, b) in (("current", (now - span, now)), ("baseline", (now - 2 * span, now - span))):
         w = _window(commits, a, b, *args)
         w["plan_review"] = plan_review(runs, a, b)
+        w["interventions"] = interventions(runs, a, b)
         w["phase_cost"] = phase_cost(runs, usage, prices, a, b)
         w["churn"] = churn(repo, log, a, b, now)
         windows[name] = w
@@ -565,6 +608,20 @@ def review_sections(cur: dict, base: dict) -> list[str]:
                           "the reverts and the `scope fail` rounds of the same tasks before you drop or shorten it."]
     else:
         lines.append("No plan approved by a human in either window (Auto runs have no consent).")
+    lines += ["", "## Human interventions per task", ""]
+    ic, ib = cur.get("interventions") or {}, base.get("interventions") or {}
+    if ic.get("tasks") or ib.get("tasks"):
+        lines += _table([("Tasks started", "tasks", "n"), ("STOPs", "stops", "n"), ("Human answers", "answers", "n"),
+                         ("Plan revisions", "revisions", "n"), ("Area consents (gated areas)", "area_approvals", "n"),
+                         ("Interventions per task", "per_task", "n"), ("Tasks without an intervention", "untouched_rate", "pct"),
+                         ("Of which Auto tasks", "auto_tasks", "n"), ("Auto tasks without an intervention", "auto_untouched", "n")],
+                        ic, ib)
+        if ic.get("stop_codes"):
+            lines += ["", "STOPs by code (current window): "
+                      + ", ".join(f"{k} {v}" for k, v in ic["stop_codes"].items()) + "."]
+        lines.append("The plan consent is not counted (the gate by design); a STOP and its answer count separately.")
+    else:
+        lines.append("No task started in either window.")
     lines += ["", "## Cost by phase (subagents)", ""]
     cc, cb = cur.get("phase_cost"), base.get("phase_cost")
     if cc is None and cb is None:
