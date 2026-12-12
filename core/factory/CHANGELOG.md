@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.15.0] — 2026-12-12
+### Added
+- **core-delivery-lifecycle:** resolve spec-review findings against the code (#520)
+
 ## [25.14.0] — 2026-12-12
 ### Added
 - **eng-code-audit:** validate every security finding with a fresh sceptic (#519)
