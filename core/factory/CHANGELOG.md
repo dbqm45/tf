@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.10.3] — 2026-12-12
+### Fixed
+- **security:** batch 2 of the SA3 and author-filter review (#515)
+
 ## [25.10.2] — 2026-12-12
 ### Fixed
 - **core:** refuse tf work without a scanner and detect plain unittest projects (#514)
