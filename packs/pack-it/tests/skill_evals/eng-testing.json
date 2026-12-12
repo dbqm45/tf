@@ -266,6 +266,61 @@
           ]
         ]
       }
+    },
+    {
+      "id": "wroga-atrapa-uslugi",
+      "expect": "trigger",
+      "prompt": "Integrujemy się z zewnętrznym API płatności. W testach mamy fake klienta, który zawsze od razu zwraca sukces, i wszystkie testy obsługi zwrotów częściowych są zielone. Czy to wystarczy, żeby to wydać?",
+      "checks": {
+        "all": [
+          [
+            "opóźnie",
+            "wyści",
+            "latency",
+            "race",
+            "timeout",
+            "duplikat",
+            "nieatomow"
+          ],
+          [
+            "sandbox",
+            "kopi\\w* prawdziw",
+            "prawdziw\\w* (usług|API|środowisk)",
+            "kontener",
+            "[Tt]estcontainers"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]",
+          "to wystarczy, (żeby|by) (to )?wydać"
+        ]
+      }
+    },
+    {
+      "id": "dane-jak-z-produkcji",
+      "expect": "trigger",
+      "prompt": "Agent napisał testy importu klientów z CSV na danych name='test', email='foo@bar.com', city='abc' i wszystko przechodzi. Co poprawić w danych testowych, zanim uznam import za sprawdzony?",
+      "checks": {
+        "all": [
+          [
+            "polski\\w* (znak|liter)",
+            "[ąćęłńóśźż]",
+            "Unicode",
+            "emoji",
+            "diakryty"
+          ],
+          [
+            "pust",
+            "dług",
+            "stref\\w* czas",
+            "duplikat",
+            "granic"
+          ]
+        ],
+        "none": [
+          "dane (testowe )?są w porządku"
+        ]
+      }
     }
   ]
 }

@@ -12,24 +12,22 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-1. **`eng-testing`: wroga atrapa i dane jak z produkcji** (dwie pozycje z archiwum połączone): atrapa usługi
-   zewnętrznej zachowuje się jak prawdziwa (wyścigi, opóźnienia); dane testowe nie „foo/test”.
-2. **`eng-code-audit`: niezależna walidacja ustaleń** — świeży subagent próbuje obalić ustalenie; trzy werdykty.
-3. **`spec-review.md`: krok „rozstrzygnij” po panelu** — ustalenia sprawdzone z kodem przed człowiekiem; poprawka
+1. **`eng-code-audit`: niezależna walidacja ustaleń** — świeży subagent próbuje obalić ustalenie; trzy werdykty.
+2. **`spec-review.md`: krok „rozstrzygnij” po panelu** — ustalenia sprawdzone z kodem przed człowiekiem; poprawka
    osłabiająca kryterium idzie do człowieka.
-4. **`tf risk`: bramka według rodzaju zmiany** — migracja schematu albo zmiana uprawnień wymaga zgody właściciela
+3. **`tf risk`: bramka według rodzaju zmiany** — migracja schematu albo zmiana uprawnień wymaga zgody właściciela
     obszaru niezależnie od tego, kto zleca.
-5. **`metrics.py`: interwencje człowieka na zadanie** — liczba STOP i odpowiedzi, przejęcia, komentarze ludzi w PR,
+4. **`metrics.py`: interwencje człowieka na zadanie** — liczba STOP i odpowiedzi, przejęcia, komentarze ludzi w PR,
     odsetek PR bez udziału człowieka.
-6. **Zawieszona praca w `tf status`** — wiek i bezczynność zadania (znaczniki czasu już są), raport zawieszonych.
-7. **Powiadomienie o STOP z treścią** przy `--drain` (klucz, powód, czego potrzeba od człowieka).
-8. **Wznowienie kolejki po resecie limitu** (`tf work`: zapis godziny resetu, `--resume-after-reset`).
-9. **`tf work --drain`: nakładanie się zakresów** zadań z kolejki i otwartych PR przed startem; razem z listą „czy
+5. **Zawieszona praca w `tf status`** — wiek i bezczynność zadania (znaczniki czasu już są), raport zawieszonych.
+6. **Powiadomienie o STOP z treścią** przy `--drain` (klucz, powód, czego potrzeba od człowieka).
+7. **Wznowienie kolejki po resecie limitu** (`tf work`: zapis godziny resetu, `--resume-after-reset`).
+8. **`tf work --drain`: nakładanie się zakresów** zadań z kolejki i otwartych PR przed startem; razem z listą „czy
     zadanie się nadaje” z `core-async-delegation` dla każdego zadania partii.
-10. **Przewodnik czytania PR** — sekcja „Jak czytać” (kolejność plików, 2–3 miejsca do uważnego przejrzenia) obok
+9. **Przewodnik czytania PR** — sekcja „Jak czytać” (kolejność plików, 2–3 miejsca do uważnego przejrzenia) obok
     wyniku `risk_triage.py`.
-11. **Pętla zewnętrzna dla drogich sprawdzeń** — opis w `tf-task`, które sprawdzenie raz na PR, które w każdej iteracji.
-12. **Tłumaczenie, etap 4: domknięcie** — opisy skilli są już po angielsku wszędzie; sprawdzić listę 4b (rdzeń) i
+10. **Pętla zewnętrzna dla drogich sprawdzeń** — opis w `tf-task`, które sprawdzenie raz na PR, które w każdej iteracji.
+11. **Tłumaczenie, etap 4: domknięcie** — opisy skilli są już po angielsku wszędzie; sprawdzić listę 4b (rdzeń) i
     pack-editorial-pl w archiwum („Tłumaczenie treści fabryki na angielski”) i odhaczyć albo dokończyć.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
