@@ -25,10 +25,18 @@ NOW = datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc)
 FAKE_GH = """#!/usr/bin/env python3
 import json, sys
 if sys.argv[1:3] == ["pr", "list"]:
-    print(json.dumps([
-        {"number": 1, "createdAt": "2026-10-28T10:00:00Z", "mergedAt": "2026-10-28T14:00:00Z", "commits": [{}, {}]},
-        {"number": 2, "createdAt": "2026-10-29T08:00:00Z", "mergedAt": "2026-10-30T08:00:00Z", "commits": [{}]},
-        {"number": 9, "createdAt": "2026-09-30T08:00:00Z", "mergedAt": "2026-10-01T10:00:00Z", "commits": [{}]}]))
+    prs = [
+        {"number": 1, "createdAt": "2026-10-28T10:00:00Z", "mergedAt": "2026-10-28T14:00:00Z", "commits": [{}, {}],
+         "comments": [{"author": {"login": "ala"}, "body": "please rename it"},
+                      {"author": {"login": "ala"}, "body": "<!-- tf:pr-round -->\\nDone: renamed."}], "reviews": []},
+        {"number": 2, "createdAt": "2026-10-29T08:00:00Z", "mergedAt": "2026-10-30T08:00:00Z", "commits": [{}],
+         "comments": [{"author": {"login": "github-actions[bot]"}, "body": "coverage 90%"},
+                      {"author": {"login": "app/renovate", "is_bot": True}, "body": "x"}],
+         "reviews": [{"author": {"login": "ala"}, "state": "COMMENTED", "body": "<!-- tf:pr-round --> answered"}]},
+        {"number": 9, "createdAt": "2026-09-30T08:00:00Z", "mergedAt": "2026-10-01T10:00:00Z", "commits": [{}],
+         "comments": [], "reviews": [{"author": {"login": "ola"}, "state": "APPROVED", "body": ""}]}]
+    fields = sys.argv[sys.argv.index("--json") + 1].split(",") if "--json" in sys.argv else []
+    print(json.dumps([{k: v for k, v in p.items() if k in fields} for p in prs]))
     raise SystemExit(0)
 raise SystemExit(1)
 """
@@ -74,7 +82,7 @@ def build(repo: Path) -> None:
     commit(repo, "feat: fresh change", d(2))
 
 
-CASES = 23
+CASES = 25
 H = lambda when: when.isoformat(timespec="seconds")
 
 
@@ -316,6 +324,16 @@ def main() -> int:
                 or b2["cycle_median_h"] != 26.0:
             fails.append(f"M-6: the cycle time from PRs (4 h and 24 h → median 14 h), baseline 26 h, commits per PR 1.5: "
                          f"{c2} {b2}")
+        # M-13: a human's voice in a PR — a comment or a review not by a bot and without the factory's round marker
+        if (c2.get("human_comments"), c2.get("prs_without_human")) != (1, 1) \
+                or abs((c2.get("prs_without_human_rate") or 0) - 0.5) > 1e-9 \
+                or (b2.get("human_comments"), b2.get("prs_without_human")) != (1, 0):
+            fails.append(f"M-13: one human comment (PR 1), PR 2 only bots and the marker → without a human (50%); "
+                         f"baseline an approval: {c2} {b2}")
+        old_gh = [{k: v for k, v in p.items() if k not in ("comments", "reviews")} for p in prs]
+        c3 = m.compute(repo, now=NOW, weeks=4, revert_days=7, prices=prices, prs=old_gh)["current"]
+        if c3.get("human_comments") is not None or c3.get("prs_without_human_rate") is not None:
+            fails.append(f"M-13: a PR history without comments → no data (None), not zero: {c3}")
         if m.pr_history(Path(t) / "missing") != []:
             fails.append("M-6: without gh or outside a repository the PR history is empty, no exception")
 
@@ -324,7 +342,8 @@ def main() -> int:
         md = (repo / ".tf" / "reports" / "metrics.md").read_text(encoding="utf-8")
         js = json.loads((repo / ".tf" / "reports" / "metrics.json").read_text(encoding="utf-8"))
         if out != repo / ".tf" / "reports" / "metrics.md" or "not reverted for 7 days" not in md \
-                or "Revert rate" not in md or "without human work" not in md or js["current"]["changes"] != 5:
+                or "Revert rate" not in md or "without human work" not in md or js["current"]["changes"] != 5 \
+                or "Merged PRs without a human comment or review" not in md or "tf:pr-round" not in md:
             fails.append(f"M-7: the metrics.md and metrics.json report: {md[:400]}")
 
         # M-7b: failed tool calls of the tasks' runs in the window, summed per call kind (failures.json of each run)
