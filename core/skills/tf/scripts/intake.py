@@ -729,9 +729,10 @@ def resolve(root: Path, raw: str) -> tuple[int, dict]:
             key = f"{changes[0]}-{key}"           # the cut already has a task <CHG>-<TSK> — a resume, not a new start
             task = load_task(root, key)
         out.update(key=key, text=rest or None)
-        if task and task.get("stage", "intake") == "intake" and not (root / CHANGES / key / "plan.md").is_file() \
-                and not (root / ".tf" / "runs" / key / "run.json").is_file():
-            # created by `tf task start` (or `tf work` copied it): no run, no plan yet — the run starts on the task's key
+        if task and task.get("stage", "intake") == "intake" and not (root / ".tf" / "runs" / key / "run.json").is_file() \
+                and not any((root / CHANGES / key / f).is_file() for f in ("plan.md", "ticket.md")):
+            # created by `tf task start` (or `tf work` copied it): no run, no plan, no story yet — the run starts on the
+            # task's key (a cached ticket.md without a run is a task begun on another machine: a resume)
             out.update(kind="resume", run="new", stage="intake", title=task.get("title"))
             out["next"] = (f"the task {key} is created but has no run yet: write its title (and the human's text, if any) "
                            f"to .tf-story.md, then: {START} \"<title>\" --key {key} --story-file .tf-story.md --begin{opts_suffix(options)}")
