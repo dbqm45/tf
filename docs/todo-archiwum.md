@@ -146,6 +146,8 @@ silnik jako program w Pythonie rozszerzający `skill_audit.py`, procedura jako s
 - [ ] SA6 zakres włączania na modelu (scenariusze „poza celem” w `skill_gate --model`) — płatny, za zgodą
 - [ ] SA7 klasy zaufania z warstwy firmy, później z ustawień firmy w Suite
 
+- [x] Partia 2 z przeglądu (A5, A7, B2, B5; B4 dokumentacja) — 2026-12-12, `docs/plans/2026-12-12-partia-2-bezpieczenstwa.md`.
+
 ## Inspiracje z Maister (SkillPanel/maister 3.0.0) — porównanie 2026-12-01
 Zrobione na gałęzi `claude/bold-goldberg-crvmu5`: raport punktu kontrolnego ze skryptu (`run_state.py brief`), poprawka
 w bramce planu (`revise`, limit 3), odcisk procesu i ostrzeżenie przy wznowieniu, soczewka prostoty w `scope-reviewer`,

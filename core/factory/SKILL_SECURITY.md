@@ -35,7 +35,10 @@ an id are quality advice (Anthropic's recommendations for good skills), not secu
 Where the verdict is enforced: the installer refuses an external pack whose foreign skill has no current class B
 verdict in the target project's `.claude/skill-security.json`, and `tf update` treats such a skill in the new version as
 a high-severity finding (`foreign-unverified`, SSS-8): `--yes` stops without `--accept-audit`, an interactive update
-asks, automatic and team updates stop. `tf doctor` warns about the project's own foreign skills (`--verify-all`).
+asks, automatic and team updates stop. `tf doctor` warns about the project's own foreign skills (`--verify-all`,
+repeatable: in the plugin layout over `.claude/skills` and `.tf/plugin/skills`, where the copy of a skill's scripts
+must equal the verified skill). A file under an external pack's `skills/` outside every audited skill directory
+(`skills/<name>/` with `SKILL.md`, at most 3 levels deep) is a high finding `outside-skill`: the install stops.
 
 A foreign skill is also audited strictly: an `audit-ok` marker is a high finding, files with no known extension are read
 (a NUL byte is a binary, `#!` makes a script), `__pycache__/` or `.git/` inside the skill and a file too large to scan
@@ -59,7 +62,7 @@ A foreign skill is one with a `skill-origin.json` file next to its SKILL.md:
 python3 .tf/factory/skill_audit.py <skill-dir> [--level static|provenance] [--upstream <dir>] [--known <dir>] [--json]
 python3 .tf/factory/skill_audit.py <skill-dir> --level provenance --record --by human:<id>   # the verdict (class B or C)
 python3 .tf/factory/skill_audit.py <skill-dir> --verify        # exit 0 only with a current class B verdict
-python3 .tf/factory/skill_audit.py --verify-all .claude/skills  # foreign skills without a current verdict (tf doctor)
+python3 .tf/factory/skill_audit.py --verify-all .claude/skills [--verify-all .tf/plugin/skills]  # foreign skills without a current verdict (tf doctor)
 ```
 
 1. **static** (default): no model, no network. SSS-1, 2, 3, 4, 5, 7 (missing files) and 9.

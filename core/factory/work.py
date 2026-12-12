@@ -1035,6 +1035,8 @@ def pr_tasks(root: Path) -> list[tuple[str, dict, str | None]]:
             why = f"{key}: mode {clean(task.get('mode') or 'normal', 30)}, not auto — a human watches its PR"
         elif task.get("weight") == "full":
             why = f"{key}: weight full — a human watches its PR"
+        elif u := untrusted_author(root, task, key):   # B5: trust is checked again in every round, not only at the start
+            why = u
         out.append((key, task, why))
     return out
 

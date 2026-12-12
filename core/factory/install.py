@@ -310,6 +310,10 @@ def audit_external(packs: list[str], available: dict, root: Path | None = None) 
     for pid in packs:
         if not available[pid].get("_external") or not (available[pid]["_dir"] / "skills").is_dir():
             continue
+        for rel in getattr(mod, "stray_files", lambda _d: [])(available[pid]["_dir"] / "skills"):
+            high += 1
+            lines.append(f"  ✗ {pid}: outside-skill — skills/{rel}: a file outside any audited skill directory "
+                         f"(skills/<name>/ with SKILL.md, at most 3 levels deep) — move it into a skill or remove it")
         for d in mod.find_skills(available[pid]["_dir"] / "skills"):
             for f in mod.audit_skill(d)["findings"] + mod.foreign_findings(root or Path.cwd(), d):
                 if f["severity"] in ("high", "medium"):
