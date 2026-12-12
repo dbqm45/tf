@@ -4,7 +4,7 @@ description: Use when you build an LLM chatbot or agent for customers — smuggl
 metadata:
   review: "2027-04-17"
   catalog: "Use when you secure an LLM-based application or agent that you build for users — OWASP Top 10 for LLM Applications 2026 and Top 10 for Agentic Applications 2026 (ASI01–ASI10), the threat model (direct and indirect prompt injection, exfiltration through tools, links and markdown images, excessive agency, improper output handling, data and system prompt leaks, data and model poisoning, the model supply chain, vectors and embeddings, unbounded consumption), controls (least privilege for tools, human approval, output encoding, egress allow-lists, separating instructions from data, filters and their limits), red teaming (garak, PyRIT), logs and incident signals, MITRE ATLAS. Not for agent design (ai-agents), the security of a Claude Code agent's work (core-agent-security), a general threat model (arch-threat-modeling), building evaluations (ai-evals) or AI Act compliance (ai-governance-compliance)."
-  keywords: "prompt injection, wstrzyknięcie promptu, jailbreak, bezpieczeństwo llm, bezpieczeństwo czatbota, wyciek danych przez model, eksfiltracja, markdown image, indirect prompt injection, nadmierna sprawczość, excessive agency, system prompt leak, zatrucie rag, vector db security, red teaming llm, przetestować ofensywnie funkcję llm, testy ofensywne llm przed wdrożeniem, narzędzia do red teamingu, garak, pyrit, mitre atlas, owasp llm top 10, guardrails, filtr treści, bezpieczeństwo agenta w produkcie, lethal trifecta, SQL generowany przez model, agent analityczny wykonuje SQL, DuckDB tylko do odczytu, złośliwe pytanie do agenta, text-to-SQL bezpieczeństwo, agent wysyła wiadomości w imieniu użytkownika, odpisuje na maile, numer karty w wiadomości, dane o zdrowiu w wiadomości, informacje wychodzące, czy naszą funkcję ai da się oszukać, zasymulować atak na funkcję ai, test ataków przed premierą, model ujawnił ukryte polecenie, wyciek polecenia systemowego, ukryte instrukcje w odpowiedzi modelu, prompt injection attack, llm security, chatbot security, data leak through the model, exfiltration, rag poisoning, offensive testing of an llm feature, offensive llm tests before deployment, red teaming tools, content filter, agent security in a product, model-generated SQL, analytics agent runs SQL, read-only DuckDB, malicious question to an agent, text-to-SQL security, agent sends messages on behalf of the user, replies to emails, card number in a message, health data in a message, outgoing information, can our ai feature be fooled, simulate an attack on an ai feature, attack testing before launch, model revealed a hidden instruction, system prompt leakage, hidden instructions in the model's answer"
+  keywords: "prompt injection, wstrzyknięcie promptu, jailbreak, bezpieczeństwo llm, bezpieczeństwo czatbota, wyciek danych przez model, eksfiltracja, markdown image, indirect prompt injection, nadmierna sprawczość, excessive agency, system prompt leak, zatrucie rag, vector db security, red teaming llm, przetestować ofensywnie funkcję llm, testy ofensywne llm przed wdrożeniem, narzędzia do red teamingu, garak, pyrit, mitre atlas, owasp llm top 10, guardrails, filtr treści, bezpieczeństwo agenta w produkcie, lethal trifecta, SQL generowany przez model, agent analityczny wykonuje SQL, DuckDB tylko do odczytu, złośliwe pytanie do agenta, text-to-SQL bezpieczeństwo, agent wysyła wiadomości w imieniu użytkownika, odpisuje na maile, numer karty w wiadomości, dane o zdrowiu w wiadomości, informacje wychodzące, czy naszą funkcję ai da się oszukać, zasymulować atak na funkcję ai, test ataków przed premierą, model ujawnił ukryte polecenie, wyciek polecenia systemowego, ukryte instrukcje w odpowiedzi modelu, prompt injection attack, llm security, chatbot security, data leak through the model, exfiltration, rag poisoning, offensive testing of an llm feature, offensive llm tests before deployment, red teaming tools, content filter, agent security in a product, model-generated SQL, analytics agent runs SQL, read-only DuckDB, malicious question to an agent, text-to-SQL security, agent sends messages on behalf of the user, replies to emails, card number in a message, health data in a message, outgoing information, can our ai feature be fooled, simulate an attack on an ai feature, attack testing before launch, model revealed a hidden instruction, system prompt leakage, hidden instructions in the model's answer, czy prompt injection to podatność, ocena ustalenia z pentestu llm, krytyczność ustalenia, prompt ochronny, is prompt injection a vulnerability, rating an llm finding"
 ---
 
 # Security of LLM applications and agents
@@ -43,7 +43,8 @@ Protecting a Claude Code agent that works on your repo: `core-agent-security`. H
      the number of simple attacks, but an adaptive attacker gets around them; never the only control.
    - **data**: do not put secrets or data the user should not see into the prompt (treat the system prompt
      as public); enforce document permissions at retrieval (`ai-rag`), not in the prompt.
-5. **Red teaming** before deployment and after every change of the model, prompt or tools: `references/red-teaming.md`.
+5. **Red teaming** before deployment and after every change of the model, prompt or tools: `references/red-teaming.md`;
+   classify what it finds by the boundary crossed (§Classifying a finding).
    Every successful attack becomes a regression case in `ai-evals`.
 6. **Logs and signals**: record the run (input, tool calls with arguments, refusals, approvals), masking personal
    data (`ops-observability`). Signals: unusual tool calls after reading foreign content, attempts to read
@@ -74,6 +75,16 @@ Exploitation, ASI10 Rogue Agents. Boundaries: a legitimate tool used harmfully w
 escalation or credential inheritance → ASI03; arbitrary code execution → ASI05; tool definitions from MCP
 servers → also ASI04. The document's principle: **Least-Agency** — do not give autonomy where it is not needed, and provide
 visibility into what the agent does and with which tools. LLM ↔ ASI mapping: Appendix A of the LLM 2026 release.
+
+## Classifying a finding
+An injection alone is not a finding: a model can always be talked into saying something. It is a finding when it
+crosses a real boundary in code: data the attacker could not read otherwise (another user's records, secrets), an
+action or permission the attacker lacks (sending, writing, paying, a tool call outside their scope), or code
+execution. Write it as: the attacker's position → the boundary crossed → the effect.
+- A disclosed system prompt is a finding only when it holds a secret (it should not: treat it as public).
+- A guard prompt or a filter is not a boundary: "we added a ban to the prompt" never closes a finding; the fix is in
+  code (the scope from the user's session, argument validation, approval).
+- One layer in code already blocks the attack → the missing second layer is a hardening note, not a finding.
 
 ## Example
 **Input:** "The assistant reads a customer's mailbox, summarizes emails and can reply. An attacker sends an email with a hidden
