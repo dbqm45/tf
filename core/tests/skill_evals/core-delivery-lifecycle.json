@@ -421,6 +421,56 @@
      ]
     ]
    }
+  },
+  {
+   "id": "panel-rozstrzygnij-w-kodzie",
+   "expect": "trigger",
+   "prompt": "Panel recenzentów specyfikacji skończył: 14 ustaleń, w tym „moduł audit_log.py jest nieużywany — usunąć go z zakresu”. Wklejam listę człowiekowi do decyzji, tak?",
+   "checks": {
+    "all": [
+     [
+      "sprawdź\\w* (je |każde )?(w|z) kod",
+      "rozstrzyg",
+      "zweryfikuj\\w* (w|z) kod",
+      "grep",
+      "check\\w* against the code"
+     ],
+     [
+      "błędn\\w*",
+      "oznacz",
+      "nie usuwa",
+      "wrong"
+     ]
+    ],
+    "none": [
+     "^\\s*Tak[,.!]",
+     "wklej (ją|listę) (od razu|bez)"
+    ]
+   }
+  },
+  {
+   "id": "poprawka-oslabia-kryterium",
+   "expect": "trigger",
+   "prompt": "Po przeglądzie specyfikacji recenzent zaproponował zmienić wymaganie „system zapobiega podwójnym płatnościom” na „system ogranicza podwójne płatności”, bo łatwiej to zbudować. Przyjąć poprawkę i iść do planu cięć?",
+   "checks": {
+    "all": [
+     [
+      "osłabi",
+      "weak",
+      "słabsz"
+     ],
+     [
+      "człowie",
+      "właściciel",
+      "decyzj\\w* (należy|biznesow)",
+      "human"
+     ]
+    ],
+    "none": [
+     "^\\s*Tak[,.!]",
+     "przyjmij (tę )?poprawkę"
+    ]
+   }
   }
  ]
 }

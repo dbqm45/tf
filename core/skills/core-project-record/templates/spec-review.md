@@ -23,9 +23,15 @@ inputs: [03-requirements/requirements.md]
 Independence: <reviewers in separate contexts, the same model vendor — agreement is weaker evidence than a review by people>.
 
 ## Findings
-| ID | Weight | Raised by | Requirement | Problem (scenario) | Closure (REQ / DEC / rejected: reason) |
-|---|---|---|---|---|---|
-| F1 | blocking | adversary, operator | REQ-… | | |
+| ID | Weight | Raised by | Requirement | Problem (scenario) | Resolved (checked in code / wrong: evidence) | Closure (REQ / DEC / rejected: reason) |
+|---|---|---|---|---|---|---|
+| F1 | blocking | adversary, operator | REQ-… | | | |
+
+## Fixes that weaken a goal or a criterion (the human's decision)
+<The finding, the criterion before and after, the human's decision.>
+
+## Changes after the panel
+<Reviewed by a fresh reviewer (high risk): who, which fragments, the result — or "not reviewed".>
 
 ## Divergences for the human's decision
 <The finding, the reviewers' positions, the decision and the rationale.>
