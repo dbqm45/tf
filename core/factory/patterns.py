@@ -27,6 +27,7 @@ for _stream in (sys.stdout, sys.stderr):  # Windows: the code page (cp1250) does
         _stream.reconfigure(encoding="utf-8", errors="replace")
     except (AttributeError, ValueError):
         pass
+os.environ.setdefault("PYTHONUTF8", "1")  # child processes also write and read UTF-8
 sys.dont_write_bytecode = True
 
 HERE = Path(__file__).resolve().parent
