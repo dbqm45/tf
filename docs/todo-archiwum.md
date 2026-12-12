@@ -2656,9 +2656,10 @@ Brak:
     fragmentów, inaczej adnotacja w raporcie;
   - opcjonalnie: recenzent „czy to rozwiązuje właściwy problem” (zoom out) obok przeciwnika, operatora i wykonawcy.
   **Stan 2026-12-11:** `spec-review.md` ma decyzję przy każdym ustaleniu i zastrzeżenie „ten sam dostawca”; brakuje kroku „rozstrzygnij” ze sprawdzeniem ustaleń w kodzie, zakazu przyjmowania poprawek osłabiających cel, ponownego przeglądu poprawek po panelu i recenzenta „z oddali”.
-- [ ] **`eng-testing`: wroga atrapa usługi zewnętrznej** (Google EGM). Obok „fake za własnym portem”: atrapa ma być
+- [x] **`eng-testing`: wroga atrapa usługi zewnętrznej** (Google EGM). Obok „fake za własnym portem”: atrapa ma być
   tak wroga jak prawdziwa usługa (brak operacji atomowych, losowe opóźnienia, wyścigi), a ryzykowną ścieżkę przed
   wydaniem sprawdza się raz na kopii prawdziwej usługi; zielone testy na grzecznej atrapie dają fałszywą pewność.
+  **Zrobione 2026-12-12:** wroga atrapa w „Test doubles”, scenariusz `wroga-atrapa-uslugi`.
 - [x] **`tf-task` / `qa-change-review`: drabinka „czy ten kod w ogóle trzeba pisać”** (film o fabryce
   samodoskonalącej się). Przed kodem cięcia, po kolei: czy funkcja jest potrzebna; czy jest już w repo do ponownego
   użycia; czy daje to biblioteka standardowa albo platforma; czy rozwiązuje to zależność już zainstalowana; czy
@@ -2700,12 +2701,13 @@ Brak:
   Recenzenci z tej samej rodziny modeli mają wspólne ślepe plamy; przy zmianie wysokiego ryzyka (`tf risk`) jeden
   recenzent na modelu innego dostawcy, jeśli projekt go ma. Bez zależności: gdy go nie ma, raport to mówi.
   `ddd-facilitation` już zaleca porównanie z modelem innego dostawcy, ale tylko przy modelu domeny.
-- [ ] **`eng-testing`: nieprzyjazne dane testowe.** Obok wrogiej atrapy wyżej: dane w testach mają przypominać
+- [x] **`eng-testing`: nieprzyjazne dane testowe.** Obok wrogiej atrapy wyżej: dane w testach mają przypominać
   produkcyjne, nie „foo”/„test” (długie i puste napisy, znaki spoza ASCII i emoji, strefy czasowe i daty graniczne,
   duplikaty, wartości z sąsiednich klas równoważności); w filmach agenci zaliczali testy na grzecznych danych,
   a psuli się na prawdziwych. Najpierw sprawdzić, czy `qa-test-design` (klasy równoważności, brzegi) już tego nie
   pokrywa w miejscu, które czyta `eng-testing`.
   **Stan 2026-12-11:** `qa-test-design` (zgadywanie błędów: puste, duplikaty, Unicode, strefy czasowe, DST) i odnośnik z `eng-testing`; brakuje wprost zasady „dane jak z produkcji, nie foo/test” w `eng-testing`.
+  **Zrobione 2026-12-12:** „Data like production” w „Test quality”, scenariusz `dane-jak-z-produkcji`.
 
 Trzecia paczka (zapisane 2026-12-05): „I Built A Self-Improving AI Software Factory” (Machinist), „I have a software
 factory, it's just all skills”, „Software Engineering Is Becoming Factory Engineering” i „What it takes to build a
