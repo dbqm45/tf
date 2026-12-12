@@ -48,3 +48,4 @@ it the same way, with `--rationale "the human: …"`.
   a schema or migration, or a public contract: propose in the plan one property test (or a boundary table) for that
   slice, with the library the project already has (none → a test with several edge cases; a new library is the
   human's decision); a docs- or UI-only plan gets no such proposal.
+

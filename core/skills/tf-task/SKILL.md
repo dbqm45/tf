@@ -21,8 +21,7 @@ Rules that win over "doing more":
   several in one call. With `--auto` → a STOP block.
 - **Git questions:** the human approves each commit message, the push, the PR title (`--auto`: commit with your
   message, unasked): `references/git-questions.md`.
-- **In parallel:** independent calls in one response (Reads; `spec.md` + `plan.md`; `scope-reviewer` with
-  `run_state.py verify`, reused by `finish-slice`).
+- **In parallel:** independent calls in one response (Reads; `spec.md` + `plan.md`; `scope-reviewer` with `verify`).
 - **One action per command:** you do not chain commands with `;`, `&&` or a pipe, no `sed`, `>>` and heredoc —
   Claude Code rejects a compound command when unsupervised. You read with Read, write the plan with Write or Edit.
 
@@ -56,16 +55,15 @@ prints `Input`, `Key`, `Tracker`, `Next`; do what `Next` says (every kind of inp
 ## 0. Start
 **One call:** `run_report.py start "<tytuł>" --story-file <plik> --begin` with `--auto` or `--plan` [`--budget N`]
 (`--story "<treść>"`; an issue: `--key PROJ-123 --source "<skąd>"`); the file holds the input **verbatim** (weight
-reads it): `.tf-story.md` in the repository (untracked there, so the tree stays clean; not outside, not `.claude/`). It creates the task (`.tf/runs/<KEY>/` outside git, `docs/project/changes/<KEY>/` in git), checks the clean tree, `security_scan.py cooldown`,
-creates `story/<slug>` from the default branch, records the intake stage, lists the files, lints the story.
+reads it): `.tf-story.md` in the repository (untracked; not `.claude/`). It creates the task (`.tf/runs/<KEY>/`,
+`docs/project/changes/<KEY>/`) and `story/<slug>`, checks the clean tree and `security_scan.py cooldown`.
 Exit 3 = a recorded STOP (a dirty tree: the human's edits stay; the cooldown: `tf cooldown --fix`): show it, end.
    `Weight: …` in one sentence (`references/weight.md`).
    **Do not skip, before §1:** `⚠ … no related` → work out the narrowest tests-of-`{files}` command from build files,
    check it on one file, `run_state.py gate-related` (`references/verify-scope.md`); `⚠ scanner:` → AskUserQuestion:
    install it or record the decision (`references/security.md`).
-- **The preview:** `run_state.py` builds `.tf/runs/dashboard.html`. Pass on
-  `Dashboard:`, `Tip:`; its error is not a STOP. **A refusal** (`✗`, exit code 2) is a gate: remove the cause,
-  repeat.
+- **The preview** (`.tf/runs/dashboard.html`): pass on `Dashboard:`, `Tip:`; its error is not a STOP. **A refusal**
+  (`✗`, exit 2) is a gate: remove the cause, repeat.
 
 ## 1. Taking in the story
 The intake stage is recorded by `--begin`; follow its `Mode:` line. Can it be done without guessing: **who, what, why**;
@@ -102,9 +100,8 @@ Every `AC-n` goes into a slice. `spec.md` changed after the plan → repeat `sta
 - Edge cases → `--park "<sprawa>"` of `plan` (repeat it; later ones: `run_state.py park <katalog> "<sprawa>"`).
 - **After writing `plan.md` (and `spec.md`) — one call:** `run_state.py plan <katalog> --weight <w> --rationale "<evidence>"
   [--slices N] [--flag <klucz> | --flag none --flag-reason "…"] [--park "<sprawa>"]… --base <gałąź domyślna> [--auto]`
-  records the approach, checks the spec (not light/quick), the flag, the parked items, the plan stage, whether a visual
-  check is worth it (`yes` → `references/visual-check.md`, `--visual`/`--no-visual`) and, without `--auto`, the wait
-  for consent. It stops at the first refusal. **Without `--auto`:** show its `Checkpoint`
+  records the approach and the plan stage, checks the spec, flag, parked items and a visual check (`yes` →
+  `references/visual-check.md`, `--visual`/`--no-visual`); a refusal stops it. **Without `--auto`:** show its `Checkpoint`
   and question (`references/checkpoint.md`); consent → `run_state.py approve <katalog>`. `--plan`: end here.
   **With `--auto`:** you go on; the plan goes into the PR description. Modes: `references/modes-and-stops.md`.
 
@@ -113,7 +110,8 @@ Every `AC-n` goes into a slice. `spec.md` changed after the plan → repeat `sta
 after a failed gate the next one (at most two).
 1. **A red test**: only the slice's criteria, through the public entry (TDD; `tdd_guard` guards the order).
    The test carries the criterion's id from the start (`test_ac1_…`, `# AC-1`); added later = an extra commit.
-2. **The smallest code** that turns it green; a mechanical change → `quick-fixer`.
+2. **The smallest code** that turns it green, after the minimalism ladder (eng-design-principles, pack-it: repo, stdlib,
+   platform, a dependency we have, one line); a mechanical change → `quick-fixer`.
 3. **The scope review:** always `scope-reviewer` (not you, also with a small diff) gets the slice from the plan
    and the `git diff`. An **important** finding → `run_state.py finding <katalog> S<n> "<ustalenie>"`, `step <katalog> S<n>
    R<k> scope fail`, you revert, a new round; **minor** and **pre-existing** ones → `parked.md`.
@@ -124,7 +122,9 @@ after a failed gate the next one (at most two).
    next slice. `GATE S<n>: FAIL` → fix, call it again (the next round); scan findings: `security/S<n>/feedback.md`; after 2
    attempts STOP, no commit. No scanner = FAIL (`references/security.md`); `close` runs the full suite.
    Separately: `verify`, `security_scan.py scan --slice S<n>`, `run_state.py done`. Footers: `references/pdi-cuts.md`.
-5. **Bigger than judged** (unexpected red tests, files outside the plan) → escalate now: `approach <katalog>
+5. **A gap the slice revealed** (error handling, empty input): in scope → a new `S<n>` in `plan.md`; out of
+   scope → a deviation, a question (`--auto`: `parked.md`); never quietly in code.
+6. **Bigger than judged** (unexpected red tests, files outside the plan) → escalate now: `approach <katalog>
    --weight <heavier> --rationale "escalated: …"`; down only with the human's OK. **Budget:** `run_report.py status`.
 
 ## 4. Finishing
