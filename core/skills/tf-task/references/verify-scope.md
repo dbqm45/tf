@@ -48,3 +48,7 @@ it the same way, with `--rationale "the human: …"`.
   a schema or migration, or a public contract: propose in the plan one property test (or a boundary table) for that
   slice, with the library the project already has (none → a test with several edge cases; a new library is the
   human's decision); a docs- or UI-only plan gets no such proposal.
+
+## Slice steps by hand
+Outside `finish-slice`: `run_state.py verify`, `security_scan.py scan --slice S<n>`, `run_state.py done`. The commit
+footers of a pdi cut: `references/pdi-cuts.md`.

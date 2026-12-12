@@ -56,16 +56,15 @@ prints `Input`, `Key`, `Tracker`, `Next`; do what `Next` says (every kind of inp
 ## 0. Start
 **One call:** `run_report.py start "<tytuł>" --story-file <plik> --begin` with `--auto` or `--plan` [`--budget N`]
 (`--story "<treść>"`; an issue: `--key PROJ-123 --source "<skąd>"`); the file holds the input **verbatim** (weight
-reads it): `.tf-story.md` in the repository (untracked there, so the tree stays clean; not outside, not `.claude/`). It creates the task (`.tf/runs/<KEY>/` outside git, `docs/project/changes/<KEY>/` in git), checks the clean tree, `security_scan.py cooldown`,
-creates `story/<slug>` from the default branch, records the intake stage, lists the files, lints the story.
+reads it): `.tf-story.md` in the repository (untracked; not `.claude/`). It creates the task (`.tf/runs/<KEY>/`,
+`docs/project/changes/<KEY>/`) and `story/<slug>`, checks the clean tree and `security_scan.py cooldown`.
 Exit 3 = a recorded STOP (a dirty tree: the human's edits stay; the cooldown: `tf cooldown --fix`): show it, end.
    `Weight: …` in one sentence (`references/weight.md`).
    **Do not skip, before §1:** `⚠ … no related` → work out the narrowest tests-of-`{files}` command from build files,
    check it on one file, `run_state.py gate-related` (`references/verify-scope.md`); `⚠ scanner:` → AskUserQuestion:
    install it or record the decision (`references/security.md`).
-- **The preview:** `run_state.py` builds `.tf/runs/dashboard.html`. Pass on
-  `Dashboard:`, `Tip:`; its error is not a STOP. **A refusal** (`✗`, exit code 2) is a gate: remove the cause,
-  repeat.
+- **The preview** (`.tf/runs/dashboard.html`): pass on `Dashboard:`, `Tip:`; its error is not a STOP. **A refusal**
+  (`✗`, exit 2) is a gate: remove the cause, repeat.
 
 ## 1. Taking in the story
 The intake stage is recorded by `--begin`; follow its `Mode:` line. Can it be done without guessing: **who, what, why**;
@@ -113,8 +112,8 @@ Every `AC-n` goes into a slice. `spec.md` changed after the plan → repeat `sta
 after a failed gate the next one (at most two).
 1. **A red test**: only the slice's criteria, through the public entry (TDD; `tdd_guard` guards the order).
    The test carries the criterion's id from the start (`test_ac1_…`, `# AC-1`); added later = an extra commit.
-2. **The smallest code** that turns it green, after the minimalism ladder (eng-design-principles): the repo (grep),
-   the standard library, the platform, a dependency we have, one line; a mechanical change → `quick-fixer`.
+2. **The smallest code** that turns it green, after the minimalism ladder (eng-design-principles: repo, stdlib,
+   platform, a dependency we have, one line); a mechanical change → `quick-fixer`.
 3. **The scope review:** always `scope-reviewer` (not you, also with a small diff) gets the slice from the plan
    and the `git diff`. An **important** finding → `run_state.py finding <katalog> S<n> "<ustalenie>"`, `step <katalog> S<n>
    R<k> scope fail`, you revert, a new round; **minor** and **pre-existing** ones → `parked.md`.
@@ -124,9 +123,9 @@ after a failed gate the next one (at most two).
    reruns), the scan (`security_scan.py`), the step states, the commit (body `Slice S<n>`, `Flag:` footer), the tick, the
    next slice. `GATE S<n>: FAIL` → fix, call it again (the next round); scan findings: `security/S<n>/feedback.md`; after 2
    attempts STOP, no commit. No scanner = FAIL (`references/security.md`); `close` runs the full suite.
-   Separately: `verify`, `security_scan.py scan --slice S<n>`, `run_state.py done`. Footers: `references/pdi-cuts.md`.
-5. **A gap the slice revealed** (error handling, empty input, migration, permission): in scope → a new `S<n>` line in
-   `plan.md`; out of scope → a deviation and a question to the human (`--auto`: `parked.md`), never quietly in code.
+   Separately and footers: `references/verify-scope.md`.
+5. **A gap the slice revealed** (error handling, empty input): in scope → a new `S<n>` in `plan.md`; out of
+   scope → a deviation, a question (`--auto`: `parked.md`); never quietly in code.
 6. **Bigger than judged** (unexpected red tests, files outside the plan) → escalate now: `approach <katalog>
    --weight <heavier> --rationale "escalated: …"`; down only with the human's OK. **Budget:** `run_report.py status`.
 
@@ -164,8 +163,8 @@ Done: <slices with commit SHAs> · Resume: from <S<n>>
 Needed from the human: <a decision / access / information>
 ```
 After a STOP: `run_state.py stage <katalog> needs --needs stop --code <kod> --reason "<powód>"`, then
-`run_report.py finish <katalog>` (not after `close`: it ran it). A code only from the list: `question`, `split`, `source`, `plan-approval`, `tests`, `scan`, `budget`,
-`environment`, `dependency`, `contract`, `permissions` (`references/modes-and-stops.md`).
+`run_report.py finish <katalog>` (not after `close`: it ran it). A code only from the list
+in `references/modes-and-stops.md` (e.g. `question`, `tests`, `permissions`; another one is refused).
 
 ## Example
 **Input:** `/tf-task "Jako magazynier chcę zaimportować listę produktów (CSV) i zobaczyć wiersze z błędem." --auto`
