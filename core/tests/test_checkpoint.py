@@ -172,6 +172,34 @@ def main() -> int:
         cands = checkpoint.candidates(proj / CHANGES, "2026-12-01")
         check(cands and cands[0]["ready"] and len(cands[0]["tasks"]) == 2, f"CP-8g: candidates(): {cands}")
 
+        # CP-9 (plan 2026-12-12): a human takes the task over and finishes it by hand — recorded, the run ends
+        r = run(REPORT, ["start", "Rename the column", "--story", "As a DBA I want the column renamed."], proj, cfg)
+        d9 = next((proj / ".tf" / "runs").glob("T-*-rename-the-column"), None)
+        check(r.returncode == 0 and d9 is not None, f"CP-9: start: {r.stdout} {r.stderr}")
+        if d9 is not None:
+            rd9 = d9.relative_to(proj).as_posix()
+            r = run(SCRIPT, ["takeover", rd9, "--by", "ala"], proj, cfg)
+            check(r.returncode == 2 and "human:" in r.stdout, f"CP-9a: a takeover needs --by human:<id>: {r.stdout}")
+            r = run(SCRIPT, ["takeover", rd9, "--by", "human:ala", "--reason", "I finish the migration by hand"], proj, cfg)
+            m9 = json.loads((d9 / "run.json").read_text(encoding="utf-8"))
+            tk = m9.get("takeover") or {}
+            evf = proj / CHANGES / d9.name / "events.jsonl"
+            ev = [json.loads(x) for x in evf.read_text(encoding="utf-8").splitlines()] if evf.is_file() else []
+            check(r.returncode == 0 and m9.get("stage") == "done" and tk.get("by") == "human:ala"
+                  and tk.get("reason") == "I finish the migration by hand" and tk.get("stage") and tk.get("at")
+                  and any(e.get("type") == "takeover" and e.get("by") == "human:ala" for e in ev),
+                  f"CP-9b: the takeover is recorded and the run ends: {r.stdout} {m9} {ev}")
+            r = run(SCRIPT, ["takeover", rd9, "--by", "human:ala"], proj, cfg)
+            check(r.returncode == 2, f"CP-9c: a finished task is not taken over again: {r.stdout}")
+        perms = {}
+        for name in ("settings.json", "settings.local.json"):
+            f = ROOT / ".claude" / name
+            if f.is_file():
+                for k, v in (json.loads(f.read_text(encoding="utf-8")).get("permissions") or {}).items():
+                    perms.setdefault(k, []).extend(v if isinstance(v, list) else [])
+        check("Bash(python3 .claude/skills/tf/scripts/run_state.py takeover *)" in (perms.get("ask") or []),
+              f"CP-9d: takeover is an `ask` rule — the human's statement: {perms.get('ask')}")
+
     if fails:
         print("\n".join(f"✗ {f}" for f in fails))
         return 1

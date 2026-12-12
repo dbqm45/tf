@@ -41,6 +41,7 @@ and the dashboard generator. The state is written by the script, not the model �
   python3 .claude/skills/tf/scripts/run_state.py push <run-directory> --by human:<id> [--remote <name>]   # after "Yes, push"
   python3 .claude/skills/tf/scripts/run_state.py revert <run-directory> --by human:<id>   # back to before /tf-task
   python3 .claude/skills/tf/scripts/run_state.py area-approve <run-directory> --by human:<id>   # consent to a gated area (Auto)
+  python3 .claude/skills/tf/scripts/run_state.py takeover <run-directory> --by human:<id> [--reason "…"]   # the human finishes it by hand
   python3 .claude/skills/tf/scripts/run_state.py next <katalog-przebiegu>
   python3 .claude/skills/tf/scripts/run_state.py convention <run-directory> "<rule>" --evidence <file:line>   # a standard candidate
   python3 .claude/skills/tf/scripts/run_state.py conventions [--all]        # candidates seen in 2+ tasks (--all: every one)
@@ -3097,6 +3098,39 @@ def pushed(project: Path, branch: str, base_sha: str) -> list[str]:
     return [ln.strip() for ln in r.stdout.splitlines() if ln.strip()]
 
 
+def cmd_takeover(run_dir: Path, by: str | None, reason: str, project: Path) -> int:
+    """The human takes the task over and finishes it by hand: the wait ends, `run.json` `takeover` keeps who, when, why and
+    the stage before, events.jsonl gets a `takeover` entry, and the run is `done` — the loop and `tf work` leave it.
+    `tf metrics` counts takeovers among the human interventions."""
+    meta = load(run_dir)
+    if meta is None:
+        return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
+    if not meta.get("key"):
+        return no_task(meta)
+    if not by or not HUMAN.fullmatch(by):
+        return fail("a takeover is the human's statement: run it after they said they finish the task themselves, "
+                    "with --by human:<id>.")
+    if meta.get("stage") == "done":
+        return fail(f"the task {meta['key']} is already done" + (" (taken over)" if meta.get("takeover") else "")
+                    + " — nothing to take over.")
+    reason = " ".join((reason or "").split())
+    entry = {"by": by, "at": now_iso(), "stage": meta.get("stage") or "intake"}
+    if reason:
+        entry["reason"] = reason
+    docs = run_report.docs_dir(run_dir, meta)
+    if docs.is_dir():
+        append_event(docs, "takeover", "task", reason or "the human finishes the task by hand", by)
+    close_wait(meta)
+    meta["takeover"] = entry
+    meta["stage"] = "done"
+    for name in ("needs", "stop_text", "stop_code", "needs_at"):
+        meta.pop(name, None)
+    write_run(run_dir, meta)
+    refresh(project)
+    print(f"✓ {meta['key']} taken over by {by} — the run is done; the loop and `tf work` leave it.")
+    return 0
+
+
 def cmd_revert(run_dir: Path, by: str | None, project: Path) -> int:
     """The human's "Revert everything for <KEY>": back to the base branch at its current state, the task branch deleted
     when it was never pushed, the task files moved to .tf/backup/revert-<KEY>-<date>/. Never `git reset --hard` or
@@ -3831,6 +3865,10 @@ def main(argv: list[str]) -> int:
     pu.add_argument("run_dir")
     pu.add_argument("--by", default=None)
     pu.add_argument("--remote", default=None)
+    tk = sub.add_parser("takeover")
+    tk.add_argument("run_dir")
+    tk.add_argument("--by", default=None)
+    tk.add_argument("--reason", default="")
     rv = sub.add_parser("revert")
     rv.add_argument("run_dir")
     rv.add_argument("--by", default=None)
@@ -3954,6 +3992,8 @@ def main(argv: list[str]) -> int:
         return cmd_finding(Path(args.run_dir), args.slice_id, args.text, args.round, project)
     if args.cmd == "push":
         return cmd_push(Path(args.run_dir), args.by, args.remote, project)
+    if args.cmd == "takeover":
+        return cmd_takeover(Path(args.run_dir), args.by, args.reason, project)
     if args.cmd == "revert":
         return cmd_revert(Path(args.run_dir), args.by, project)
     if args.cmd == "try":

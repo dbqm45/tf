@@ -2754,6 +2754,8 @@ Brak:
   człowieka i przejęcia — nowa pozycja 1 w `docs/todo.md`.
   Zrobione 2026-12-12 (druga część): komentarze i recenzje ludzi w scalonych PR i odsetek PR bez nich w `tf metrics`
   (bez botów i odpowiedzi fabryki ze znacznikiem `<!-- tf:pr-round -->`). Przejęcia — pozycja 1 w `docs/todo.md`.
+  Zrobione 2026-12-12 (trzecia część): `run_state.py takeover <katalog> --by human:<id>` (reguła `ask`) zapisuje przejęcie
+  i kończy przebieg; `tf metrics` liczy przejęcia wśród interwencji.
 - [ ] **Odrzucone uwagi recenzenta AI jako sygnał dla jego skilla** (Warp, „skill loop”). Gdy człowiek odrzuca albo
   poprawia komentarze przeglądu AI, retro zbiera to jako kandydata do zmiany skilla recenzenta (przez scenariusze
   ewaluacji i bramkę, jak każdą zmianę skilla).

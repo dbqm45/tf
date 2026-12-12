@@ -21,8 +21,8 @@ Counts from git (main line, `--first-parent`, without `chore(release)` and rever
   the share without a revision, the median from the first Checkpoint to consent; many plans, none revised, approved
   within minutes → a "rubber stamp" note;
 - human interventions per task (the tasks started in the window; run.json `waits` with the STOP code, `revisions`,
-  `area_approvals` and the human's answers in the task's `events.jsonl`): STOPs by code, answers, revisions, area
-  consents, interventions per task and the share of tasks without one (Auto separately; the plan consent not counted);
+  `area_approvals`, `takeover` and the human's answers in the task's `events.jsonl`): STOPs by code, answers, revisions,
+  area consents, takeovers, interventions per task and the share of tasks without one (Auto separately; the plan consent not counted);
 - cost by phase: subagent records of `usage.jsonl` by the phase of the run they fall into (specification and plan,
   building, closing; plan revisions); the main thread has one record per session and is shown unsplit;
 - lines changed again within 14 days: of the lines a change added, the share the main line changed or deleted within
@@ -419,6 +419,7 @@ def task_runs(repo: Path) -> list[dict]:
                     "approved": approved, "revisions": len([r for r in meta.get("revisions") or [] if isinstance(r, dict)]),
                     "slices_end": max(commits) if commits else None,
                     "auto": bool(meta.get("auto")), "stops": stops, "answers": answers,
+                    "takeover": isinstance(meta.get("takeover"), dict),
                     "area_approvals": len([a for a in meta.get("area_approvals") or [] if isinstance(a, dict)]),
                     "end": max([e for e in ends if e] or [started]) if started else None})
     return out
@@ -441,7 +442,7 @@ def plan_review(runs: list[dict], start: datetime, end: datetime) -> dict:
 
 def interventions(runs: list[dict], start: datetime, end: datetime) -> dict:
     """Human interventions per task (the tasks started in the window): STOPs by code (a wait recorded before the code was
-    kept → `unknown`), the human's answers, plan revisions and area consents. The plan consent is the gate by design —
+    kept → `unknown`), the human's answers, plan revisions, area consents and takeovers (`run_state.py takeover`). The plan consent is the gate by design —
     not counted. A STOP and the answer that ends it count separately. `untouched`: tasks without an intervention."""
     mine = [r for r in runs if r.get("started") and start < r["started"] <= end]
     codes: dict[str, int] = {}
@@ -449,14 +450,15 @@ def interventions(runs: list[dict], start: datetime, end: datetime) -> dict:
         for c in r.get("stops") or []:
             codes[c] = codes.get(c, 0) + 1
     count = lambda r: len(r.get("stops") or []) + (r.get("answers") or 0) + (r.get("revisions") or 0) \
-        + (r.get("area_approvals") or 0)
+        + (r.get("area_approvals") or 0) + bool(r.get("takeover"))
     total = sum(count(r) for r in mine)
     untouched = [r for r in mine if not count(r)]
     auto = [r for r in mine if r.get("auto")]
     n = len(mine)
     return {"tasks": n, "stops": sum(codes.values()), "stop_codes": dict(sorted(codes.items())),
             "answers": sum(r.get("answers") or 0 for r in mine), "revisions": sum(r.get("revisions") or 0 for r in mine),
-            "area_approvals": sum(r.get("area_approvals") or 0 for r in mine), "total": total,
+            "area_approvals": sum(r.get("area_approvals") or 0 for r in mine),
+            "takeovers": len([r for r in mine if r.get("takeover")]), "total": total,
             "per_task": round(total / n, 2) if n else None, "untouched": len(untouched),
             "untouched_rate": len(untouched) / n if n else None, "auto_tasks": len(auto),
             "auto_untouched": len([r for r in auto if not count(r)])}
@@ -643,6 +645,7 @@ def review_sections(cur: dict, base: dict) -> list[str]:
     if ic.get("tasks") or ib.get("tasks"):
         lines += _table([("Tasks started", "tasks", "n"), ("STOPs", "stops", "n"), ("Human answers", "answers", "n"),
                          ("Plan revisions", "revisions", "n"), ("Area consents (gated areas)", "area_approvals", "n"),
+                         ("Taken over by a human (finished by hand)", "takeovers", "n"),
                          ("Interventions per task", "per_task", "n"), ("Tasks without an intervention", "untouched_rate", "pct"),
                          ("Of which Auto tasks", "auto_tasks", "n"), ("Auto tasks without an intervention", "auto_untouched", "n")],
                         ic, ib)
