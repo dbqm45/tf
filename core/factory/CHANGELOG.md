@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.16.0] — 2026-12-12
+### Added
+- **tf-risk:** owners of gated areas and a recorded consent before the PR in Auto (#521)
+
 ## [25.15.0] — 2026-12-12
 ### Added
 - **core-delivery-lifecycle:** resolve spec-review findings against the code (#520)
