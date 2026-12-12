@@ -67,11 +67,17 @@ Install: `tf add mode-pdi`, remove: `tf remove mode-pdi`.
   skipped) and named in a second line — commit it with the rest of the change. `inbox_sync.py status` shows the last
   result without asking pdi. Needs pdi with `pdi-records inbox`; an older pdi or no pdi leaves the last state, marked
   stale.
+- **Signals waiting for the pdi assumption guardian (pdi DM8):** at session start the hook `guardian_check.py` asks
+  `pdi-records guardian pending` (same command and switches as above; `TF_GUARDIAN=0` turns it off). When signals wait —
+  a breached metric, failed tests or a new problem that may undercut an assumption of a decision — one line names how
+  many, the oldest day and a few ids, and says to judge them with `/guardian` (the pdi MCP tools do the judging; the
+  hook changes nothing). A guardian that stopped itself on its measures (pdi DM9, log-only mode) is said with pdi's
+  reason and how to resume it. An empty queue and no pdi print nothing; `guardian_check.py check` asks by hand.
 - **pdi as a service instead of the local command (DA4):** with `PDI_URL` (the remote pdi MCP address, e.g.
-  `https://mcp.example.com`) and a suite access token for DI Decision both hooks above read pdi's HTTP API (`/api/v1/inbox`,
-  `/api/v1/decisions/changes`, shared code in `pdi_api.py`) instead of `pdi-records`; the command runs once per
-  session start, so a short-lived token is fresh. The token: a person signs in once with `tf login` (a code typed in
-  the browser, the suite's client `di-agent-factory-cli`; session in `~/.tf/credentials/suite.json`, mode 0600,
+  `https://mcp.example.com`) and a suite access token for DI Decision the hooks above read pdi's HTTP API
+  (`/api/v1/inbox`, `/api/v1/decisions/changes`, `/api/v1/guardian/pending`, shared code in `pdi_api.py`) instead of
+  `pdi-records`; the command runs once per session start, so a short-lived token is fresh. The token: a person signs
+  in once with `tf login` (a code typed in the browser, the suite's client `di-agent-factory-cli`; session in `~/.tf/credentials/suite.json`, mode 0600,
   ending after 24 h without use and after 14 days at most; `tf whoami`, `tf logout`); an agent or a script sets
   `TF_PDI_TOKEN_CMD` (a command that prints a token, e.g. a client-credentials script), which wins over the session.
   https only (http for localhost). When pdi refuses the token (401/403) or the session has ended a line gives the

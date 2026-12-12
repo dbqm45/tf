@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tests of pdi_api.py through inbox_sync.py and decision_cache.py: pdi as a service (DA4), a fake HTTP pdi."""
+"""Tests of pdi_api.py through inbox_sync.py, decision_cache.py and guardian_check.py: pdi as a service (DA4), a fake
+HTTP pdi."""
 import base64
 import json
 import os
@@ -27,7 +28,7 @@ DEC_TEXT = ('---\nrecord: "decision"\nid: "DEC-0007"\nstatement: "Kolejka w Post
 
 
 class FakePdi(BaseHTTPRequestHandler):
-    """GET /api/v1/inbox and /api/v1/decisions/changes like pdi.read_api; `answer` picks a refusal."""
+    """GET /api/v1/inbox, /decisions/changes and /guardian/pending like pdi.read_api; `answer` picks a refusal."""
     calls: list = []
     answer = "ok"
 
@@ -73,6 +74,11 @@ class FakePdi(BaseHTTPRequestHandler):
             row = {"id": "DEC-0007", "statement": "Kolejka w Postgresie", "status": "recorded", "text": DEC_TEXT,
                    "origin": {"app": "pdi"}, "changed_at": "2026-12-07T09:00:00Z"}
             return self._send(200, {"decisions": [row], "next": "2026-12-07T09:00:00Z/DEC-0007", "complete": True})
+        if url.path == "/api/v1/guardian/pending":
+            signal = {"signal": {"id": "PRB-7", "type": "problem"}, "candidates": [{"decision": "DEC-41"}],
+                      "queued_at": "2026-12-06T08:00:00Z", "handled": {}}
+            return self._send(200, {"count": 1, "oldest_queued_at": "2026-12-06T08:00:00Z", "stopped": None,
+                                    "signals": [signal]})
         return self._send(404, {"error": "not found"})
 
 
@@ -200,6 +206,17 @@ def main() -> int:
             # The command wins over the session when both are there.
             r = run("inbox_sync.py", project, {**login, "TF_PDI_TOKEN_CMD": f"{sys.executable} -c \"exit(4)\""})
             check("nieaktualne" in r.stdout, f"A-8: command first {r.stdout}")
+
+            # A-9: the assumption guardian queue from the API (pdi DM8); a refusal is quiet, only logged
+            r = run("guardian_check.py", project, on)
+            path, query, auth = FakePdi.calls[-1]
+            check(path == "/api/v1/guardian/pending" and query == [] and auth == f"Bearer {TOKEN}",
+                  f"A-9: request {FakePdi.calls[-1]}")
+            check("1 sygnał czeka na ocenę (najstarszy z 2026-12-06; PRB-7)" in r.stdout, f"A-9: line {r.stdout}")
+            FakePdi.answer = "403"
+            r = run("guardian_check.py", project, on)
+            check(r.returncode == 0 and r.stdout == "" and TOKEN not in r.stderr, f"A-9: refused {r.stdout}")
+            FakePdi.answer = "ok"
     finally:
         server.shutdown()
 
