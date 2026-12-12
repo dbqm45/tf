@@ -2842,9 +2842,11 @@ Brak:
   Zrobione 2026-12-12: `tf work` wypisuje `⏸ STOP <KEY>` (co, powód, czego potrzeba, pytanie, co potem), zapisuje `stop`
   w dzienniku, `--drain` kończy listą „waiting for you”, a kanał człowieka to zmienna `TF_WORK_NOTIFY` (polecenie,
   treść na stdin; nie z konfiguracji repozytorium).
-- [ ] **Wznowienie kolejki po resecie limitu** (Orca: zużycie limitu i czas resetu). `tf work` przerywa kolejkę na
+- [x] **Wznowienie kolejki po resecie limitu** (Orca: zużycie limitu i czas resetu). `tf work` przerywa kolejkę na
   limicie konta, ale nie zapisuje godziny resetu (gdy komunikat ją podaje) i nie umie wznowić po niej
   (`--resume-after-reset`, z tym samym `--max-total-usd`).
+  Zrobione 2026-12-12: limit konta zapisuje `.tf/work-limit.json` z godziną resetu (gdy komunikat ją podaje) i ustawieniami
+  kolejki; `tf work --drain --resume-after-reset [--max-wait-hours N]` czeka do resetu i wznawia z resztą limitu całości.
 
 Szósta paczka (zapisane 2026-12-05): „State of Software Factories / Slop Bench” (Dexter Horthy), „What It Actually
 Takes to Build a Software Factory” (Tereza Tížková, Factory), „Watch this before you build your first software

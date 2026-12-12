@@ -200,6 +200,54 @@ def main() -> int:
         check(r.returncode == 0 and before == after and "S-4" in r.stdout.split("drain:")[-1],
               f"D-21: no channel without the human's variable (not from the repository's config): {r.stdout[-500:]}")
 
+    # D-22..27 (plan 2026-12-12): the reset time of the account's limit is recorded; the drain resumes after it
+    from datetime import datetime, timedelta, timezone
+    noon = datetime(2026, 12, 12, 10, 0, tzinfo=timezone.utc)
+    rt = lambda text: work.reset_time(text, noon)
+    check(rt("Claude AI usage limit reached|1765555200") == datetime.fromtimestamp(1765555200, timezone.utc)
+          and rt("You've hit your 5-hour limit · resets 3pm (UTC)") == noon.replace(hour=15)
+          and rt("5-hour limit reached ∙ resets 2am (UTC)") == noon.replace(hour=2) + timedelta(days=1)
+          and rt("You've hit your limit · resets 3:30pm (Europe/Warsaw)") == noon.replace(hour=14, minute=30)
+          and rt("usage limit reached, resets 14:00 (UTC)") == noon.replace(hour=14)
+          and rt("You've hit your limit") is None and rt("resets 3pm (Mars/Base)") is None,
+          f"D-22: the reset time from the limit message: {[rt(x) for x in ('resets 3pm (UTC)', 'resets 2am (UTC)')]}")
+    with tempfile.TemporaryDirectory() as t:
+        base = Path(t)
+        q8 = wo.project(base, "q8")
+        for i in range(1, 4):
+            wo.task(q8, "", "start", f"R-{i}", "--title", f"Reset {i}", "--mode", "auto")
+        fake = base / "fake_agent.py"
+        original = fake.read_text(encoding="utf-8")
+        fake.write_text(original.replace("raise SystemExit",
+                                         "print(\"You've hit your 5-hour limit · resets 3pm (UTC)\")\nraise SystemExit"),
+                        encoding="utf-8")
+        r = wo.work(q8, "--drain", "--budget", "1", "--max-total-usd", "9")   # no cost JSON: the run's limit is the spend
+        fake.write_text(original, encoding="utf-8")
+        limf = q8 / ".tf" / "work-limit.json"
+        lim = json.loads(limf.read_text(encoding="utf-8")) if limf.is_file() else {}
+        check(lim.get("reset_at") and lim.get("budget") == "1" and lim.get("max_total") == 9 and abs(lim.get("spent", 0) - 1) < 1e-6
+              and lim.get("key") == "R-1" and "--resume-after-reset" in r.stdout and "resets" in r.stdout,
+              f"D-23: the limit is recorded with its reset time and the drain's settings: {lim} {r.stdout[-500:]}")
+        none = wo.project(base, "q9")
+        r = wo.work(none, "--drain", "--resume-after-reset")
+        check(r.returncode == 2 and "no recorded" in r.stdout, f"D-24: nothing to resume → refusal: {r.stdout}")
+        limf.write_text(json.dumps({**lim, "reset_at": None}), encoding="utf-8")
+        r = wo.work(q8, "--drain", "--resume-after-reset")
+        check(r.returncode == 2 and "unknown" in r.stdout, f"D-25: an unknown reset time → refusal: {r.stdout}")
+        far = (datetime.now(timezone.utc) + timedelta(hours=20)).isoformat()
+        limf.write_text(json.dumps({**lim, "reset_at": far}), encoding="utf-8")
+        r = wo.work(q8, "--drain", "--resume-after-reset")
+        check(r.returncode == 2 and "--max-wait-hours" in r.stdout, f"D-26: a reset too far away → refusal: {r.stdout}")
+        soon = (datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat()
+        limf.write_text(json.dumps({**lim, "reset_at": soon}), encoding="utf-8")
+        before = len(wo.agent_calls(q8))
+        r = wo.work(q8, "--drain", "--resume-after-reset", TF_WORK_RESET_MARGIN_S="0", TF_FAKE_COST="1")
+        calls = wo.agent_calls(q8)[before:]
+        check(r.returncode == 0 and len(calls) == 2 and "waiting until" in r.stdout and "8 USD in total" in r.stdout
+              and "limit 1 USD per run" in r.stdout and not limf.exists(),
+              f"D-27: after the reset the drain resumes with the recorded settings and the rest of its limit: "
+              f"{r.returncode} {len(calls)} {r.stdout[-700:]}")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} drain tests")

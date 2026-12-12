@@ -85,6 +85,8 @@ tf — the team factory command: install, update, packs, health check (standard 
   tf work --drain --budget <USD> [--parallel N] [--max-total-usd <USD>] [--dry-run]
                               # the queue until it is empty, N runs at a time; stops at the drain's limit, the account's
                               # usage limit or 3 failed runs in a row; one summary at the end
+  tf work --drain --resume-after-reset [--max-wait-hours N]   # after the account's limit: wait for its recorded reset,
+                              # then drain with the same settings and the rest of the drain's limit
   tf work --prs --budget <USD> [--key <KEY>] [--dry-run] | --prs --reset --key <KEY>
                               # one round per Auto task whose open PR has a red check, a conflict or new comments
                               # (/tf-task --pr-round: every comment answered); at most work.pr_rounds, never merges
