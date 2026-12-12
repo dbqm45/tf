@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The person layer and work style (docs/todo.md, "Team and person preference layers", point 1).
+"""The person layer and work style (docs/todo-archiwum.md, "Team and person preference layers", point 1).
 
 A person's preferences (`~/.tf/preferences.yaml`, `TF_PREFERENCES` in the tests, and `.tf/config/me.yaml` in the project) are
 the last configuration layer. A person sets only the style and the work-mode switches; they do not

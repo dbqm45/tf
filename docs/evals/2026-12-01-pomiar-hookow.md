@@ -1,6 +1,6 @@
 # Pomiar hooków: czy dyspozytor hooków ma sens — 2026-12-01
 
-Pytanie z `docs/todo.md` („Dyspozytor hooków — najpierw pomiar”): czy jeden proces-dyspozytor na zdarzenie zamiast
+Pytanie z `docs/todo-archiwum.md` („Dyspozytor hooków — najpierw pomiar”): czy jeden proces-dyspozytor na zdarzenie zamiast
 osobnych hooków skróci przebieg. Warunek z todo: budować tylko przy narzucie hooków powyżej ~3% czasu przebiegu.
 Koszt pomiaru: 3 wywołania `claude -p` na Haiku, razem około 0,014 USD.
 

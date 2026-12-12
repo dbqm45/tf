@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The five configuration layers together (docs/todo.md, "Team and person preference layers", the tests point):
+"""The five configuration layers together (docs/todo-archiwum.md, "Team and person preference layers", the tests point):
 engine ← company (org_defaults) ← team (team_defaults) ← project ← person. One project with all five layers:
 - CL-1 the order of the layers and the value of the lowest layer that sets a key;
 - CL-2 the company's and the team's ceiling: autonomy operations only tighten, a person cannot loosen them;

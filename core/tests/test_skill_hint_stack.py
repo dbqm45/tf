@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests of the stack filter in the skill_hint hook: in a project with a detected stack the hook does not suggest framework
 and language skills (`fw-`, `lang-`) from the technology registry that the project does not have — unless the command names them.
-Measurement 2026-11-16 (docs/todo.md): in a Spring Boot repo the hook suggested fw-nestjs and the agent loaded it.
+Measurement 2026-11-16 (docs/todo-archiwum.md): in a Spring Boot repo the hook suggested fw-nestjs and the agent loaded it.
 python3 core/tests/test_skill_hint_stack.py"""
 import json
 import os

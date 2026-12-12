@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A regression test of skill hints (the skill_hint hook) on typical backend commands in a Spring Boot repo — without a model.
-A set from the 2026-11-16 measurement (docs/todo.md, "Team and personal preference layers"): the expected skill in the hint
+A set from the 2026-11-16 measurement (docs/todo-archiwum.md, "Team and personal preference layers"): the expected skill in the hint
 and no skills of other stacks (the stack filter). A skill description change that breaks these hints shows up here, not in
 a paid evaluation. python3 .claude/tests/test_hint_backend.py"""
 import json

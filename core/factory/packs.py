@@ -136,7 +136,7 @@ def config_layers(root: Path) -> list[tuple[str, dict]]:
     return layers
 
 
-# Person layer (docs/todo.md, "Warstwy zespołu i preferencji osoby"): the last, the narrowest. A person sets only style
+# Person layer (docs/todo-archiwum.md, "Warstwy zespołu i preferencji osoby"): the last, the narrowest. A person sets only style
 # and work-mode switches — without `work` limits, `autonomy.triage` rules and factory assembly. Autonomy operations
 # can only be tightened (guard_bash checks this when assembling layers), and the default task mode must be in
 # `task.allowed_modes` of the higher layers (company, team, project).

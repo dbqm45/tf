@@ -647,7 +647,7 @@ def run_one(sc: dict, model: str, baseline: bool, args) -> dict:
 # ───────────── report ─────────────
 
 def protocol(results: list[dict]) -> list[dict]:
-    """The "result or cost" protocol (docs/todo.md, ai-evals) for each arm: model × with/without skills × set.
+    """The "result or cost" protocol (docs/todo-archiwum.md, ai-evals) for each arm: model × with/without skills × set.
     The main result is tasks passed in full — the answer meets all criteria (the same measure in both arms;
     nothing is triggered without skills). Skill triggering is separate, the criteria average is a diagnostic. Cost per
     solved task counts all runs of the arm, including failed ones."""
