@@ -840,7 +840,7 @@ treści (angielska), bez równoległej polskiej.
   nagłówki rekonstrukcji).
 - [x] Język rozmowy bez ustawień (decyzja właściciela, 2026-11-17: „bez żadnej konfiguracji, jak w Claude”, #290):
   stała reguła rozmowy, język commitów z `git log`, bez `tf language`, `tf commit-language` i `--language`.
-- [ ] Etap 4 — tłumaczenie treści: skille, persony, prompty, komunikaty po angielsku; język odpowiedzi wynika z rozmowy.
+- [x] Etap 4 — tłumaczenie treści: skille, persony, prompty, komunikaty po angielsku; język odpowiedzi wynika z rozmowy.
   Decyzje właściciela (2026-11-17): słowa kluczowe skilli PL+EN (podpowiedź bez modelu), tłumaczenie etapami w sesji
   (bez równoległych wykonawców). Metoda na partię: treść, description i catalog po angielsku (`Use when/for …`,
   `Not for …`), `keywords` po polsku i angielsku (wyrażenia z pytań), bramka (`skill_gate.py`: krok 3 trafność, krok 5
@@ -866,7 +866,7 @@ treści (angielska), bez równoległej polskiej.
   4. pełna macierz `workspace.py check` w CI.
   - [x] 4a — fabryka gotowa na angielską treść (reguły wyboru i granic w obu językach w `build.py`, `skill_audit`,
     `skill_hint`; język treści w bramce), pilot `core-stack-sync`, narzędzie `hint_holdout.py`.
-  - [ ] 4b — rdzeń: pozostałe skille `core-*` i `tf`, cechy, `config.yaml` (prompty, notatki), przewodniki.
+  - [x] 4b — rdzeń: pozostałe skille `core-*` i `tf`, cechy, `config.yaml` (prompty, notatki), przewodniki.
     - [x] 4b-1 (2026-11-17): `core-teaching-workspace`, `core-skill-composition`, `core-plan-interview`, `core-semver`.
       Podpowiedzi przed/po: partia 17/17 → 17/17 (plan-interview straciło trafienie „za dużo pytań” — słowa kluczowe),
       całość 902/918 · 29/43 bez zmian. Haiku przed/po (plan-interview, skill-composition): 8/8 → 8/8, ~$2,36.
@@ -1078,12 +1078,12 @@ treści (angielska), bez równoległej polskiej.
     porównań; dodany krótki wskaźnik w kroku 5 (wielkość efektu, korekta Holm/Benjamini-Hochberg — z
     `references/statistics.md`): 3/3. Koszt Haiku rundy: ok. 6 USD.
     Zostaje do dokończenia:
-    - [ ] `qa-test-design/templates/test-strategy.md` jest po polsku; `references/project-test-strategy.md`
-      celowo zachowuje polskie wartości stanów (zakończona, w realizacji…) — tłumaczyć razem.
-    - [ ] `proc-requirements-shaping`: przykłady zachowują polskie nagłówki i linie briefu czytane przez
-      `requirements_lint.py` (lint przyjmuje już angielskie) — przełączyć na angielskie przy usuwaniu aliasów.
-    - [ ] nagłówek „## Brief dla wykonawcy” w `modes/mode-pdi/tests/test_triage_pdi.py` i
-      `eng-code-audit/references/report-template.md` — skill `proc-issue-triage` ma już „Brief for the implementer”.
+    - [x] `qa-test-design/templates/test-strategy.md` jest po polsku; `references/project-test-strategy.md`
+      celowo zachowuje polskie wartości stanów (zakończona, w realizacji…) — tłumaczyć razem. Zrobione 2026-12-12: szablon, profile i stany po angielsku.
+    - [x] `proc-requirements-shaping`: przykłady zachowują polskie nagłówki i linie briefu czytane przez
+      `requirements_lint.py` (lint przyjmuje już angielskie) — przełączyć na angielskie przy usuwaniu aliasów. Stan 2026-12-12: przykłady już po angielsku.
+    - [x] nagłówek „## Brief dla wykonawcy” w `modes/mode-pdi/tests/test_triage_pdi.py` i
+      `eng-code-audit/references/report-template.md` — skill `proc-issue-triage` ma już „Brief for the implementer”. Zrobione 2026-12-12: test po angielsku; szablon audytu już był (schemat pdi zostaje — kopia kontraktu).
   - [x] 4d-r2 (2026-11-18): druga runda równoległa — `lang-` (6), `fw-` (6), `fe-` (5): 17 skilli (+ referencje)
     po angielsku, `hint.pl.txt`. Słownik pojęć kontraktu technologii (`core/factory/config.yaml` → `vocabulary`)
     po angielsku (value object, entity, aggregate…); `build.py check` przyjmuje polskie nazwy jako aliasy
@@ -1127,7 +1127,7 @@ treści (angielska), bez równoległej polskiej.
     skilla po obu stronach.
     - [x] (2026-11-22: opis poszerzony o „kroki TDD dla nowej reguły”; Haiku 2026-11-22: 2/2)
       `tdd-nowa-regula`: skill eng-testing nie jest wywoływany (także przed tłumaczeniem) — słowa kluczowe/opis.
-    - [ ] kontrola podpowiedzi przed PR w obu obszarach (`all` i sam `pack-it`) — IDF zależy od zestawu skilli.
+    - [x] kontrola podpowiedzi przed PR w obu obszarach (`all` i sam `pack-it`) — IDF zależy od zestawu skilli. (4i: `--hints` we wszystkich 8 obszarach)
   - [x] 4d… — pack-it partiami po prefiksach (`arch-`, `be-`, `fe-`, `ops-`, `sec-`, `qa-`, `ddd-`, `eng-`, `ai-`, `pm-`,
     `proc-`, `data-`, `fw-`, `lang-`, `tool-`, `ux-`).
   - [x] 4e (2026-11-18): reszta pack-it po angielsku — 21 person, 22 role, `pack.yaml` (wymiary, prompty agentów
@@ -1139,7 +1139,7 @@ treści (angielska), bez równoległej polskiej.
     wzorce wykrywania analizatorów (`zł`, `hasło`, `dane osobowe`…), wejścia fixture'ów. Testy: shop-pricing vitest
     12 + 4 oczekiwane porażki, bramka analizatorów 7/7 (wynik bajt w bajt jak przed), test_workflows 20/20;
     `--hints` czysto w `all` i `pack-it`, 901/918 · 31/43.
-    - [ ] etykiety i prompt weryfikacji w `workflows/code-audit.js` po angielsku razem z testami W-7…W-18.
+    - [x] etykiety i prompt weryfikacji w `workflows/code-audit.js` po angielsku razem z testami W-7…W-18. (4h)
   - [x] 4f (2026-11-18): pack-editorial-pl — opisy, procedury, persona, rola, cecha i `pack.yaml` po angielsku; normy
     RJP, przykłady zdań, pary błędne/poprawne i nazwy źródeł zostają po polsku (z angielską glosą). Kategorie raportu
     jak w `polish_lint.py` (SPELLING, PUNCTUATION…); `keywords` PL+EN w txt-polish-correctness (podpowiedzi 3/3);
@@ -1156,7 +1156,7 @@ treści (angielska), bez równoległej polskiej.
     („pl: sprzed 14.x”), polskie dane testowe i fixture'y, formaty czytane przez inny program, prompty sędziego
     w `run_skill_evals.py` i `flow_evals_runner.py` (zmiana języka sędziego zmienia ocenianie). Kontrola: wszystkie
     testy repo i 8 obszarów roboczych CI zielone, ponowna bramka 7 skilli, 901/918 · 31/43.
-    - [ ] prompty sędziego ewaluacji po angielsku — osobno, z kalibracją (te same scenariusze przed i po).
+    - [ ] prompty sędziego ewaluacji po angielsku — osobno, z kalibracją (te same scenariusze przed i po). Przeniesione 2026-12-12 do „Czeka na właściciela” (płatna kalibracja).
   - [x] 4i (2026-11-18): angielskie bliźniaki scenariuszy ewaluacji — jeden na skill (`<id>-en`, 165 plików; 11 bez
     scenariusza trigger, txt-polish-style pominięty — skill redaguje polski tekst). Grupy kontroli te same, polskie
     alternatywy zostają, dopisane angielskie. Podpowiedzi: 154/165 od razu; 11 skilli dostało angielskie słowa
@@ -1172,7 +1172,7 @@ treści (angielska), bez równoległej polskiej.
     a `run_report.py` od #308 wypisuje `Weight: …` — skill i test T-27 poprawione.
     - [x] (2026-11-22: żaden z plików nie wspomina już `mode-talos`) `docs/insights.md` i `docs/plugins.md` opisywały `mode-talos` (usunięty w 10.0.0) i liczby skilli sprzed
       zmian — zaktualizować treść (to nie tłumaczenie).
-    - [ ] gdyby archiwa miały być po angielsku: `docs/evals` (47 plików) i `docs/plans` (40) — osobny krok.
+    - [x] gdyby archiwa miały być po angielsku: `docs/evals` (47 plików) i `docs/plans` (40) — osobny krok. — decyzja 4j: zostają po polsku
   - [x] 4k (2026-11-19): usunięte polskie aliasy czytników (`pl: sprzed 14.x`) — decyzja właściciela: jednym krokiem.
     Migracja 19.0.0 (`migrations.migrate_v19`) przepisuje polskie formy na angielskie w plikach projektu, które czytały
     usunięte aliasy (punkty kontrolne `.tf/wip/`, decyzje retro, cache bazy wiedzy, tagi banku dowodów, blok fabryki
@@ -1279,8 +1279,10 @@ treści (angielska), bez równoległej polskiej.
       **Etap komunikatów skryptów (M1–M8) zamknięty.** Zostaje: docstringi drukowane jako `--help`, wynik
       `flow-evals --validate` (runner w `core/tests`), `content_language: pl` w szkieletach `pack.yaml` (pole nieczytane),
       opisy w `docs/` i `.claude/skills/tf-new-pack` cytujące dawne etykiety.
-  - [ ] pack-editorial-pl: instrukcje po angielsku, przykłady i reguły polszczyzny zostają po polsku (to ich przedmiot).
-  **Stan 2026-12-11:** zrobione 4a i 4b-1…4b-3; zostają dalsze partie 4b (m.in. `core-project-record`, pozostałe skille), nakładki, dokumentacja i komentarze w kodzie; próbka na Haiku ok. 2 USD na partię za zgodą właściciela.
+  - [x] pack-editorial-pl: instrukcje po angielsku, przykłady i reguły polszczyzny zostają po polsku (to ich przedmiot). (4f)
+  **Zamknięte 2026-12-12:** 4a–4k zrobione; otwarte punkty sprawdzone w kodzie (szablon strategii testów qa-test-design
+  przetłumaczony, dane testu mode-pdi po angielsku, reszta była zrobiona w 4f–4i). Zostają celowo po polsku: kontrakt
+  pdi, `hint.pl.txt`, polskie słowa kluczowe, archiwa, przedmiot pack-editorial-pl. Prompty sędziego: „Czeka na właściciela”.
 
 Treść fabryki jest dziś po polsku. Chodzi o:
 - skille (`SKILL.md`, `references/`) rdzenia i wszystkich nakładek;

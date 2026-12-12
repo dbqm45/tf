@@ -97,7 +97,7 @@ def main() -> int:
 
         r, out = rec("--status", "accepted", "--category", "enhancement", "--executor", "agent",
                      "--rationale", "5 zgłoszeń w 3 miesiące, dzień pracy przy każdej zmianie cennika",
-                     "--brief", "## Brief dla wykonawcy\n**W skrócie:** zmiana konfiguracji wielu sklepów naraz",
+                     "--brief", "## Brief for the implementer\n**In short:** change the configuration of many shops at once",
                      "--observation", "5 zgłoszeń o tym samym w 3 miesiące", "--evidence", "cennik to częsty przypadek")
         check(r.returncode == 0 and out.get("problem") == "PRB-34" and out.get("recommended_status") == "accepted"
               and out.get("tf_state") == "ready-for-agent" and "change" not in out and out.get("drafted_by") == "ai"
