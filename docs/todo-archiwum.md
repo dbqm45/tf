@@ -2670,10 +2670,13 @@ Brak:
   w miejscu, które `tf-task` czyta.
   **Stan 2026-12-11:** drabinka jest w `eng-design-principles` (wskazana z `core-plan-interview`), `qa-change-review` ma sprawdzenie „Oszczędność”; brakuje odnośnika w `tf-task` i kroku w pętli wycinka.
   **Zrobione 2026-12-12:** krok 2 pętli kawałka w `tf-task` odsyła do drabinki (scenariusz `drabinka-przed-kodem-kawalka`).
-- [ ] **`tf risk`: bramka według rodzaju zmiany, nie osoby** (Kikimora: prezes wdrożył migrację bazy na produkcję
+- [x] **`tf risk`: bramka według rodzaju zmiany, nie osoby** (Kikimora: prezes wdrożył migrację bazy na produkcję
   przez fabrykę i nikt z inżynierów o tym nie wiedział). Sprawdzić, że migracja schematu albo zmiana uprawnień
   wymaga zgody właściciela obszaru także wtedy, gdy zadanie zleca osoba spoza zespołu; jeśli nie — dopisać.
   **Stan 2026-12-11:** `risk_triage.py` ocenia schemat i uwierzytelnianie jako wysokie, `core-git-workflow` wymaga CODEOWNERS na tych ścieżkach i wyklucza je z auto-scalania; brakuje bramki w `tf risk` / `tf-task` według rodzaju zmiany ze zgodą właściciela obszaru.
+  Zrobione 2026-12-12: `risk_triage.py` podaje właścicieli obszarów `owner_gate` (domyślnie schemat i uwierzytelnianie) z CODEOWNERS;
+  w Auto `run_state.py close` zatrzymuje się (STOP `permissions`) przed PR do zapisu zgody `run_state.py area-approve --by human:<id>`
+  (reguła `ask`, zgoda związana z listą plików).
 
 Dalsze transkrypcje (zapisane 2026-12-04): „How I Make Claude Code Build Apps Autonomously”, „How to Build a
 Self-Improving AI Software Factory That Actually Ships”, „I Built a Coding Agent That Builds Itself”, „My Super Simple

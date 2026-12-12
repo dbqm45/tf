@@ -454,7 +454,8 @@ managed_agents:
 # Autonomy policy (B1a): operation types about which the guard_bash hook asks a human. Level: confirm (human consent)
 # or deny (block). In .tf/config/config.yaml a project can only tighten (confirm → deny); a weaker value is
 # ignored — check: python3 .claude/hooks/guard_bash.py --check-policy. The fixed list of core blocks (rm -rf /,
-# push --force, curl | sh, terraform destroy…) does not depend on the policy. Change risk triage (tf risk): autonomy.triage.
+# push --force, curl | sh, terraform destroy…) does not depend on the policy. Change risk triage (tf risk): autonomy.triage
+# (owner_gate: categories whose owners from CODEOWNERS must consent before the PR in Auto).
 autonomy:
   operations:
     dependency_add: confirm     # npm/pnpm/yarn/bun add — supply chain

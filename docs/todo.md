@@ -12,19 +12,17 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-1. **`tf risk`: bramka według rodzaju zmiany** — migracja schematu albo zmiana uprawnień wymaga zgody właściciela
-    obszaru niezależnie od tego, kto zleca.
-2. **`metrics.py`: interwencje człowieka na zadanie** — liczba STOP i odpowiedzi, przejęcia, komentarze ludzi w PR,
+1. **`metrics.py`: interwencje człowieka na zadanie** — liczba STOP i odpowiedzi, przejęcia, komentarze ludzi w PR,
     odsetek PR bez udziału człowieka.
-3. **Zawieszona praca w `tf status`** — wiek i bezczynność zadania (znaczniki czasu już są), raport zawieszonych.
-4. **Powiadomienie o STOP z treścią** przy `--drain` (klucz, powód, czego potrzeba od człowieka).
-5. **Wznowienie kolejki po resecie limitu** (`tf work`: zapis godziny resetu, `--resume-after-reset`).
-6. **`tf work --drain`: nakładanie się zakresów** zadań z kolejki i otwartych PR przed startem; razem z listą „czy
+2. **Zawieszona praca w `tf status`** — wiek i bezczynność zadania (znaczniki czasu już są), raport zawieszonych.
+3. **Powiadomienie o STOP z treścią** przy `--drain` (klucz, powód, czego potrzeba od człowieka).
+4. **Wznowienie kolejki po resecie limitu** (`tf work`: zapis godziny resetu, `--resume-after-reset`).
+5. **`tf work --drain`: nakładanie się zakresów** zadań z kolejki i otwartych PR przed startem; razem z listą „czy
     zadanie się nadaje” z `core-async-delegation` dla każdego zadania partii.
-7. **Przewodnik czytania PR** — sekcja „Jak czytać” (kolejność plików, 2–3 miejsca do uważnego przejrzenia) obok
+6. **Przewodnik czytania PR** — sekcja „Jak czytać” (kolejność plików, 2–3 miejsca do uważnego przejrzenia) obok
     wyniku `risk_triage.py`.
-8. **Pętla zewnętrzna dla drogich sprawdzeń** — opis w `tf-task`, które sprawdzenie raz na PR, które w każdej iteracji.
-9. **Tłumaczenie, etap 4: domknięcie** — opisy skilli są już po angielsku wszędzie; sprawdzić listę 4b (rdzeń) i
+7. **Pętla zewnętrzna dla drogich sprawdzeń** — opis w `tf-task`, które sprawdzenie raz na PR, które w każdej iteracji.
+8. **Tłumaczenie, etap 4: domknięcie** — opisy skilli są już po angielsku wszędzie; sprawdzić listę 4b (rdzeń) i
     pack-editorial-pl w archiwum („Tłumaczenie treści fabryki na angielski”) i odhaczyć albo dokończyć.
 
 ## Czeka na właściciela (płatne albo praca człowieka)

@@ -241,6 +241,42 @@ def main() -> int:
         check(r.returncode != 0 and "T-20990101-other" in r.stdout and meta.get("stage") == "needs",
               f"C-14: close stops when the branch changes another task's files: {r.returncode} {meta.get('stage')} "
               f"{r.stdout[-500:]}")
+        git("rm", "-rq", "docs/project/changes/T-20990101-other")
+        git("commit", "-qm", "chore: drop the sneak")
+        # C-15 (area gate, plan 2026-12-12): in Auto a migration (a gated area) stops close before the PR until a human
+        # records the consent; the consent covers the listed files — a new file in the area needs a new one
+        (p / "db" / "migrations").mkdir(parents=True)
+        (p / "db" / "migrations" / "001_add.sql").write_text("ALTER TABLE t ADD c int;\n", encoding="utf-8")
+        (p / "CODEOWNERS").write_text("/db/ @dba-lead\n", encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-qm", "feat: migration")
+        r = run(STATE, "close", rel, "--base", "main")
+        meta = json.loads((d / "run.json").read_text())
+        check(r.returncode == 2 and meta.get("stop_code") == "permissions" and "@dba-lead" in r.stdout
+              and "db/migrations/001_add.sql" in r.stdout and "area-approve" in r.stdout,
+              f"C-15a: close in Auto stops at a gated area with its owners: {r.returncode} {meta.get('stop_code')} "
+              f"{r.stdout[-600:]}")
+        r = run(STATE, "area-approve", rel, "--by", "ala")
+        check(r.returncode != 0, f"C-15b: the consent needs --by human:<id>: {r.returncode} {r.stdout}")
+        r = run(STATE, "area-approve", rel, "--by", "human:ala")
+        r2 = run(STATE, "close", rel, "--base", "main")
+        check(r.returncode == 0 and "the owner's consent" not in r2.stdout and r2.returncode == 3,
+              f"C-15c: after the consent close goes on (to the push STOP): {r.returncode} {r.stdout} | {r2.returncode} "
+              f"{r2.stdout[-500:]}")
+        (p / "db" / "migrations" / "002_drop.sql").write_text("ALTER TABLE t DROP c;\n", encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-qm", "feat: another migration")
+        r = run(STATE, "close", rel, "--base", "main")
+        check(r.returncode == 2 and "002_drop.sql" in r.stdout,
+              f"C-15d: a new file in the area after the consent stops again: {r.returncode} {r.stdout[-400:]}")
+        perms = {}
+        for name in ("settings.json", "settings.local.json"):
+            f = ROOT / ".claude" / name
+            if f.is_file():
+                for k, v in (json.loads(f.read_text(encoding="utf-8")).get("permissions") or {}).items():
+                    perms.setdefault(k, []).extend(v if isinstance(v, list) else [])
+        check("Bash(python3 .claude/skills/tf/scripts/run_state.py area-approve *)" in (perms.get("ask") or []),
+              f"C-15e: area-approve is an `ask` rule — the consent is a human's: {perms.get('ask')}")
 
         # C-13 (dogfood 2026-12-12): a task created by `tf task start` (tf work copies its folder into the worktree,
         # untracked) is the task's own file, not a human's change — start --begin takes it; another file still stops

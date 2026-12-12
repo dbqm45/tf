@@ -17,7 +17,9 @@ Deterministic, no model: changed files and lines of the `base...HEAD` diff → a
 `--rigor <files>` (run_state.py plan, plan point 15): the plan's files in auth, payments, schema or a service contract
 (`.proto`, `openapi*`, `contracts/`, `schemas/`) → a proposal of one property test for an invariant, with the
 property-test library found in the manifests (Hypothesis, fast-check, jqwik, proptest, rapid…) or, without one, edge cases.
-The result is advisory (does not block the merge) — it says what a human must review. Rules: `autonomy.triage`
+The result is advisory (does not block the merge) — it says what a human must review. Files of the categories in
+`owner_gate` (default: schema, auth) list their owners from CODEOWNERS (`owners`; an empty list: no owner); in Auto
+`run_state.py close` stops before the PR until a human records the consent (`run_state.py area-approve`). Rules: `autonomy.triage`
 in `.tf/factory/config.yaml`, overrides and new categories in `.tf/config/config.yaml`.
 """
 from __future__ import annotations
@@ -68,7 +70,11 @@ DEFAULT_RULES: dict = {
                   r"t\.Skip\(|(it|describe|test)\.skip\(|x(it|describe|test)\()",
     "adr": [r"(^|/)(adr|ADR|decisions)/", r"(^|/)ADR-?\d+"],
     "new_module_skip": [r"^\.", r"^(docs|tests?|__tests__|migrations?|scripts)/"],
+    # the area gate (plan 2026-12-12): files of these categories need their owner's consent before the PR in Auto
+    # (`run_state.py close`); the owners come from CODEOWNERS
+    "owner_gate": ["schema", "auth"],
 }
+CODEOWNERS_FILES = (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")
 
 LABELS = {"auth": "authentication or permissions", "payments": "payments or billing",
           "schema": "the database schema or a migration", "deploy": "deployment, CI, infrastructure or secrets",
@@ -145,6 +151,54 @@ def _lines(repo: Path, base: str, path: str) -> tuple[list[str], list[str]]:
     return added, removed
 
 
+def _owner_pattern(pat: str) -> re.Pattern:
+    """A CODEOWNERS pattern (gitignore-like) → a regular expression over a repository path."""
+    anchored = pat.startswith("/") or "/" in pat.rstrip("/")
+    body = pat.strip("/")
+    rx = ""
+    i = 0
+    while i < len(body):
+        if body.startswith("**/", i):
+            rx += "(?:.*/)?"
+            i += 3
+        elif body.startswith("**", i):
+            rx += ".*"
+            i += 2
+        elif body[i] == "*":
+            rx += "[^/]*"
+            i += 1
+        elif body[i] == "?":
+            rx += "[^/]"
+            i += 1
+        else:
+            rx += re.escape(body[i])
+            i += 1
+    return re.compile(("^" if anchored else "^(?:.*/)?") + rx + "(?:/.*)?$")
+
+
+def codeowners(repo: Path) -> list[tuple[re.Pattern, list[str]]]:
+    """The rules of the first CODEOWNERS file found (GitHub's order); empty without one."""
+    for name in CODEOWNERS_FILES:
+        f = repo / name
+        if f.is_file():
+            out = []
+            for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
+                parts = line.split("#", 1)[0].split()
+                if parts:
+                    out.append((_owner_pattern(parts[0]), parts[1:]))
+            return out
+    return []
+
+
+def owners_of(rules_co: list[tuple[re.Pattern, list[str]]], path: str) -> list[str]:
+    """The owners of a path: the last matching CODEOWNERS line wins (an empty list: no owner)."""
+    found: list[str] = []
+    for rx, who in rules_co:
+        if rx.match(path):
+            found = who
+    return list(found)
+
+
 def triage(repo: Path, base: str | None = None, rules: dict | None = None) -> dict:
     rules = rules or DEFAULT_RULES
     base = base or default_base(repo)
@@ -187,7 +241,14 @@ def triage(repo: Path, base: str | None = None, rules: dict | None = None) -> di
         level = "low"
     else:
         level = "medium"
-    return {"base": base, "level": level, "files": files, "items": items}
+    gate = set(rules.get("owner_gate") or [])
+    co = codeowners(repo) if gate else []
+    owners, seen = [], set()
+    for i in items:
+        if i["category"] in gate and i["file"] not in seen:
+            seen.add(i["file"])
+            owners.append({"file": i["file"], "category": i["category"], "owners": owners_of(co, i["file"])})
+    return {"base": base, "level": level, "files": files, "items": items, "owners": owners}
 
 
 RIGOR_AREAS = ("auth", "payments", "schema")      # high-consequence areas where one property test pays (plan point 15)
@@ -248,6 +309,12 @@ def to_markdown(res: dict) -> str:
     if res["items"]:
         lines += ["", "| Level | File | Reason |", "|---|---|---|"]
         lines += [f"| {LEVEL_EN[i['level']]} | `{i['file']}` | {i['reason']} |" for i in res["items"]]
+    if res.get("owners"):
+        lines += ["", "### Area owners", "",
+                  "These areas need their owner's review (CODEOWNERS; in Auto the loop stops for a recorded consent).", "",
+                  "| File | Area | Owners |", "|---|---|---|"]
+        lines += [f"| `{o['file']}` | {LABELS.get(o['category'], o['category'])} | "
+                  f"{' '.join(o['owners']) if o['owners'] else 'no owner in CODEOWNERS'} |" for o in res["owners"]]
     return "\n".join(lines) + "\n"
 
 
