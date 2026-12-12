@@ -160,6 +160,46 @@ def main() -> int:
             took = time.monotonic() - t0
         check(took < 2, f"D-17: a mutex left by a crashed run (older than the stale limit) is taken over: {took:.1f} s")
 
+    # D-18..21 (plan 2026-12-12): a STOP of a queued task reaches the human with its content, by their channel
+    with tempfile.TemporaryDirectory() as t:
+        base = Path(t)
+        notify, sent = base / "notify.py", base / "sent.jsonl"
+        notify.write_text("import json, os, sys\nwith open(sys.argv[1], 'a', encoding='utf-8') as f:\n"
+                          "    f.write(json.dumps({'text': sys.stdin.read(), 'key': os.environ.get('TF_NOTIFY_KEY'),"
+                          " 'code': os.environ.get('TF_NOTIFY_CODE')}) + '\\n')\n", encoding="utf-8")
+        q5 = wo.project(base, "q5")
+        for i in (1, 2):
+            wo.task(q5, "", "start", f"S-{i}", "--title", f"Stop {i}", "--mode", "auto")
+        r = wo.work(q5, "--drain", "--budget", "1", TF_FAKE_STOP="which currency should the limit use?",
+                    TF_WORK_NOTIFY=f"{sys.executable} {notify} {sent}")
+        msgs = [json.loads(x) for x in sent.read_text(encoding="utf-8").splitlines()] if sent.is_file() else []
+        check(r.returncode == 0 and sorted(m.get("key") for m in msgs) == ["S-1", "S-2"]
+              and all(m.get("code") == "question" and "which currency should the limit use?" in m["text"]
+                      and "missing information" in m["text"] and "Answers to the questions" in m["text"]
+                      and m["key"] in m["text"] for m in msgs),
+              f"D-18: each STOP is sent with the key, the reason and what is needed: {msgs} {r.stdout[-600:]}{r.stderr[-300:]}")
+        ends = [e for e in wo.log(q5) if e.get("event") == "end"]
+        tail = r.stdout.split("drain:")[-1]
+        check("waiting for you" in tail and "S-1" in tail and "S-2" in tail
+              and all((e.get("stop") or {}).get("code") == "question" for e in ends) and len(ends) == 2,
+              f"D-19: the drain summary lists the STOPs; the journal keeps them: {r.stdout[-700:]} {ends}")
+        q6 = wo.project(base, "q6")
+        wo.task(q6, "", "start", "S-3", "--title", "Stop 3", "--mode", "auto")
+        r = wo.work(q6, "--drain", "--budget", "1", TF_FAKE_STOP="a reason",
+                    TF_WORK_NOTIFY=f"{sys.executable} {base / 'missing.py'}")
+        check(r.returncode == 0 and "TF_WORK_NOTIFY" in r.stdout and "waiting for you" in r.stdout,
+              f"D-20: a failing channel is a warning; the drain goes on: {r.returncode} {r.stdout[-600:]}")
+        q7 = wo.project(base, "q7")
+        wo.task(q7, "", "start", "S-4", "--title", "Stop 4", "--mode", "auto")
+        before = sent.read_text(encoding="utf-8") if sent.is_file() else ""
+        (q7 / ".tf" / "config").mkdir(parents=True, exist_ok=True)
+        (q7 / ".tf" / "config" / "config.yaml").write_text(f"work:\n  notify: \"{sys.executable} {notify} {sent}\"\n",
+                                                          encoding="utf-8")
+        r = wo.work(q7, "--drain", "--budget", "1", TF_FAKE_STOP="a reason")
+        after = sent.read_text(encoding="utf-8") if sent.is_file() else ""
+        check(r.returncode == 0 and before == after and "S-4" in r.stdout.split("drain:")[-1],
+              f"D-21: no channel without the human's variable (not from the repository's config): {r.stdout[-500:]}")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} drain tests")

@@ -42,6 +42,10 @@ and not from a human is taken only when its author (`origin.authors` in task.jso
 --from-tracker`) is in `work.trusted_authors` or it has a label from `work.trusted_labels` (case-insensitive); empty lists
 take none, and an issue the script did not read has an unknown author. Not filtered: the human's `tf task mode <KEY> auto`
 or `tf task start … --mode auto`, a pdi cut and a local `T-<date>-…` task.
+A run that ends waiting for a human (`run.json` of the worktree at `needs`): `⏸ STOP <KEY>` with the reason, what is
+needed and the question (the loop's `stop_messages.json`), the `stop` field of the `end` entry, a "waiting for you" list in
+the drain's summary, and the text sent by the human's channel `TF_WORK_NOTIFY` (a command in their environment, split like
+a shell line, without a shell; the text on stdin; never from config.yaml — it would arrive with someone else's PR).
 Exit code: 0 — run finished, 2 — refusal, 3 — no task to take, other — the agent's code.
 Agent: `claude -p "/tf-task <KEY> --auto --budget <USD>" --max-budget-usd <USD> --permission-mode <mode, default acceptEdits>
 --permission-prompts none --output-format json --strict-mcp-config`, only with allowed environment variables; before the start
@@ -470,6 +474,64 @@ def agent_env() -> dict:
     return {k: v for k, v in os.environ.items() if k in allow or k.startswith(ENV_PREFIXES)}
 
 
+NOTIFY_ENV = "TF_WORK_NOTIFY"   # the human's channel for a STOP: a command in their environment, never from the repository
+
+
+def stop_summary(wt: Path, key: str) -> dict | None:
+    """What the run waits for after the agent ended (`run.json` of the worktree at the `needs` stage), with the loop's
+    message for the human (`stop_messages.json`): code, what, reason, need, question, recommended, then; None — no STOP."""
+    try:
+        run = json.loads((wt / ".tf" / "runs" / key / "run.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(run, dict) or run.get("stage") != "needs":
+        return None
+    if run.get("needs") == "plan":
+        return {"code": "plan-approval", "what": "the plan waits for your consent", "reason": None,
+                "need": f"review docs/project/changes/{key}/plan.md", "question": "Do you approve the plan?",
+                "recommended": None, "then": f"tf task approve {key} plan.md --by human:<id> (in the worktree)"}
+    msg = {}
+    try:
+        spec = importlib.util.spec_from_file_location("tf_task_state_work", Path(__file__).resolve().with_name("task_state.py"))
+        ts = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ts)
+        msg = ts.stop_message(wt, run.get("stop_code")) or {}
+    except Exception:  # noqa: BLE001 — without the messages the code and the reason still go out
+        msg = {}
+    rec = next((o.get("opcja") for o in msg.get("opcje") or [] if isinstance(o, dict) and o.get("rekomendowana")), None)
+    return {"code": run.get("stop_code") or "unknown", "what": msg.get("co") or f"the run stopped ({run.get('stop_code') or 'no code'})",
+            "reason": clean(run.get("stop_text"), 600) if run.get("stop_text") else None, "need": msg.get("potrzeba"),
+            "question": msg.get("question"), "recommended": rec, "then": msg.get("potem")}
+
+
+def stop_text(key: str, stop: dict, worktree: str) -> str:
+    lines = [f"tf: STOP {key} — {stop['what']}"]
+    lines += [f"Reason: {stop['reason']}"] if stop.get("reason") else []
+    lines += [f"Needed from you: {stop['need']}"] if stop.get("need") else []
+    if stop.get("question"):
+        lines.append(f"Question: {stop['question']}" + (f" (recommended: {stop['recommended']})" if stop.get("recommended") else ""))
+    lines += [f"Then: {stop['then']}"] if stop.get("then") else []
+    lines.append(f"Worktree: {worktree} (tf status there)")
+    return "\n".join(lines)
+
+
+def notify(key: str, stop: dict, text: str) -> str:
+    """Sends the STOP by the human's channel (`TF_WORK_NOTIFY`: a command, split like a shell line, run without a shell;
+    the text on stdin, TF_NOTIFY_KEY and TF_NOTIFY_CODE in its environment). "" — sent or no channel; else a warning."""
+    value = (os.environ.get(NOTIFY_ENV) or "").strip()
+    if not value:
+        return ""
+    try:
+        argv = shlex.split(value)
+        proc = subprocess.run(argv, input=text, text=True, encoding="utf-8", errors="replace", capture_output=True,
+                              timeout=30, env={**os.environ, "TF_NOTIFY_KEY": key, "TF_NOTIFY_CODE": str(stop.get("code"))})
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        return f"{NOTIFY_ENV}: the STOP of {key} was not sent ({clean(e, 120)})"
+    if proc.returncode != 0:
+        return f"{NOTIFY_ENV}: the STOP of {key} was not sent (exit code {proc.returncode}: {clean(proc.stderr or proc.stdout, 160)})"
+    return ""
+
+
 def slot_settings(cfg: dict) -> tuple[dict | None, str]:
     """Ports and setup/teardown commands from the `work` section, checked; (settings, "") or (None, the reason)."""
     base, step = cfg.get("port_base"), cfg.get("port_step")
@@ -850,14 +912,21 @@ def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | No
             if changed:
                 print(f"⚠ {k}: control files in your copy of the project (outside the worktree) changed during the run: "
                       f"{', '.join(changed[:12])}. Review them before the next session (git diff)")
+            stop = stop_summary(wt, k)
             entry = {"key": k, "event": "end", "run": run_id, "started": started, "ended": now(), "exit": code,
                      "stage": after.get("stage"), "worktree": wt.relative_to(root).as_posix(),
                      "cost_usd": cost if cost is not None else float(budget),
                      "cost_source": "claude" if cost is not None else "estimate",
-                     **pr_fields, **({"root_changed": changed[:50]} if changed else {})}
+                     **pr_fields, **({"root_changed": changed[:50]} if changed else {}), **({"stop": stop} if stop else {})}
             write_log(root, entry)
             shown = (f"cost {cost:.2f} USD (reported by Claude Code)" if cost is not None else
                      f"cost up to {budget} USD (estimate: the run's limit — Claude Code reported no total_cost_usd)")
+            if stop:
+                text = stop_text(k, stop, entry["worktree"])
+                print("⏸ " + text.replace("\n", "\n  "))
+                warn = notify(k, stop, text)
+                if warn:
+                    print(f"⚠ {warn}")
             print(f"{'✓' if code == 0 else '✗'} {k}: exit code {code}, stage {after.get('stage') or '?'}, {shown}. Result in "
                   f"{entry['worktree']} (tf status in the worktree). A human does the merge")
             return code
@@ -941,7 +1010,9 @@ def run_drain(root: Path, budget_arg: str | None, base: str | None, parallel: in
         (logdir / f"{key}.log").write_bytes(out.encode("utf-8"))
         last = next((ln for ln in reversed(out.splitlines()) if ln.startswith(("✓", "✗", "•"))), "")
         return {"key": key, "slot": slot, "exit": proc.returncode, "s": round(time.monotonic() - t), "line": last,
-                "cost": run_cost(root, key, started), "limit": bool(USAGE_LIMIT.search(out))}
+                "cost": run_cost(root, key, started), "limit": bool(USAGE_LIMIT.search(out)),
+                "stop": stop_summary(root / WORKTREES / key, key),
+                "notify_warn": next((ln[2:] for ln in out.splitlines() if ln.startswith(f"⚠ {NOTIFY_ENV}:")), "")}
 
     def next_key() -> tuple[str, int] | None:
         with lock:
@@ -998,6 +1069,17 @@ def run_drain(root: Path, budget_arg: str | None, base: str | None, parallel: in
           f"{len(ran) - len(ok)} with an error; cost {total:.2f} USD; {secs // 60} min {secs % 60} s"
           + (f"\n  stopped: {state['stop']}" if state["stop"] else "\n  the queue is empty")
           + "\n  each task's result: tf status in its worktree (.tf/worktrees/<KEY>); a human does the merge")
+    stops = [r for r in done if r.get("stop")]
+    if stops:
+        print(f"  waiting for you ({len(stops)}):")
+        for r in stops:
+            st = r["stop"]
+            print(f"    {r['key']}: {st['what']}" + (f" — {st['reason']}" if st.get("reason") else "")
+                  + (f" | {st['question']}" if st.get("question") else ""))
+            if r.get("notify_warn"):
+                print(f"      ⚠ {r['notify_warn']}")
+        if not (os.environ.get(NOTIFY_ENV) or "").strip():
+            print(f"  (a STOP can be sent to you: set {NOTIFY_ENV} to a command that reads the message on stdin)")
     if not ran:
         return 3
     return 0 if len(ok) == len(ran) else 1
