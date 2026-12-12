@@ -81,6 +81,9 @@ understand the question:
   "decide yourself" you accept only when the decision is reversible and does not block the work;
 - in an unsupervised run (`--auto`) the message goes to the report and to the answer ending the run;
 - a preview of the message without recording a stop: `run_state.py message <kod>`.
+- the human says they finish the task themselves (at a STOP or at any other moment): `run_state.py takeover <katalog>
+  --by human:<id> --reason "<their words>"` (an `ask` rule) — the run ends as taken over (`tf metrics` counts it)
+  and you do not continue the loop; never in Auto on your own.
 
 ## The preview and postponed items
 - `start` opens the dashboard and prints a `Dashboard: …` line; when it is turned off in `.claude/tf.json`, there is no line and

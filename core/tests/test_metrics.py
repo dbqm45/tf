@@ -248,12 +248,14 @@ def interventions_cases(m, repo: Path) -> list[str]:
     # B-3 (Auto): no intervention; B-4: the baseline window, one STOP
     put("B-3", d(8), [], [], auto=True)
     put("B-4", d(40), [stop(d(40, 1), "push")], [])
+    # B-5: a human took the task over (finished it by hand)
+    put("B-5", d(6), [], [], takeover={"by": "human:ala", "at": H(d(6, 2)), "stage": "slices"})
     runs = m.task_runs(repo)
     cur = m.interventions(runs, NOW - timedelta(weeks=4), NOW)
     base = m.interventions(runs, NOW - timedelta(weeks=8), NOW - timedelta(weeks=4))
-    want = {"tasks": 3, "stops": 3, "answers": 1, "revisions": 1, "area_approvals": 1, "total": 6, "per_task": 2.0,
-            "untouched": 1, "auto_tasks": 2, "auto_untouched": 1}
-    if any(cur.get(k) != v for k, v in want.items()) or abs((cur.get("untouched_rate") or 0) - 1 / 3) > 1e-9 \
+    want = {"tasks": 4, "stops": 3, "answers": 1, "revisions": 1, "area_approvals": 1, "takeovers": 1, "total": 7,
+            "per_task": 1.75, "untouched": 1, "auto_tasks": 2, "auto_untouched": 1}
+    if any(cur.get(k) != v for k, v in want.items()) or abs((cur.get("untouched_rate") or 0) - 1 / 4) > 1e-9 \
             or cur.get("stop_codes") != {"permissions": 1, "question": 1, "unknown": 1}:
         fails.append(f"M-12: interventions in the current window {want}, codes permissions/question/unknown: {cur}")
     if (base.get("tasks"), base.get("stops"), base.get("untouched"), base.get("stop_codes")) != (1, 1, 0, {"push": 1}):
@@ -264,8 +266,8 @@ def interventions_cases(m, repo: Path) -> list[str]:
     res = m.compute(repo, now=NOW, weeks=4, revert_days=7, prices={}, prs=None)
     m.write_report(repo, res)
     md = (repo / ".tf" / "reports" / "metrics.md").read_text(encoding="utf-8")
-    if res["current"].get("interventions", {}).get("tasks") != 3 or "## Human interventions per task" not in md \
-            or "permissions 1" not in md or "33%" not in md:
+    if res["current"].get("interventions", {}).get("tasks") != 4 or "## Human interventions per task" not in md \
+            or "permissions 1" not in md or "25%" not in md or "Taken over by a human" not in md:
         fails.append(f"M-12: compute() and the report section: {res['current'].get('interventions')} {md[-900:]}")
     return fails
 

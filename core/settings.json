@@ -88,7 +88,8 @@
       "Bash(python3 .tf/factory/skill_gate.py *--model*)",
       "Bash(python3 .tf/factory/skill_audit.py *--record*)",
       "Bash(python3 .claude/skills/tf/scripts/run_state.py revert *)",
-      "Bash(python3 .claude/skills/tf/scripts/run_state.py area-approve *)"
+      "Bash(python3 .claude/skills/tf/scripts/run_state.py area-approve *)",
+      "Bash(python3 .claude/skills/tf/scripts/run_state.py takeover *)"
     ],
     "deny": [
       "Read(./.env)",

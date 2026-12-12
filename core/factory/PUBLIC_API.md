@@ -133,7 +133,9 @@ Deprecation works like this:
   window fields) and the log `.tf/logs/hook-blocks.jsonl` (`ts`, `hook`, `decision`) written by
   `hook_errors.record_block` from the hooks that block.
 - `tf metrics` (`.tf/reports/metrics.json`, each window): `interventions` with `tasks`, `stops`, `stop_codes`, `answers`,
-  `revisions`, `area_approvals`, `total`, `per_task`, `untouched`, `untouched_rate`, `auto_tasks`, `auto_untouched`;
+  `revisions`, `area_approvals`, `takeovers`, `total`, `per_task`, `untouched`, `untouched_rate`, `auto_tasks`,
+  `auto_untouched` (`run_state.py takeover <dir> --by human:<id> [--reason]`, an `ask` rule, writes `run.json`
+  `takeover` `{by, at, stage, reason}`, an `events.jsonl` `takeover` entry and ends the run as `done`);
   from the PR history `human_comments`, `prs_without_human`, `prs_without_human_rate` (None without `comments`/`reviews`
   in `gh pr list`; the factory's PR answers carry `<!-- tf:pr-round -->`, which the count skips);
   it reads `run.json` `waits` entries `{from, to, needs, code}` (`code`: the STOP's code, kept by `run_state.py` when a
