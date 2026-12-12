@@ -35,7 +35,7 @@ UI = {"package.json": {**NODE, "dependencies": {"react": "^19.1.0", "@mui/materi
                               "export const Orders = () => <Stack><Button /><Card /></Stack>;\n",
       "src/pages/Invoices.tsx": "import { Button } from '@mui/material';\nimport { Card } from '../components/Card';\n"
                                 "export const Invoices = () => <Button><Card /></Button>;\n"}
-ENGINE_FILES = ("repo_init.py", "analyze.py", "tf.py")
+ENGINE_FILES = ("repo_init.py", "analyze.py", "tf.py", "patterns.py", "packs.py")
 
 
 def make(base: Path, name: str, files: dict, mode: str = "private") -> Path:
@@ -223,6 +223,24 @@ def main() -> int:
         r = run(p, "--refresh")
         check("Reading the code" in r.stderr and "Writing repository knowledge" in r.stderr
               and "Writing project setup" not in r.stderr, f"R-9: --refresh announces only its own steps: {r.stderr}")
+
+        # R-10 baseline patterns chosen by the project (`patterns`, plan 2026-12-12-wzorce-bazowe-projektu) open
+        # repo-recipes, before the exemplars found in the code; also without any found exemplar
+        p = make(base, "patterns", {**UI, ".tf/config/config.yaml":
+                                    "patterns:\n  ui-component:\n    file: src/components/Card.tsx\n"
+                                    "    when_paths: [\"src/components/**\"]\n    note: \"props typed, one export\"\n"})
+        run(p, "--yes")
+        recipes = read(p / ".claude" / "skills" / "repo-recipes" / "SKILL.md")
+        at = recipes.find("Baseline patterns")
+        check(at > 0 and "ui-component" in recipes and "props typed, one export" in recipes
+              and at < recipes.find("src/pages/"),
+              f"R-10: repo-recipes opens with the project's baseline patterns: {recipes[:600]}")
+        p = make(base, "patterns-only", {"package.json": NODE, ".tf/config/config.yaml":
+                                         "patterns:\n  errors:\n    file: src/errors.ts\n    when_paths: [\"src/**\"]\n"})
+        run(p, "--yes")
+        recipes = read(p / ".claude" / "skills" / "repo-recipes" / "SKILL.md")
+        check("Baseline patterns" in recipes and "src/errors.ts" in recipes,
+              f"R-10: patterns alone are enough for repo-recipes: {recipes[:400]}")
 
     for f in fails:
         print(f"✗ {f}")

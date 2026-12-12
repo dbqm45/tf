@@ -787,6 +787,12 @@ def cmd_doctor(fix: bool, repo: str | None) -> int:
     r = subprocess.run([sys.executable, str((Path(".tf") / "factory") / "build.py"), "check"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     out = r.stdout
     print("\n".join(ln for ln in out.splitlines() if not ln.startswith("⚠ skill ")) or "?")
+    pat = Path(".tf") / "factory" / "patterns.py"
+    if pat.is_file():   # baseline patterns whose file is gone (`patterns`) — a warning, the doctor's result unchanged
+        h = subprocess.run([sys.executable, str(pat), "check"], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", stdin=subprocess.DEVNULL, env={**os.environ, "CLAUDE_PROJECT_DIR": str(Path.cwd())})
+        if h.stdout.strip():
+            print(h.stdout.strip())
     hook_log = Path(".claude") / "hooks" / "hook_errors.py"
     if hook_log.is_file():   # hook errors from the last 7 days — information, does not change the doctor result
         h = subprocess.run([sys.executable, str(hook_log), "--summary", "--days", "7"], capture_output=True, text=True,

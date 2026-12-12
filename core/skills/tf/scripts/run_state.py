@@ -3374,6 +3374,9 @@ def cmd_plan(run_dir: Path, project: Path, weight: str | None, rationale: str, f
     rg = run_report.engine(project, "risk_triage.py", "--rigor", ",".join(plan_files)) if plan_files else None
     if rg is not None and rg.returncode == 0 and rg.stdout.strip():
         print(rg.stdout.strip())
+    pt = run_report.engine(project, "patterns.py", "hint", "--files", ",".join(plan_files)) if plan_files else None
+    if pt is not None and pt.returncode == 0 and pt.stdout.strip():
+        print(pt.stdout.strip())
     ms = run_report.engine(project, "module_spec.py", "hint", key) if key else None
     if ms is not None and ms.returncode == 0 and ms.stdout.strip():
         print(ms.stdout.strip())

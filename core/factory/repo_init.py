@@ -49,6 +49,7 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -158,7 +159,19 @@ def recognize(root: Path, quiet: bool = False, online: bool = False, code: dict 
             "rules_coverage": rules_["coverage"],
             "model": {"pending": len(planned["items"]), "deferred": planned["deferred"],
                       "estimate": planned["estimate"]},
+            "_patterns": baseline_patterns(root),
             "_code": code, "_det": det, "_verify": verify, "_pending": planned}
+
+
+def baseline_patterns(root: Path) -> list[str]:
+    """The opening lines of repo-recipes from `patterns` (patterns.py); empty without the script or patterns."""
+    try:
+        spec = importlib.util.spec_from_file_location("tf_patterns_init", Path(__file__).resolve().with_name("patterns.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.recipes_lines(root)
+    except Exception:  # noqa: BLE001 — no patterns script or a broken configuration: the found exemplars only
+        return []
 
 
 # ───────────── rendering ─────────────
@@ -209,11 +222,14 @@ def skills(k: dict) -> dict[str, str]:
         "repo-stack", "Use when you need the exact versions of this repository's languages, frameworks and packages, "
         "or their documentation — before writing code against an API or configuration whose shape depends on the "
         "version. Not for general language questions.", body)
-    if any(i.get("kind") == "exemplar" for i in code.get("items") or []):
+    exemplars = any(i.get("kind") == "exemplar" for i in code.get("items") or [])
+    baseline = k.get("_patterns") or []
+    if exemplars or baseline:
         out[".claude/skills/repo-recipes/SKILL.md"] = _skill(
             "repo-recipes", "Use before adding a new module, page, component, endpoint, hook or test in this repository: "
             "the exemplar file of that kind and its test to follow. Not for code outside this repository.",
-            ["# How changes are made in this repository", "", *emit.render_exemplars(code).rstrip("\n").splitlines()[2:]])
+            ["# How changes are made in this repository", "", *baseline,
+             *(emit.render_exemplars(code).rstrip("\n").splitlines()[2:] if exemplars else [])])
     if _has(code, "ui-component", "token", "styling"):
         out[".claude/skills/repo-ui/catalog.md"] = emit.render_ui_catalog(code)
         out[".claude/skills/repo-ui/SKILL.md"] = _skill(

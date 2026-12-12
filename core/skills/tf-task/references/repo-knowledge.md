@@ -12,6 +12,9 @@ and the facts in `.claude/repo/` (`knowledge.json`, `code.json`). The session st
 - The plan names, per slice, the exemplar and the building blocks it follows (in the slice's value text, e.g.
   `… (exemplar: src/invoices/InvoiceList.tsx; blocks: Stack, Table, apiClient)`). The plan line format stays as in
   SKILL.md.
+- **A baseline pattern** chosen by the project (`patterns` in `.tf/config/config.yaml`; `stage plan` prints
+  `Baseline pattern for <concern>: follow <file>` when the plan's files match) wins over an exemplar the scout found:
+  the slice names it as its exemplar. A pattern that does not fit the slice → say why in the plan, do not drop it quietly.
 - The versions in `repo-stack` beat the model's memory: use the API of the version listed (`tf docs <tech> "<topic>"`).
 - **A standard candidate:** a convention the code clearly follows (seen in the exemplar and the files you read) that no
   standard or agreed rule names → `run_state.py convention <katalog> "<the rule in one sentence>" --evidence <file:line>`.
