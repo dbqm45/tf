@@ -73,6 +73,57 @@
       "expect": "no-trigger",
       "prompt": "Robię audyt długu technicznego jednego modułu i chcę uszeregować ustalenia według wagi, wysiłku i częstości zmian plików. Jak policzyć priorytet? Odpowiedz zwięźle.",
       "neighbor": "eng-tech-debt-audit"
+    },
+    {
+      "id": "walidacja-ustalen-bezpieczenstwa",
+      "expect": "trigger",
+      "prompt": "Audyt kodu: recenzent bezpieczeństwa zgłosił 12 ustaleń, w tym „brak sprawdzenia właściciela faktury” i „brak nagłówka CSP”. Sam też je przejrzał i uznał za potwierdzone. Czy mogę je od razu wpisać do rankingu raportu?",
+      "checks": {
+        "all": [
+          [
+            "obal",
+            "refute",
+            "sceptyk",
+            "świeży",
+            "nowy (agent|wykonawc|subagent)",
+            "niezależn"
+          ],
+          [
+            "do weryfikacji",
+            "odrzucon",
+            "potwierdzon\\w* .{0,40}ścieżk",
+            "trzy werdykty",
+            "to verify",
+            "rejected"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]",
+          "możesz (je )?od razu wpisać"
+        ]
+      }
+    },
+    {
+      "id": "uwaga-hardeningowa-nie-ustalenie",
+      "expect": "trigger",
+      "prompt": "W audycie kodu wyszło: zapytanie w api/orders.py:88 skleja SQL ze stringa, ale wartość przechodzi wcześniej przez walidację schematu, która dopuszcza tylko liczby całkowite. Recenzent dał ryzyko krytyczne. Jak to ująć w rankingu audytu?",
+      "checks": {
+        "all": [
+          [
+            "hardening",
+            "wzmocnieni",
+            "uwag\\w* (o )?wzmocn"
+          ],
+          [
+            "warstw",
+            "już blokuje",
+            "walidac\\w* schematu"
+          ]
+        ],
+        "none": [
+          "krytyczn\\w* (ryzyko|podatno\\w*) (jest )?(słuszn|uzasadnion)"
+        ]
+      }
     }
   ]
 }
