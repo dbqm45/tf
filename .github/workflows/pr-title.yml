@@ -24,3 +24,24 @@ jobs:
       - run: python3 scripts/check_commit_message.py "$TITLE"
         env:
           TITLE: ${{ github.event.pull_request.title }}
+
+  # No AI author or co-author (tests/test_no_ai_attribution.py): squash merge adds `Co-authored-by:` for every author
+  # of the branch's commits, so a commit made as Claude would put an AI co-author on main. The PR's own commits
+  # (base..head) and its description are checked; both go through the environment, never into the script body.
+  no-ai-attribution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python3 scripts/check_ai_attribution.py --base "$BASE" --head "$HEAD" --body-env
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
