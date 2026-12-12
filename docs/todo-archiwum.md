@@ -2767,6 +2767,8 @@ Brak:
   (decyzja człowieka: sprawdzenie przy zapisie planu): `run_state.py plan` porównuje pliki planu z planami zadań
   w toku w innych worktree; w Auto STOP `overlap` do decyzji o kolejności albo `overlap-approve --by human:<id>`.
   Otwarte PR bez worktree nie są porównywane. Lista „czy zadanie się nadaje” — osobna pozycja w `docs/todo.md`.
+  Zrobione 2026-12-12 (lista): `tf work --drain --dry-run` pokazuje dla zadania kryterium ukończenia, zakres plików i zgodę
+  na produkcję (`?`, gdy brak specyfikacji lub planu), raz na partię odwracalność i nazwy sekretów przekazanych agentowi.
 
 Czwarta paczka (zapisane 2026-12-05): „AI-Native SDLC Playbook”, „Build an agentic software factory deep dive”
 (Builder.io), „Building a Software Factory Full Course” (Ross Mike; ta sama treść co film „all skills” z trzeciej

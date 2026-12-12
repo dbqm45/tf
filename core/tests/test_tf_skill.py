@@ -112,6 +112,10 @@ def main() -> int:
     limit = 15000
     refs = sorted(f.name for f in (skill / "references").glob("*.md")) if (skill / "references").is_dir() else []
     check(len(body) <= limit, f"T-20: SKILL.md has {len(body)} characters (limit {limit}) — move the details to references/")
+    intake = body.split("## 1.", 1)[-1].split("## 2.", 1)[0]
+    check("domain concept" in intake and "already in" in intake,
+          "T-42: before the spec the code is searched for the behaviour by its domain concept; found → a question, "
+          "not a second copy (skills.sh: redundancy check)")
     reviewer = next(iter(agents.rglob("scope-reviewer.md")), None)
     rtext = reviewer.read_text(encoding="utf-8") if reviewer else ""
     check("through the public entry" in body.split("## 3.", 1)[-1].split("## 4.", 1)[0]
