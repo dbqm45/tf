@@ -2877,7 +2877,7 @@ narzędzi na żądanie (robi to Claude Code) ani strategii testów z atrapami (w
 fabryki).
 
 Brak:
-- [ ] **Wzorce bazowe projektu i przegląd ich czystości w kodzie** („Watch this…”: „primitives” i „sweeping”; Yegge:
+- [x] **Wzorce bazowe projektu i przegląd ich czystości w kodzie** („Watch this…”: „primitives” i „sweeping”; Yegge:
   „heresies”, złe wzorce rozlewające się po kodzie). Projekt wskazuje wzorcowe miejsca dla kilku spraw (dostęp do
   danych, obsługa błędów, dobry test, komponent UI) w pliku konfiguracji; zadanie dostaje te wskazania, gdy dotyka
   danej sprawy. `core-sweep` dostaje tryb kodu: co weszło od ostatniego przeglądu innym wzorcem niż bazowy, z
@@ -2886,6 +2886,9 @@ Brak:
   Zrobione 2026-12-12 (część A): klucz `patterns` (sprawa → `file`, `when_paths`, `note`), `.tf/factory/patterns.py`
   (`hint`, `check`); `run_state.py plan` wypisuje dopasowane wzorce, `tf init` otwiera nimi `repo-recipes`, `tf doctor`
   ostrzega o brakującym pliku. Zostaje część B (tryb kodu w `core-sweep`) — pozycja w `docs/todo.md`.
+  Zrobione 2026-12-12 (część B): `sweep_scan.py` rodzaj `off-pattern` (pliki zmienione od ostatniego przeglądu
+  w ścieżkach sprawy, bez samego wzorca), `core-sweep/references/code-mode.md` (porównanie tanim agentem, niezależne
+  sprawdzenie, Conflicts dla człowieka).
 - [ ] **Jakość kodu w czasie jako miara** (Horthy, SlopCodeBench: modele bez nadzoru psują utrzymywalność przy
   kolejnych funkcjach). `metrics.py` mierzy cofnięcia, koszt i czas, nie strukturę. Tanie, deterministyczne sygnały
   na każdy scalony PR: przyrost dużych plików i duplikacji, nowe wyłączenia lintera, `any`/`ts-ignore` i ich

@@ -12,8 +12,7 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-1. **Tryb kodu w `core-sweep`** (część B wzorców bazowych) — co weszło od ostatniego przeglądu innym wzorcem niż
-    bazowy (`patterns`), z dowodem plik:linia i niezależnym sprawdzeniem; raport dla człowieka, bez poprawek.
+(pusto — kolejne pozycje wracają z „Odłożonych”, gdy spełni się ich warunek, albo od właściciela)
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
