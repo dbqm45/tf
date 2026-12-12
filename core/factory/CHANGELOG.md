@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.20.0] — 2026-12-12
+### Added
+- **hooks:** show the pdi assumption guardian queue at session start (#525)
+
 ## [25.19.0] — 2026-12-12
 ### Added
 - **tf-task:** record a human takeover and count it in tf metrics (#524)
