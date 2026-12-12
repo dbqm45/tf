@@ -2658,13 +2658,14 @@ Brak:
 - [ ] **`eng-testing`: wroga atrapa usługi zewnętrznej** (Google EGM). Obok „fake za własnym portem”: atrapa ma być
   tak wroga jak prawdziwa usługa (brak operacji atomowych, losowe opóźnienia, wyścigi), a ryzykowną ścieżkę przed
   wydaniem sprawdza się raz na kopii prawdziwej usługi; zielone testy na grzecznej atrapie dają fałszywą pewność.
-- [ ] **`tf-task` / `qa-change-review`: drabinka „czy ten kod w ogóle trzeba pisać”** (film o fabryce
+- [x] **`tf-task` / `qa-change-review`: drabinka „czy ten kod w ogóle trzeba pisać”** (film o fabryce
   samodoskonalącej się). Przed kodem cięcia, po kolei: czy funkcja jest potrzebna; czy jest już w repo do ponownego
   użycia; czy daje to biblioteka standardowa albo platforma; czy rozwiązuje to zależność już zainstalowana; czy
   wystarczy jedna linia. Tani krok przeciw duplikacji i kosztowi tokenów; pasuje do planu cięć albo do sprawdzenia
   „nadmiaru” w przeglądzie zakresu. Najpierw sprawdzić, czy `eng-design-principles` (YAGNI, DRY) już tego nie pokrywa
   w miejscu, które `tf-task` czyta.
   **Stan 2026-12-11:** drabinka jest w `eng-design-principles` (wskazana z `core-plan-interview`), `qa-change-review` ma sprawdzenie „Oszczędność”; brakuje odnośnika w `tf-task` i kroku w pętli wycinka.
+  **Zrobione 2026-12-12:** krok 2 pętli kawałka w `tf-task` odsyła do drabinki (scenariusz `drabinka-przed-kodem-kawalka`).
 - [ ] **`tf risk`: bramka według rodzaju zmiany, nie osoby** (Kikimora: prezes wdrożył migrację bazy na produkcję
   przez fabrykę i nikt z inżynierów o tym nie wiedział). Sprawdzić, że migracja schematu albo zmiana uprawnień
   wymaga zgody właściciela obszaru także wtedy, gdy zadanie zleca osoba spoza zespołu; jeśli nie — dopisać.
@@ -2679,11 +2680,12 @@ skilli (daty `review`, `inactive-skills.md`). Mierzenie wyniku zamiast produkcji
 przywracania zamiast liczby PR) to poziom suity (DI Release, DI Decision) i pozycja o kokpicie fabryki wyżej.
 
 Brak:
-- [ ] **`tf-task`: przegląd planu po każdym zakończonym kawałku** (WorkOS). Reguła 7 w `core-delivery-lifecycle`
+- [x] **`tf-task`: przegląd planu po każdym zakończonym kawałku** (WorkOS). Reguła 7 w `core-delivery-lifecycle`
   każe przeplanować, gdy rzeczywistość przeczy planowi, ale tylko wtedy, gdy agent na to trafi. Do dodania krótkie
   pytanie na końcu pętli kawałka: czy to, co powstało, ujawniło brakujący kawałek albo kryterium (obsługa błędu,
   migracja, uprawnienie)? Nowy kawałek w zakresie zadania trafia do `plan.md` jako nowy wiersz; poza zakresem —
   do Odchyleń i pytania do człowieka, nigdy cicho do kodu (reguła 6).
+  **Zrobione 2026-12-12:** krok 5 pętli kawałka w `tf-task` (scenariusz `kawalek-ujawnil-brak`).
 - [x] **`core-agent-security` / `tf-task`: zaufani autorzy zgłoszeń przy pracy bez nadzoru.** Zrobione 2026-12-11:
   `work.trusted_authors` / `work.trusted_labels`, `tf task origin`, `mode_by: style|human`, odmowa w `work.py`
   (plan `docs/plans/2026-12-11-zaufani-autorzy-tf-work.md`). Zgłoszenie z trackera
