@@ -12,32 +12,30 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-1. **Migracja `mode_by` w starych zadaniach:** zadania z `--mode auto` sprzed filtra zaufanych autorów nie mają
-   `mode_by`, więc `tf work` traktuje je jak tryb ze stylu; migracja w `migrations.py` albo jednorazowa informacja.
-2. **`tf-task`: przegląd planu po każdym kawałku** (archiwum: „Walidacja ustaleń audytu…”, WorkOS): pytanie na końcu
+1. **`tf-task`: przegląd planu po każdym kawałku** (archiwum: „Walidacja ustaleń audytu…”, WorkOS): pytanie na końcu
    pętli kawałka o brakujący kawałek albo kryterium; w zakresie → nowy wiersz `plan.md`, poza → Odchylenia.
-3. **`tf-task`: odnośnik do drabinki „czy ten kod trzeba pisać”** (drabinka jest w `eng-design-principles`, brakuje
+2. **`tf-task`: odnośnik do drabinki „czy ten kod trzeba pisać”** (drabinka jest w `eng-design-principles`, brakuje
    odnośnika w `tf-task` i kroku w pętli wycinka).
-4. **`sec-llm-security`: reguła granicy przy ocenie ustaleń** — samo wstrzyknięcie promptu to nie ustalenie; prompt
+3. **`sec-llm-security`: reguła granicy przy ocenie ustaleń** — samo wstrzyknięcie promptu to nie ustalenie; prompt
    ochronny nie jest granicą.
-5. **`eng-testing`: wroga atrapa i dane jak z produkcji** (dwie pozycje z archiwum połączone): atrapa usługi
+4. **`eng-testing`: wroga atrapa i dane jak z produkcji** (dwie pozycje z archiwum połączone): atrapa usługi
    zewnętrznej zachowuje się jak prawdziwa (wyścigi, opóźnienia); dane testowe nie „foo/test”.
-6. **`eng-code-audit`: niezależna walidacja ustaleń** — świeży subagent próbuje obalić ustalenie; trzy werdykty.
-7. **`spec-review.md`: krok „rozstrzygnij” po panelu** — ustalenia sprawdzone z kodem przed człowiekiem; poprawka
+5. **`eng-code-audit`: niezależna walidacja ustaleń** — świeży subagent próbuje obalić ustalenie; trzy werdykty.
+6. **`spec-review.md`: krok „rozstrzygnij” po panelu** — ustalenia sprawdzone z kodem przed człowiekiem; poprawka
    osłabiająca kryterium idzie do człowieka.
-8. **`tf risk`: bramka według rodzaju zmiany** — migracja schematu albo zmiana uprawnień wymaga zgody właściciela
+7. **`tf risk`: bramka według rodzaju zmiany** — migracja schematu albo zmiana uprawnień wymaga zgody właściciela
     obszaru niezależnie od tego, kto zleca.
-9. **`metrics.py`: interwencje człowieka na zadanie** — liczba STOP i odpowiedzi, przejęcia, komentarze ludzi w PR,
+8. **`metrics.py`: interwencje człowieka na zadanie** — liczba STOP i odpowiedzi, przejęcia, komentarze ludzi w PR,
     odsetek PR bez udziału człowieka.
-10. **Zawieszona praca w `tf status`** — wiek i bezczynność zadania (znaczniki czasu już są), raport zawieszonych.
-11. **Powiadomienie o STOP z treścią** przy `--drain` (klucz, powód, czego potrzeba od człowieka).
-12. **Wznowienie kolejki po resecie limitu** (`tf work`: zapis godziny resetu, `--resume-after-reset`).
-13. **`tf work --drain`: nakładanie się zakresów** zadań z kolejki i otwartych PR przed startem; razem z listą „czy
+9. **Zawieszona praca w `tf status`** — wiek i bezczynność zadania (znaczniki czasu już są), raport zawieszonych.
+10. **Powiadomienie o STOP z treścią** przy `--drain` (klucz, powód, czego potrzeba od człowieka).
+11. **Wznowienie kolejki po resecie limitu** (`tf work`: zapis godziny resetu, `--resume-after-reset`).
+12. **`tf work --drain`: nakładanie się zakresów** zadań z kolejki i otwartych PR przed startem; razem z listą „czy
     zadanie się nadaje” z `core-async-delegation` dla każdego zadania partii.
-14. **Przewodnik czytania PR** — sekcja „Jak czytać” (kolejność plików, 2–3 miejsca do uważnego przejrzenia) obok
+13. **Przewodnik czytania PR** — sekcja „Jak czytać” (kolejność plików, 2–3 miejsca do uważnego przejrzenia) obok
     wyniku `risk_triage.py`.
-15. **Pętla zewnętrzna dla drogich sprawdzeń** — opis w `tf-task`, które sprawdzenie raz na PR, które w każdej iteracji.
-16. **Tłumaczenie, etap 4: domknięcie** — opisy skilli są już po angielsku wszędzie; sprawdzić listę 4b (rdzeń) i
+14. **Pętla zewnętrzna dla drogich sprawdzeń** — opis w `tf-task`, które sprawdzenie raz na PR, które w każdej iteracji.
+15. **Tłumaczenie, etap 4: domknięcie** — opisy skilli są już po angielsku wszędzie; sprawdzić listę 4b (rdzeń) i
     pack-editorial-pl w archiwum („Tłumaczenie treści fabryki na angielski”) i odhaczyć albo dokończyć.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
@@ -75,6 +73,8 @@ Zasady (porządki 2026-12-12):
 
 ## Skreślone 2026-12-12 (rekomendacja; do przywrócenia słowem właściciela)
 
+- Migracja `mode_by` w starych zadaniach — decyzja właściciela 2026-12-12: fabryka była używana w jednym projekcie,
+  starych zadań do migracji nie ma.
 - Leniwe importy w hookach — sama pozycja mówiła „bez osobnej pracy” (zysk ~0,3% przebiegu).
 - Odrzucone uwagi recenzenta AI jako sygnał dla jego skilla — pokryte przez #508 (poprawki z przeglądu człowieka →
   scenariusze regresji recenzenta).
