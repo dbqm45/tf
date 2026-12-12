@@ -21,8 +21,7 @@ Rules that win over "doing more":
   several in one call. With `--auto` → a STOP block.
 - **Git questions:** the human approves each commit message, the push, the PR title (`--auto`: commit with your
   message, unasked): `references/git-questions.md`.
-- **In parallel:** independent calls in one response (Reads; `spec.md` + `plan.md`; `scope-reviewer` with
-  `run_state.py verify`, reused by `finish-slice`).
+- **In parallel:** independent calls in one response (Reads; `spec.md` + `plan.md`; `scope-reviewer` with `verify`).
 - **One action per command:** you do not chain commands with `;`, `&&` or a pipe, no `sed`, `>>` and heredoc —
   Claude Code rejects a compound command when unsupervised. You read with Read, write the plan with Write or Edit.
 
@@ -101,9 +100,8 @@ Every `AC-n` goes into a slice. `spec.md` changed after the plan → repeat `sta
 - Edge cases → `--park "<sprawa>"` of `plan` (repeat it; later ones: `run_state.py park <katalog> "<sprawa>"`).
 - **After writing `plan.md` (and `spec.md`) — one call:** `run_state.py plan <katalog> --weight <w> --rationale "<evidence>"
   [--slices N] [--flag <klucz> | --flag none --flag-reason "…"] [--park "<sprawa>"]… --base <gałąź domyślna> [--auto]`
-  records the approach, checks the spec (not light/quick), the flag, the parked items, the plan stage, whether a visual
-  check is worth it (`yes` → `references/visual-check.md`, `--visual`/`--no-visual`) and, without `--auto`, the wait
-  for consent. It stops at the first refusal. **Without `--auto`:** show its `Checkpoint`
+  records the approach and the plan stage, checks the spec, flag, parked items and a visual check (`yes` →
+  `references/visual-check.md`, `--visual`/`--no-visual`); a refusal stops it. **Without `--auto`:** show its `Checkpoint`
   and question (`references/checkpoint.md`); consent → `run_state.py approve <katalog>`. `--plan`: end here.
   **With `--auto`:** you go on; the plan goes into the PR description. Modes: `references/modes-and-stops.md`.
 
@@ -123,7 +121,7 @@ after a failed gate the next one (at most two).
    reruns), the scan (`security_scan.py`), the step states, the commit (body `Slice S<n>`, `Flag:` footer), the tick, the
    next slice. `GATE S<n>: FAIL` → fix, call it again (the next round); scan findings: `security/S<n>/feedback.md`; after 2
    attempts STOP, no commit. No scanner = FAIL (`references/security.md`); `close` runs the full suite.
-   Separately and footers: `references/verify-scope.md`.
+   Separately: `verify`, `security_scan.py scan --slice S<n>`, `run_state.py done`. Footers: `references/pdi-cuts.md`.
 5. **A gap the slice revealed** (error handling, empty input): in scope → a new `S<n>` in `plan.md`; out of
    scope → a deviation, a question (`--auto`: `parked.md`); never quietly in code.
 6. **Bigger than judged** (unexpected red tests, files outside the plan) → escalate now: `approach <katalog>
@@ -163,8 +161,8 @@ Done: <slices with commit SHAs> · Resume: from <S<n>>
 Needed from the human: <a decision / access / information>
 ```
 After a STOP: `run_state.py stage <katalog> needs --needs stop --code <kod> --reason "<powód>"`, then
-`run_report.py finish <katalog>` (not after `close`: it ran it). A code only from the list
-in `references/modes-and-stops.md` (e.g. `question`, `tests`, `permissions`; another one is refused).
+`run_report.py finish <katalog>` (not after `close`: it ran it). A code only from the list: `question`, `split`, `source`, `plan-approval`, `tests`, `scan`, `budget`,
+`environment`, `dependency`, `contract`, `permissions` (`references/modes-and-stops.md`).
 
 ## Example
 **Input:** `/tf-task "Jako magazynier chcę zaimportować listę produktów (CSV) i zobaczyć wiersze z błędem." --auto`
