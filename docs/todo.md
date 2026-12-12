@@ -12,8 +12,8 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-1. **Wzorce bazowe projektu i tryb kodu w `core-sweep`; granice architektury przy `tf onboard`** — wróciło
-    z „Odłożonych” 2026-12-12 (warunek: pusta lista); zakres do ustalenia przed planem (archiwum).
+1. **Tryb kodu w `core-sweep`** (część B wzorców bazowych) — co weszło od ostatniego przeglądu innym wzorcem niż
+    bazowy (`patterns`), z dowodem plik:linia i niezależnym sprawdzeniem; raport dla człowieka, bez poprawek.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 

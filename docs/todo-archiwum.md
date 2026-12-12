@@ -2883,6 +2883,9 @@ Brak:
   danej sprawy. `core-sweep` dostaje tryb kodu: co weszło od ostatniego przeglądu innym wzorcem niż bazowy, z
   dowodem (plik:linia, wzorzec bazowy) i niezależnym sprawdzeniem jak dziś; raport dla człowieka, bez poprawek.
   **Stan 2026-12-11:** `tf-task/references/repo-knowledge.md` każe zwiadowcy znaleźć plik-wzór na wycinek; brakuje wzorców bazowych konfigurowanych w projekcie i trybu kodu w `core-sweep` (dziś dokumentacja, reguły, twierdzenia).
+  Zrobione 2026-12-12 (część A): klucz `patterns` (sprawa → `file`, `when_paths`, `note`), `.tf/factory/patterns.py`
+  (`hint`, `check`); `run_state.py plan` wypisuje dopasowane wzorce, `tf init` otwiera nimi `repo-recipes`, `tf doctor`
+  ostrzega o brakującym pliku. Zostaje część B (tryb kodu w `core-sweep`) — pozycja w `docs/todo.md`.
 - [ ] **Jakość kodu w czasie jako miara** (Horthy, SlopCodeBench: modele bez nadzoru psują utrzymywalność przy
   kolejnych funkcjach). `metrics.py` mierzy cofnięcia, koszt i czas, nie strukturę. Tanie, deterministyczne sygnały
   na każdy scalony PR: przyrost dużych plików i duplikacji, nowe wyłączenia lintera, `any`/`ts-ignore` i ich

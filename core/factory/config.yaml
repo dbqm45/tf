@@ -520,6 +520,13 @@ feature_flags:
 specs:
   modules: {}
 
+# Baseline patterns chosen by the project (.tf/factory/patterns.py): for a concern, the file a change should follow.
+# `run_state.py plan` prints the pattern when the plan's files match `when_paths`; `tf init` opens repo-recipes with
+# them; `tf doctor` warns when a file is gone. Concern: lower-case letters, digits, '-'. E.g.:
+#   data-access: {file: src/db/OrderRepo.ts, when_paths: ["src/**/db/**", "**/*Repo.ts"], note: "one query per method"}
+#   errors: {file: src/lib/errors.ts, when_paths: ["src/**"], note: "typed errors, no bare throw"}
+patterns: {}
+
 # The read_gate hook (PreToolUse Read|Bash): a whole read of a text file longer than max_lines. warn — the read goes on and
 # the agent gets a hint (a range with offset/limit, Grep, the scout agent); deny — refused unless a range is given; off.
 read_gate:
