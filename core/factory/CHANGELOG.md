@@ -3,6 +3,11 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.25.0] — 2026-12-12
+### Added
+- **tf-work:** show whether each queued task qualifies in the drain dry run (#531)
+- **core:** proven regression tests, check proposals, intake grep (#530)
+
 ## [25.24.0] — 2026-12-12
 ### Added
 - **tf-task:** stop a plan that shares files with another task in progress (#529)
