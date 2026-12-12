@@ -39,6 +39,7 @@ no code is a command error. You choose the code that says **what is needed from 
 | `dependency` | a new dependency, the version cooldown (a package younger than 7 days), no cooldown settings | a decision about the dependency or adding the setting |
 | `contract` | a change of the public API, the data schema, a migration or a business decision that is not in the task | a decision; you do not choose the conservative option yourself |
 | `permissions` | an operation reserved for the human: production, publishing, a flag outside the test environment, merging a PR; in Auto a change in a gated area (a migration, permissions: `tf risk` owners) | performing the operation or explicit consent (a gated area: the owner's review, then `run_state.py area-approve <katalog> --by human:<id>`) |
+| `overlap` | `run_state.py plan` in Auto: the plan shares files with a task in progress in another worktree (parallel work, `tf work --drain --parallel`) | the human's order: wait for the other task and plan again, or `run_state.py overlap-approve <katalog> --by human:<id>` for parallel work |
 
 **A split the human chose** becomes dependent tasks, one per part, in the order the parts build on each other:
 `tf task start <KEY>-1 --title "<part 1>"`, then `tf task start <KEY>-2 --title "<part 2>" --after <KEY>-1` (a part that
