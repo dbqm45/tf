@@ -110,7 +110,7 @@ Every `AC-n` goes into a slice. `spec.md` changed after the plan → repeat `sta
 after a failed gate the next one (at most two).
 1. **A red test**: only the slice's criteria, through the public entry (TDD; `tdd_guard` guards the order).
    The test carries the criterion's id from the start (`test_ac1_…`, `# AC-1`); added later = an extra commit.
-2. **The smallest code** that turns it green, after the minimalism ladder (eng-design-principles: repo, stdlib,
+2. **The smallest code** that turns it green, after the minimalism ladder (eng-design-principles, pack-it: repo, stdlib,
    platform, a dependency we have, one line); a mechanical change → `quick-fixer`.
 3. **The scope review:** always `scope-reviewer` (not you, also with a small diff) gets the slice from the plan
    and the `git diff`. An **important** finding → `run_state.py finding <katalog> S<n> "<ustalenie>"`, `step <katalog> S<n>
