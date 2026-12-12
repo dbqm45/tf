@@ -55,6 +55,7 @@ tf — the team factory command: install, update, packs, health check (standard 
                               # takes it once the earlier parts are merged and closed
   tf task freeze <KEY> <file> --by human:<id> | reopen <KEY> <file> --by human:<id> --reason "<why>"
   tf status [--json] [--open] [--all] # open tasks (--all: closed ones too): stage, slices with current evidence, files to refresh, what waits for you;
+                              # age and idle days; --stalled [--stalled-days N]: only tasks without a trace for N days (default 3), with why;
                               # --open opens the live view in the browser: the local live server (updates on every
                               # state change), or the file .tf/runs/dashboard.html when live mode is off or cannot start
   tf spec new <KEY> | check <KEY> [--json]   # task specification (spec.md): template, readiness check

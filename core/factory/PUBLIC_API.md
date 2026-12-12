@@ -48,7 +48,8 @@ after the `needs` stage two more; the field `limit` in `current` of the file `ru
 S<n> --question`, `answer <directory> S<n> "<answer>" --by human:<id>`, `next <directory>`, `stage … --task`; the suffix
 `· after: S<n>` / `· after: none` in a `plan.md` slice row; `events.jsonl` in the task directory with the fields `at`, `type`, `slice`,
 `text`, `by`), the "waiting for you" list (`tf status [--json] [--open]`: the field `waiting` with entries `kind` = `plan` / `stop` / `slice`,
-`what`, `details`, `question`, `options`, `recommended`, `how`, `since`; the field `needs_at` in `run.json`; the same `waiting` field
+`what`, `details`, `question`, `options`, `recommended`, `how`, `since`; each row also `age_days`, `idle_days`, `stalled`
+— a reason or null; `tf status --stalled [--stalled-days N]`, default 3); the field `needs_at` in `run.json`; the same `waiting` field
 on the preview card), a pdi change cut task (`tf task start <CHG>-<TSK> --title … --change <CHG>
 --cut <TSK>`, the fields `change` and `cut` in `task.json`), the task list (`tf status`; the script no longer maintains the index in the file `docs/project/changes/INDEX.md`:
 an existing file becomes a fixed note), stop codes (`run_state.py stage <directory> needs --needs stop --code

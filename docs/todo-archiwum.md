@@ -2777,11 +2777,14 @@ paczkę (wyzwalacz scenariuszy z prawdziwych zadań, miary interwencji) i są do
 (nie do sprawdzenia).
 
 Brak:
-- [ ] **Wykrywanie zawieszonej pracy** (Builder.io, „watchdog”). Zadanie z otwartym PR bez dalszych zmian, przebieg
+- [x] **Wykrywanie zawieszonej pracy** (Builder.io, „watchdog”). Zadanie z otwartym PR bez dalszych zmian, przebieg
   zatrzymany bez następnego kroku, pytanie do człowieka bez odpowiedzi od N dni: `tf status` pokazuje wiek i
   bezczynność, a raport zbiera takie zadania. Dziś `task_state.py` zna stan, ale nie jego wiek. Najpierw sprawdzić,
   czy `run_state.py` zapisuje znaczniki czasu, z których da się to policzyć bez nowego zapisu.
   **Stan 2026-12-11:** są znaczniki czasu (`run_state.py` `updated_at`, `needs_at`, oś czasu; `task_state.py` „od” przy czekaniu na człowieka); brakuje wieku/bezczynności w `tf status`, raportu zawieszonych zadań i sprawdzenia otwartych PR bez ruchu.
+  Zrobione 2026-12-12: `tf status` pokazuje wiek i bezczynność, powód zawieszenia (czekanie na człowieka, etap PR,
+  przebieg bez następnego kroku, brak zmian) i `--stalled [--stalled-days N]` jako raport. PR na GitHubie nie jest
+  czytany (ruch liczony z zapisów fabryki).
 - [ ] **Usterka, która wraca po naprawie** (Builder.io, „lookback”). Zgłoszenie zamknięte poprawką, a potem ten sam
   objaw znowu: zadanie dostaje znacznik nawrotu, głębszą weryfikację (test odtwarzający z pierwszej poprawki, przegląd
   przyczyny) albo decyzję człowieka zamiast kolejnej szybkiej łatki. Retro liczy powtórzone błędy agenta, nie
