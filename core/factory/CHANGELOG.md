@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.26.0] — 2026-12-12
+### Added
+- **tf-risk:** add a how-to-read guide to the PR risk section (#533)
+
 ## [25.25.0] — 2026-12-12
 ### Added
 - **tf-work:** show whether each queued task qualifies in the drain dry run (#531)
