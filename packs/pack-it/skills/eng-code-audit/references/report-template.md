@@ -47,13 +47,20 @@ Priority = risk × reach ÷ cost (S = 1, M = 2, L = 4).
 ## Quick wins
 <!-- cost S with risk ≥ 2 -->
 
+## To verify (validation: one named fact missing, outside the ranking)
+<!-- finding · the missing fact · how to establish it -->
+
+## Rejected in validation
+<!-- finding · the sceptic's reason (e.g. a hardening note: another layer already blocks it) -->
+
 ## Hypotheses to check (without evidence, outside the ranking)
 
 ## Contradictions and decisions for the human
 <!-- who recommends what, the compromise, the proposed ADR -->
 
 ## What was not checked
-<!-- skipped dimensions, missing tools, modules outside the scope, environment limitations -->
+<!-- skipped dimensions, missing tools, modules outside the scope, environment limitations, the number of search
+     passes (one pass finds only part of what repeated passes find) -->
 
 ## Audit cost
 | Stage | Implementers | Models | Cost |

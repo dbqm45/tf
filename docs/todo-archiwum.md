@@ -2628,7 +2628,7 @@ konflikcie i to zostaje), zbierania zgłoszeń z Sentry/PostHog (sygnał z produ
 i incydenty AN2 w pdi) ani skilli wskazanych w filmach bez kontroli pochodzenia (standard bezpieczeństwa skilli, #480).
 
 Brak:
-- [ ] **`eng-code-audit`: niezależna walidacja ustaleń** (skill Cloudflare, adversarial validation). Dziś ustalenie
+- [x] **`eng-code-audit`: niezależna walidacja ustaleń** (skill Cloudflare, adversarial validation). Dziś ustalenie
   wymaga dowodu (plik:linia), ale potwierdza je ta sama sesja, która je znalazła. Do dodania:
   - faza walidacji: każde ustalenie bezpieczeństwa dostaje świeży subagent z zadaniem **obalenia** go; agent, który
     znalazł, nigdy nie potwierdza;
@@ -2642,6 +2642,7 @@ Brak:
   - katalog wyników wybiera człowiek albo konfiguracja, nigdy nazwa z audytowanego repo (w skillu Cloudflare otwarte
     zgłoszenie: wrogie repo steruje miejscem zapisu przez własną nazwę).
   **Stan 2026-12-11:** `eng-code-audit` (SKILL.md, sekcja dowodów) wymaga dowodu `plik:linia` i przenosi niedowiedzione do „Hipotez”; brakuje świeżego podagenta obalającego, trzech werdyktów, progu notatki o wzmocnieniu, liczby przejść, uruchamiania tylko w piaskownicy i zasady wyboru katalogu wyjścia.
+  **Zrobione 2026-12-12:** §4 krok 3 skilla i walidacja w `/code-audit` (werdykty, `isolation`, `passes`; testy W-15, W-21–W-25).
 - [x] **`sec-llm-security`: reguła granicy przy ocenie ustaleń.** Samo wstrzyknięcie promptu to nie ustalenie;
   ustaleniem jest dopiero przekroczenie realnej granicy w kodzie (wyciek danych, do których atakujący nie ma dostępu,
   albo użycie uprawnienia, którego nie ma). Do tego wprost: prompt ochronny nie jest granicą bezpieczeństwa. Skill

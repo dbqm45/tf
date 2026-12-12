@@ -4,15 +4,15 @@ export const meta = {
   phases: [
     { title: 'Inventory', detail: 'one cheap executor: stack, modules, hotspots, tools, available skills' },
     { title: 'Reviews', detail: 'one executor per dimension, in parallel' },
-    { title: 'Ranking', detail: 'duplicates, risk × reach ÷ cost, blockers, hypotheses — in code, without a model' },
+    { title: 'Ranking', detail: 'duplicates, risk × reach ÷ cost, blockers, hypotheses in code; a fresh sceptic per security finding' },
     { title: 'Report', detail: 'a file in docs/project/07-review/ per the skill\'s template' },
   ],
 }
 
 // Arguments (the human approves the scope in step 1 of the eng-code-audit skill, before anything runs):
 //   {date: 'YYYY-MM-DD', dimensions: [...], depth: 'quick'|'standard'|'full', limit: N, modules: [...],
-//    exclude: [...], executors: {dimension: 'agent-type'}}
-// limit = the most executor calls (reviews + verifications); the inventory and the report do not count.
+//    exclude: [...], executors: {dimension: 'agent-type'}, isolation: 'sandbox'|'container' (the sceptic may run the code)}
+// limit = the most executor calls (reviews + validations); the inventory and the report do not count.
 const DIMENSIONS = {
   architecture: { agent: 'architect', skills: ['arch-quality-attributes', 'eng-module-depth', 'ddd-connascence-analysis'] },
   security: { agent: 'security-reviewer', skills: ['sec-appsec-devsecops', 'be-auth-security', 'arch-threat-modeling'] },
@@ -131,24 +131,39 @@ const byScore = (x, y) => y.score - x.score || y.risk - x.risk
 let blockers = proven.filter(f => f.blocker).sort(byScore)
 let ranking = proven.filter(f => !f.blocker).sort(byScore)
 
-if (depth === 'full') {   // full: one sceptic per blocker and per top-10 finding, within the limit
-  const budgetLeft = Math.max(0, limit - reviewed.length)
-  const toCheck = [...blockers, ...ranking.slice(0, 10)]
-  if (toCheck.length > budgetLeft) log(`Verification: ${budgetLeft} of ${toCheck.length} findings (executor limit)`)
-  const checked = await parallel(toCheck.slice(0, budgetLeft).map(f => () => agent(
-    `Try to refute this audit finding by checking the code yourself: "${f.title}" (${f.file}:${f.line ?? '?'}). ` +
-    `Evidence: ${f.evidence.join(' | ')}. If the evidence does not hold up or is uncertain — refuted=true.`,
-    {
-      label: `verification:${f.file}:${f.line ?? ''}`, phase: 'Ranking', agentType: 'specialist',
-      schema: { type: 'object', properties: { refuted: { type: 'boolean' }, reason: { type: 'string' } }, required: ['refuted', 'reason'] },
-    }).then(v => ({ f, v }))))
-  for (const { f, v } of checked.filter(Boolean)) {
-    if (v && v.refuted) { f.refuted = v.reason; hypotheses.push(f) }
-  }
-  blockers = blockers.filter(f => !f.refuted)
-  ranking = ranking.filter(f => !f.refuted)
-  for (const f of toCheck.slice(budgetLeft)) f.unverified = true
+// Validation (review 2026-12-12, adversarial validation): a fresh sceptic — never the reviewer who found it — tries to
+// refute every security finding, and in full also the blockers and the top 10; within the executor limit.
+// Verdicts: confirmed (the full path from the entry to the effect) stays; to-verify (a named missing fact) and rejected
+// (with the reason) leave the ranking.
+const isolation = ['sandbox', 'container'].includes(a.isolation) ? a.isolation : null
+const toCheck = [...new Set([...blockers, ...ranking].filter(f => f.dimensions.includes('security'))
+  .concat(depth === 'full' ? [...blockers, ...ranking.slice(0, 10)] : []))]
+const budgetLeft = Math.max(0, limit - reviewed.length)
+if (toCheck.length > budgetLeft) log(`Validation: ${budgetLeft} of ${toCheck.length} findings (executor limit)`)
+const checked = await parallel(toCheck.slice(0, budgetLeft).map(f => () => agent(
+  `Try to refute this audit finding by checking the code yourself (you did not find it): "${f.title}" ` +
+  `(${f.file}:${f.line ?? '?'}). Evidence: ${f.evidence.join(' | ')}.\n` +
+  `Verdicts: "confirmed" only with the full path through the code from the entry (a request, input, a file) to the ` +
+  `effect; "to-verify" when one named fact is missing (give it in "missing"); "rejected" with the reason. A missing ` +
+  `good practice is not a vulnerability; when one layer already blocks the attack, the missing second layer is a ` +
+  `hardening note → "rejected" (say so in the reason).\n` +
+  (isolation ? `You may run the audited code only inside the isolation ${isolation} of this run.`
+    : `Do not run the audited code (no isolation): a finding that needs running it is "to-verify".`),
+  {
+    label: `verification:${f.file}:${f.line ?? ''}`, phase: 'Ranking', agentType: 'specialist',
+    schema: { type: 'object', properties: { verdict: { enum: ['confirmed', 'to-verify', 'rejected'] }, reason: { type: 'string' },
+      missing: { type: 'string' } }, required: ['verdict', 'reason'] },
+  }).then(v => ({ f, v }))))
+const toVerify = [], rejected = []
+for (const { f, v } of checked.filter(Boolean)) {
+  if (!v) continue
+  if (v.verdict === 'rejected') { f.rejected = v.reason; rejected.push(f) }
+  else if (v.verdict === 'to-verify') { f.missing = v.missing || v.reason; toVerify.push(f) }
+  else f.confirmed = v.reason
 }
+blockers = blockers.filter(f => !f.rejected && !f.missing)
+ranking = ranking.filter(f => !f.rejected && !f.missing)
+for (const f of toCheck.slice(budgetLeft)) f.unverified = true
 ranking.forEach((f, i) => { f.id = `A-${String(i + 1).padStart(2, '0')}` })
 blockers.forEach((f, i) => { f.id = `B-${String(i + 1).padStart(2, '0')}` })
 const quickWins = ranking.filter(f => f.cost === 'S' && f.risk >= 2).map(f => f.id)
@@ -156,11 +171,13 @@ log(`Findings: ${all.length} after merging, blockers ${blockers.length}, ranking
 
 phase('Report')
 const reportPath = `${dir}/${a.date}-code-audit.md`
-const data = { depth, dimensions: reviewed.map(d => d.key), inventory, blockers, ranking, quick_wins: quickWins, hypotheses, not_checked: notChecked }
+const data = { depth, passes: 1, dimensions: reviewed.map(d => d.key), inventory, blockers, ranking, quick_wins: quickWins,
+  hypotheses, to_verify: toVerify, rejected, not_checked: notChecked }
 const report = await agent(
   `Write the code audit report to ${reportPath} per references/report-template.md of the eng-code-audit skill ` +
-  `(section 5 of the skill: TL;DR, blockers, ranking and top 10, quick wins, "What was not checked", contradictions, cost). ` +
-  `The ranking, the blockers and the hypotheses are already computed — copy them without changing the order or the values. Audit cost: ` +
+  `(section 5 of the skill: TL;DR, blockers, ranking and top 10, quick wins, to verify, rejected in validation, ` +
+  `"What was not checked" with the number of passes, contradictions, cost). ` +
+  `The ranking, the blockers, the hypotheses and the validation verdicts are already computed — copy them without changing the order or the values. Audit cost: ` +
   `python3 .tf/factory/cost_report.py --days 1. At the end python3 .claude/skills/core-grounding/scripts/grounding_check.py ` +
   `${reportPath} and fix the errors. Return only the report's path.\nData:\n${JSON.stringify(data)}`,
   { label: 'report', phase: 'Report' })

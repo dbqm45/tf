@@ -54,9 +54,10 @@ def finding(**kw):
     return {**base, **kw}
 
 
-def scenario(depth="standard", limit=8, dims=("architecture", "security", "quality", "accessibility"), date="2026-10-21"):
+def scenario(depth="standard", limit=8, dims=("architecture", "security", "quality", "accessibility"), date="2026-10-21",
+             isolation=None):
     return {"args": {"date": date, "dimensions": list(dims), "depth": depth, "limit": limit, "modules": [],
-                     "exclude": ["vendor/"]},
+                     "exclude": ["vendor/"], **({"isolation": isolation} if isolation else {})},
             "replies": [
                 {"label": "inventory", "reply": INVENTORY},
                 {"label": "review:architecture", "reply": {"findings": [
@@ -70,7 +71,7 @@ def scenario(depth="standard", limit=8, dims=("architecture", "security", "quali
                 {"label": "review:quality", "reply": {"findings": [
                     finding(title="suspected dead code", risk=1, reach=1, cost="S")]}},
                 {"label": "report", "reply": "docs/project/07-review/2026-10-21-code-audit.md"},
-                {"contains": "Try to refute", "reply": {"refuted": False, "reason": "potwierdzone"}},
+                {"contains": "Try to refute", "reply": {"verdict": "confirmed", "reason": "full path checked"}},
             ]}
 
 
@@ -143,8 +144,36 @@ def main() -> int:
             check(res.get("report") == "docs/project/07-review/2026-10-21-code-audit.md"
                   and any("2026-10-21-code-audit.md" in c.get("prompt", "") for c in out.get("calls", [])
                           if c.get("label") == "report"), "W-14: the report to a file with the date")
-            check(not any("Try to refute" in c.get("prompt", "") for c in out.get("calls", [])),
-                  "W-15: standard without verification (full only)")
+            refute = [c for c in out.get("calls", []) if "Try to refute" in c.get("prompt", "")]
+            check(sorted(c.get("label") for c in refute) == ["verification:api/a.py:10", "verification:api/b.py:5"],
+                  f"W-15: standard — a fresh sceptic for every security finding only: {[c.get('label') for c in refute]}")
+            p0 = refute[0].get("prompt", "") if refute else ""
+            check("hardening" in p0 and "entry" in p0 and "Do not run the audited code" in p0,
+                  f"W-21: the sceptic's brief: the full path from the entry, a hardening note is not a finding, no running "
+                  f"the audited code without isolation: {p0[:400]}")
+            check(res.get("passes") == 1, f"W-22: the result says how many search passes there were: {res.get('passes')}")
+
+            sc = scenario()
+            sc["replies"].insert(0, {"contains": "(api/b.py:5)", "reply": {"verdict": "to-verify", "reason": "r",
+                                                                          "missing": "whether the gateway checks the owner"}})
+            sc["replies"].insert(0, {"contains": "(api/a.py:10)",
+                                     "reply": {"verdict": "rejected", "reason": "the schema validates it at api/s.py:3"}})
+            out = run_node(audit, sc, tmp)
+            res = out.get("result") or {}
+            tv = res.get("to_verify", [])
+            rj = res.get("rejected", [])
+            check([f.get("file") for f in tv] == ["api/b.py"] and "gateway" in str(tv[0].get("missing", ""))
+                  and not res.get("blockers"),
+                  f"W-23: to-verify leaves the blockers and the ranking, with the missing fact: {tv} {res.get('blockers')}")
+            check([f.get("file") for f in rj] == ["api/a.py"] and "api/s.py:3" in str(rj[0].get("rejected", ""))
+                  and all(r.get("file") != "api/a.py" for r in res.get("ranking", [])),
+                  f"W-24: rejected leaves the ranking, with the reason: {rj} {res.get('ranking')}")
+
+            sc = scenario(isolation="sandbox")
+            out = run_node(audit, sc, tmp)
+            p1 = next((c.get("prompt", "") for c in out.get("calls", []) if "Try to refute" in c.get("prompt", "")), "")
+            check("Do not run the audited code" not in p1 and "isolation sandbox" in p1,
+                  f"W-25: with isolation sandbox|container the sceptic may run the audited code there: {p1[-300:]}")
 
             out = run_node(audit, scenario(limit=2), tmp)
             res = out.get("result") or {}

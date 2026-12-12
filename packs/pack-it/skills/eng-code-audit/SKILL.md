@@ -4,7 +4,7 @@ description: Use for a full code audit (architecture, security, quality, law) �
 metadata:
   catalog: "Use for a full code audit in several dimensions at once (architecture, security, quality and debt, tests, accessibility, usability, compliance with EU law) — scope and budget approved up front, a cheap scan on the cheapest model, parallel reviews with one implementer per dimension, merging duplicates, a ranking risk × reach ÷ cost of the fix, a report with evidence and a list of what was not checked. Not for an audit of technical debt alone (eng-tech-debt-audit) or a review of a single PR (qa-change-review)."
   review: "2027-10-18"
-  keywords: "pełny audyt kodu, audyt aplikacji, przegląd całego kodu, audyt wielowymiarowy, audyt przed wdrożeniem, due diligence kodu, przejęcie projektu, audyt przed inwestycją, przeanalizuj cały kod, ocena jakości aplikacji, audyt bezpieczeństwa i dostępności, full code audit, application audit, review of the whole code, multi-dimensional audit, pre-deployment audit, code due diligence, project takeover, pre-investment audit, analyse the whole code, application quality assessment, security and accessibility audit"
+  keywords: "pełny audyt kodu, audyt aplikacji, przegląd całego kodu, audyt wielowymiarowy, audyt przed wdrożeniem, due diligence kodu, przejęcie projektu, audyt przed inwestycją, przeanalizuj cały kod, ocena jakości aplikacji, audyt bezpieczeństwa i dostępności, full code audit, application audit, review of the whole code, multi-dimensional audit, pre-deployment audit, code due diligence, project takeover, pre-investment audit, analyse the whole code, application quality assessment, security and accessibility audit, walidacja ustaleń, potwierdzić ustalenie audytu, obalić ustalenie, fałszywe alarmy w audycie, ten sam agent potwierdza, adversarial validation, refute a finding, false positives in an audit"
 ---
 
 # Full code audit
@@ -41,8 +41,10 @@ Show the human a proposal and wait for consent:
 **Running after consent:** the `/code-audit` workflow (`.claude/workflows/code-audit.js`) carries out stages 0–2
 and the report. The arguments are the approved scope: `{"date": "YYYY-MM-DD", "dimensions": ["architecture", "security",
 "quality", "tests", "accessibility", "usability", "performance", "legal"], "depth": "standard", "limit": 8,
-"modules": [], "exclude": ["vendor/"]}` (optionally `executors`: dimension → agent, e.g. a persona from the table).
+"modules": [], "exclude": ["vendor/"]}` (optionally `executors`: dimension → agent, e.g. a persona from the table;
+`isolation`: `sandbox` or `container` when the run has it — only then may a sceptic run the audited code).
 - The ranking, duplicates, blockers and hypotheses are computed by a script, without a model.
+- The validation (§4, step 3) runs in it: a sceptic per security finding, in `full` also per blocker and the top 10.
 - A dimension without installed skills and a dimension over the limit go to "What was not checked".
 - Implementers ask for consent to tools as usual; a longer run without questions needs `allow` rules.
 
@@ -72,24 +74,36 @@ Result: `docs/project/07-review/<date>-code-audit-inventory.md` — the stack, m
    (e.g. missing input validation is both security and quality). The number of dimensions that reported it is a signal, not a multiplier.
 2. **Evidence:** every finding has a file:line, a command output or a quote from a document. Without evidence you move the finding
    to the section "Hypotheses to check", outside the ranking.
-3. **Ranking:** priority = risk (4 critical / 3 high / 2 medium / 1 low) × reach (3 the whole system or
+3. **Validation — the finder never confirms.** Every security finding (in `full` also every blocker and the top 10)
+   goes to a fresh implementer whose task is to **refute** it, with the file, the evidence and nothing of the reviewer's
+   reasoning. Three verdicts:
+   - *confirmed* — the full path through the code from the entry (a request, an input, a file) to the effect;
+   - *to verify* — one named missing fact (e.g. "whether the gateway checks the owner"), outside the ranking;
+   - *rejected* — with the reason, outside the ranking.
+   A missing good practice is not a vulnerability; when one layer already blocks the attack, the missing second layer is a
+   hardening note, not a finding. The audited code runs only in a `sandbox` or `container` isolation (core-agent-security);
+   without it a finding that needs running stays *to verify*.
+4. **Ranking:** priority = risk (4 critical / 3 high / 2 medium / 1 low) × reach (3 the whole system or
    all users / 2 a module or a group / 1 a single place) ÷ cost of the fix (1 = S hours / 2 = M days / 4 = L weeks).
    Within the "quality and debt" dimension the order is already set by the eng-tech-debt-audit formula (with the change frequency).
-4. **Blockers outside the ranking:** a leak of data or a secret, an authorisation bypass, a legal obligation with a deadline —
+5. **Blockers outside the ranking:** a leak of data or a secret, an authorisation bypass, a legal obligation with a deadline —
    they go to the top regardless of the score and straight to the human.
-5. **Contradictions between implementers** (e.g. the architect wants to split a module, while security prefers one trust
+6. **Contradictions between implementers** (e.g. the architect wants to split a module, while security prefers one trust
    boundary) you show directly; the human decides, and a decision that is hard to reverse you record as an ADR.
-6. **Handover:** architecture → ADR (arch-architect-practice); refactoring → eng-refactor-planning; missing
+7. **Handover:** architecture → ADR (arch-architect-practice); refactoring → eng-refactor-planning; missing
    tests → qa-test-design; security fixes → sec-appsec-devsecops; law → arch-eu-product-law (map of obligations),
    arch-privacy-compliance (RODO, the Polish name of the GDPR).
-7. `python3 .claude/skills/core-grounding/scripts/grounding_check.py <report.md>` — the paths and references exist.
+8. `python3 .claude/skills/core-grounding/scripts/grounding_check.py <report.md>` — the paths and references exist.
 
 ## 5. Report
-The file `docs/project/07-review/<date>-code-audit.md` (core-project-record), the template in `references/report-template.md`:
+The file `docs/project/07-review/<date>-code-audit.md` (core-project-record; the output directory comes from the human or
+the configuration, never from a name found in the audited repository), the template in `references/report-template.md`:
 1. TL;DR (≤ 7 points) and blockers.
 2. The ranking (a table) and the top 10 with a change proposal (without carrying it out).
 3. Quick wins: cost S with a risk of at least medium.
-4. **What was not checked** — skipped dimensions, missing tools, modules outside the scope. Mandatory.
+4. **What was not checked** — skipped dimensions, missing tools, modules outside the scope, and how many search passes
+   there were (one pass finds only part of what repeated passes do). Mandatory. Validation results (*to verify*,
+   *rejected*) in their own sections, never in the ranking.
 5. Contradictions and decisions for the human.
 6. The audit cost against the budget (calls, models, the amount from `cost_report.py`).
 A repeat audit compares with the previous report: RESOLVED, NEW, CHANGED.
@@ -109,6 +123,8 @@ A repeat audit compares with the previous report: RESOLVED, NEW, CHANGED.
   secrets").
 - Stage 1: 6 implementers in one message, 41 findings; after merging 29 (12 duplicates, among others the same missing
   validation at api/orders.py:88 reported by security and quality).
+- Validation: 9 security findings to fresh sceptics — 6 confirmed, 2 to verify ("whether the gateway checks the token"),
+  1 rejected (a hardening note: the ORM already parametrises the query at api/orders.py:88).
 - Blocker: no check of the resource owner at api/invoices.py:41 (risk 4, reach 3, cost S → 12, but a blocker anyway).
 - Ranking: #2 missing labels in the payment form (app/checkout/form.tsx:23, 3 × 3 ÷ 1 = 9); #3 a cycle between
   the `billing` and `accounts` modules (3 × 2 ÷ 2 = 3).
@@ -119,6 +135,7 @@ A repeat audit compares with the previous report: RESOLVED, NEW, CHANGED.
 - [ ] stage 0 on the cheapest model; one inventory file for all the implementers
 - [ ] reviews in one message; each brief with a question, skills, a format and a limit of findings
 - [ ] duplicates merged; every finding with evidence, the rest in "Hypotheses"
+- [ ] security findings validated by a fresh sceptic; only *confirmed* in the ranking
 - [ ] ranking risk × reach ÷ cost; blockers separately and straight to the human
 - [ ] a "What was not checked" section and the cost against the budget in the report
 - [ ] `grounding_check.py` without errors; handovers to ADR, refactoring and tests named
