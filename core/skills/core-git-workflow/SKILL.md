@@ -82,7 +82,7 @@ Details and a session checklist: `references/parallel-worktrees.md`.
     co-author trailer: in a session a person drives, the author is that person's git `user.name`/`user.email` alone;
   - protected paths (`infra/`, auth, payments, `.github/workflows/`, `.claude/`) have owners in CODEOWNERS and are
     excluded from auto-merge; a green run proves nothing when the PR edits the workflow that produced it; `tf risk` rates
-    these paths high;
+    these paths high and names their CODEOWNERS; in Auto the loop stops for the owner's recorded consent;
   - scope stays with the task, out-of-scope edits are reverted (`scope-reviewer` agent);
   - AI-written infrastructure gets more gates, not fewer. Agent permissions in CI: core-agent-security.
 - **Protected acceptance tests** are enforced by settings, not by the prompt. CODEOWNERS only names reviewers; it binds with

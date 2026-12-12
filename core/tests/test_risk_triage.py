@@ -168,12 +168,37 @@ def main() -> int:
                 or "src/ui/a.tsx" in r.stdout:
             fails.append(f"R-rigor-4: the CLI names the area, proposes a property test and, without a library, edge "
                          f"cases: {r.stdout}{r.stderr}")
+        # R-owners (area gate, plan 2026-12-12): files of the gated categories (schema, auth by default) get their
+        # owners from CODEOWNERS (the last matching line wins); no owner → `unowned`
+        repo = repo_with(Path(t), "owners", {"db/migrations/001_add.sql": "ALTER TABLE x ADD y int;\n",
+                                       "src/auth/session.py": "def check(user):\n    return user.ok and user.active\n",
+                                       "src/payments/pay.py": "x = 1\n"})
+        write(repo, ".github/CODEOWNERS", "* @everyone\n/db/ @dba-team\n/db/migrations/ @dba-lead\n")
+        res = m.triage(repo, base="main", rules=m.load_rules(repo))
+        own = {o["file"]: o for o in res.get("owners", [])}
+        if own.get("db/migrations/001_add.sql", {}).get("owners") != ["@dba-lead"] \
+                or own.get("db/migrations/001_add.sql", {}).get("category") != "schema" \
+                or own.get("src/auth/session.py", {}).get("owners") != ["@everyone"] or "src/payments/pay.py" in own:
+            fails.append(f"R-owners-1: gated files with their owners, the last CODEOWNERS match wins, payments not "
+                         f"gated by default: {res.get('owners')}")
+        (repo / ".github" / "CODEOWNERS").write_text("/db/ @dba-team\n", encoding="utf-8")
+        res = m.triage(repo, base="main", rules=m.load_rules(repo))
+        if [o["file"] for o in res.get("owners", []) if not o["owners"]] != ["src/auth/session.py"]:
+            fails.append(f"R-owners-2: a gated file without an owner is listed as unowned: {res.get('owners')}")
+        md = m.to_markdown(res)
+        if "Area owners" not in md or "@dba-team" not in md or "no owner" not in md:
+            fails.append(f"R-owners-3: the PR section names the area owners and the unowned files: {md}")
+        rules = m.load_rules(repo)
+        rules["owner_gate"] = ["payments"]
+        res = m.triage(repo, base="main", rules=rules)
+        if [o["file"] for o in res.get("owners", [])] != ["src/payments/pay.py"]:
+            fails.append(f"R-owners-4: autonomy.triage.owner_gate chooses the gated categories: {res.get('owners')}")
     tf = (ENGINE / "tf.py").read_text(encoding="utf-8")
     if "tf risk" not in tf.split('"""')[1] or '"risk"' not in tf:
         fails.append("R-tf: tf risk w pomocy i dyspozycji launchera")
     for f in fails:
         print(f"✗ {f}")
-    total = 23
+    total = 27
     print(f"{'✓' if not fails else '✗'} change risk triage: {total - len(fails)}/{total}")
     return 1 if fails else 0
 

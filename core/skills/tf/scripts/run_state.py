@@ -40,6 +40,7 @@ and the dashboard generator. The state is written by the script, not the model �
   python3 .claude/skills/tf/scripts/run_state.py qa <run-directory> "<question>" "<the human's answer, verbatim>" --by human:<id>
   python3 .claude/skills/tf/scripts/run_state.py push <run-directory> --by human:<id> [--remote <name>]   # after "Yes, push"
   python3 .claude/skills/tf/scripts/run_state.py revert <run-directory> --by human:<id>   # back to before /tf-task
+  python3 .claude/skills/tf/scripts/run_state.py area-approve <run-directory> --by human:<id>   # consent to a gated area (Auto)
   python3 .claude/skills/tf/scripts/run_state.py next <katalog-przebiegu>
   python3 .claude/skills/tf/scripts/run_state.py convention <run-directory> "<rule>" --evidence <file:line>   # a standard candidate
   python3 .claude/skills/tf/scripts/run_state.py conventions [--all]        # candidates seen in 2+ tasks (--all: every one)
@@ -204,6 +205,7 @@ The state write serves the preview: an error of this script is not a reason for 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
@@ -3529,6 +3531,47 @@ def foreign_task_paths(run_dir: Path, project: Path, meta: dict, base: str | Non
     return [f"docs/project/changes/{k}/" for k in out]
 
 
+def gated_areas(project: Path, meta: dict, base: str | None) -> list[dict]:
+    """Files of the gated areas (`autonomy.triage.owner_gate`: schema, auth by default) that the task branch changes,
+    with their owners from CODEOWNERS (`tf risk`); empty without the engine's triage or when it fails."""
+    ref = base or ((meta.get("base") or {}).get("sha") if isinstance(meta.get("base"), dict) else None) or "main"
+    r = run_report.engine(project, "risk_triage.py", "--json", "--base", ref)
+    if r is None or r.returncode != 0:
+        return []
+    try:
+        return list(json.loads(r.stdout).get("owners") or [])
+    except (ValueError, AttributeError):
+        return []
+
+
+def area_fingerprint(areas: list[dict]) -> str:
+    return hashlib.sha256("\n".join(sorted(a["file"] for a in areas)).encode("utf-8")).hexdigest()
+
+
+def area_consent(meta: dict, areas: list[dict]) -> dict | None:
+    fp = area_fingerprint(areas)
+    return next((a for a in meta.get("area_approvals") or [] if isinstance(a, dict) and a.get("fingerprint") == fp), None)
+
+
+def cmd_area_approve(run_dir: Path, project: Path, by: str | None, base: str | None) -> int:
+    """The human's consent to the gated areas the task branch changes (a migration, permissions): recorded with the list
+    of files — a new file in the area needs a new consent. An `ask` rule in the settings: a human approves the call."""
+    meta = load(run_dir)
+    if meta is None:
+        return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
+    if not (by and HUMAN.fullmatch(by)):
+        return fail("the consent to a gated area is a human's: --by human:<id> (the area's owner or someone they named)")
+    areas = gated_areas(project, meta, base)
+    if not areas:
+        print("ℹ the task branch changes no gated area (tf risk: owner_gate) — nothing to approve")
+        return 0
+    meta.setdefault("area_approvals", []).append({"fingerprint": area_fingerprint(areas), "by": by,
+                                                  "at": now_iso(), "files": sorted(a["file"] for a in areas)})
+    write_run(run_dir, meta)
+    print(f"✓ consent to the gated areas recorded ({by}): " + ", ".join(sorted(a["file"] for a in areas)))
+    return 0
+
+
 def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = False) -> int:
     """§4 in one call (tf stress: ~7 model turns → 1): agreement with the plan, the artifact budget, the criteria trace,
     the pr stage, the PR description, a STOP when there is no remote, and the run report. A trace error stops it: fix the
@@ -3565,6 +3608,18 @@ def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = Fal
         cmd_stage(run_dir, "needs", "stop", why, None, False, None, project, code="permissions")
         print(f"✗ close: {why}\nSTOP — PR")
         return 2
+    areas = gated_areas(project, meta0, base)
+    if areas and task_field(run_dir, meta0, "mode") == "auto" and not area_consent(meta0, areas):
+        listing = "; ".join(f"{a['file']} ({a['category']}: {' '.join(a['owners']) or 'no owner in CODEOWNERS'})"
+                            for a in areas)
+        why = (f"the change touches gated areas and needs the owner's consent before the PR: {listing} — after the "
+               f"owner's review: run_state.py area-approve {run_dir.as_posix()} --by human:<id>")
+        cmd_stage(run_dir, "needs", "stop", why, None, False, None, project, code="permissions")
+        print(f"✗ close: {why}\nSTOP — PR")
+        return 2
+    if areas:
+        print("ℹ gated areas (the owner reviews the PR): " + "; ".join(
+            f"{a['file']} → {' '.join(a['owners']) or 'no owner in CODEOWNERS'}" for a in areas))
     if extra_gate(run_dir, project, "pr", base) != 0:
         print("✗ close: an extra step before the PR gate (loop.extra_steps) did not pass — fix it, then run `run_state.py "
               "close` again")
@@ -3806,6 +3861,10 @@ def main(argv: list[str]) -> int:
                     help="the human's --visual: force the visual check (as stage takes it)")
     pl.add_argument("--no-visual", dest="visual", action="store_const", const="off",
                     help="the human's --no-visual: no visual check")
+    aa = sub.add_parser("area-approve", help="a human's consent to the gated areas the branch changes (a migration, permissions)")
+    aa.add_argument("run_dir")
+    aa.add_argument("--by", default=None)
+    aa.add_argument("--base", default=None)
     cl = sub.add_parser("close", help="plan_drift + pr_budget + trace + stage pr + pr-body + finish in one call")
     cl.add_argument("run_dir")
     cl.add_argument("--base", default=None)
@@ -3920,6 +3979,8 @@ def main(argv: list[str]) -> int:
                         {"slices": args.slices, "test_strategy": args.test_strategy, "verify_scope": args.verify_scope,
                          "review": args.review}, args.by, args.flag, args.flag_reason, args.remove_by, args.park,
                         args.base, args.auto, args.plan_mode, args.visual)
+    if args.cmd == "area-approve":
+        return cmd_area_approve(Path(args.run_dir), project, args.by, args.base)
     if args.cmd == "close":
         return cmd_close(Path(args.run_dir), project, args.base, args.commit)
     if args.live and args.stop:
