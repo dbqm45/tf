@@ -12,8 +12,8 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-1. **`tf work --drain`: nakładanie się zakresów** zadań z kolejki i otwartych PR przed startem; razem z listą „czy
-    zadanie się nadaje” z `core-async-delegation` dla każdego zadania partii.
+1. **`tf work --drain --dry-run`: lista „czy zadanie się nadaje”** z `core-async-delegation` dla każdego zadania partii
+    (kryterium ukończenia, zakres plików, produkcja, sekrety, odwracalność; „nieznane”, gdy zadanie nie ma jeszcze planu).
 2. **Przewodnik czytania PR** — sekcja „Jak czytać” (kolejność plików, 2–3 miejsca do uważnego przejrzenia) obok
     wyniku `risk_triage.py`.
 3. **Pętla zewnętrzna dla drogich sprawdzeń** — opis w `tf-task`, które sprawdzenie raz na PR, które w każdej iteracji.

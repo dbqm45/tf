@@ -108,7 +108,8 @@ A stop (STOP) always has one of eleven reasons — the script accepts no other �
 missing information (`question`), a task to split (`split`), missing content of or access to the issue (`source`), the
 plan waiting for approval (`plan-approval`), tests red after two attempts (`tests`), the security scan (`scan`), the
 budget exceeded (`budget`), an unprepared repository (`environment`), a decision about a dependency (`dependency`),
-a contract change or a business decision (`contract`), an operation reserved for you (`permissions`).
+a contract change or a business decision (`contract`), an operation reserved for you (`permissions`), a plan that
+shares files with another task in progress, where you decide the order (`overlap`).
 
 You get every stop in the same shape: **what happened**, **what is needed**, **one question** with 2–3
 options (each with its consequence and one recommendation) and what the factory will do after your answer. The same is

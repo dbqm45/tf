@@ -161,8 +161,8 @@ Done: <slices with commit SHAs> · Resume: from <S<n>>
 Needed from the human: <a decision / access / information>
 ```
 After a STOP: `run_state.py stage <katalog> needs --needs stop --code <kod> --reason "<powód>"`, then
-`run_report.py finish <katalog>` (not after `close`: it ran it). A code only from the list: `question`, `split`, `source`, `plan-approval`, `tests`, `scan`, `budget`,
-`environment`, `dependency`, `contract`, `permissions` (`references/modes-and-stops.md`).
+`run_report.py finish <katalog>` (not after `close`). A code only from the list: `question`, `split`, `source`, `plan-approval`, `tests`, `scan`, `budget`,
+`environment`, `dependency`, `contract`, `permissions`, `overlap` (`references/modes-and-stops.md`).
 
 ## Example
 **Input:** `/tf-task "Jako magazynier chcę zaimportować listę produktów (CSV) i zobaczyć wiersze z błędem." --auto`

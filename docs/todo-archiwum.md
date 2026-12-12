@@ -2759,10 +2759,14 @@ Brak:
 - [ ] **Odrzucone uwagi recenzenta AI jako sygnał dla jego skilla** (Warp, „skill loop”). Gdy człowiek odrzuca albo
   poprawia komentarze przeglądu AI, retro zbiera to jako kandydata do zmiany skilla recenzenta (przez scenariusze
   ewaluacji i bramkę, jak każdą zmianę skilla).
-- [ ] **`tf work --drain`: sprawdzenie nakładania się zakresów przed startem** (film „all skills”: przed zadaniem
+- [x] **`tf work --drain`: sprawdzenie nakładania się zakresów przed startem** (film „all skills”: przed zadaniem
   przejrzeć pliki zmieniane w otwartych PR). Dwa zadania z kolejki albo zadanie i otwarty PR na tych samych plikach
   dają konflikt dopiero przy scalaniu; przy nakładaniu się kolejność albo pytanie do człowieka. Najpierw sprawdzić,
   czy plan zadania podaje pliki na tyle wcześnie, by to porównać.
+  Sprawdzone 2026-12-12: nie — zadanie w Auto trafia do kolejki na etapie intake, plan pisze dopiero pętla. Zrobione
+  (decyzja człowieka: sprawdzenie przy zapisie planu): `run_state.py plan` porównuje pliki planu z planami zadań
+  w toku w innych worktree; w Auto STOP `overlap` do decyzji o kolejności albo `overlap-approve --by human:<id>`.
+  Otwarte PR bez worktree nie są porównywane. Lista „czy zadanie się nadaje” — osobna pozycja w `docs/todo.md`.
 
 Czwarta paczka (zapisane 2026-12-05): „AI-Native SDLC Playbook”, „Build an agentic software factory deep dive”
 (Builder.io), „Building a Software Factory Full Course” (Ross Mike; ta sama treść co film „all skills” z trzeciej

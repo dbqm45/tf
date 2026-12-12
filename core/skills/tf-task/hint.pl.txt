@@ -159,7 +159,7 @@ Potrzebne od człowieka: <decyzja / dostęp / informacja>
 ```
 Po STOP: `run_state.py stage <katalog> needs --needs stop --code <kod> --reason "<powód>"`, potem i tak
 `run_report.py finish`. Kod tylko z listy: `question`, `split`, `source`, `plan-approval`, `tests`, `scan`, `budget`,
-`environment`, `dependency`, `contract`, `permissions` (`references/modes-and-stops.md`).
+`environment`, `dependency`, `contract`, `permissions`, `overlap` (`references/modes-and-stops.md`).
 
 ## Przykład
 **Wejście:** `/tf-task "Jako księgowa chcę zaimportować plik faktur (CSV) i zobaczyć pozycje z błędem." --auto`
