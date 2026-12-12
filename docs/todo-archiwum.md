@@ -2759,10 +2759,14 @@ Brak:
 - [ ] **Odrzucone uwagi recenzenta AI jako sygnał dla jego skilla** (Warp, „skill loop”). Gdy człowiek odrzuca albo
   poprawia komentarze przeglądu AI, retro zbiera to jako kandydata do zmiany skilla recenzenta (przez scenariusze
   ewaluacji i bramkę, jak każdą zmianę skilla).
-- [ ] **`tf work --drain`: sprawdzenie nakładania się zakresów przed startem** (film „all skills”: przed zadaniem
+- [x] **`tf work --drain`: sprawdzenie nakładania się zakresów przed startem** (film „all skills”: przed zadaniem
   przejrzeć pliki zmieniane w otwartych PR). Dwa zadania z kolejki albo zadanie i otwarty PR na tych samych plikach
   dają konflikt dopiero przy scalaniu; przy nakładaniu się kolejność albo pytanie do człowieka. Najpierw sprawdzić,
   czy plan zadania podaje pliki na tyle wcześnie, by to porównać.
+  Sprawdzone 2026-12-12: nie — zadanie w Auto trafia do kolejki na etapie intake, plan pisze dopiero pętla. Zrobione
+  (decyzja człowieka: sprawdzenie przy zapisie planu): `run_state.py plan` porównuje pliki planu z planami zadań
+  w toku w innych worktree; w Auto STOP `overlap` do decyzji o kolejności albo `overlap-approve --by human:<id>`.
+  Otwarte PR bez worktree nie są porównywane. Lista „czy zadanie się nadaje” — osobna pozycja w `docs/todo.md`.
 
 Czwarta paczka (zapisane 2026-12-05): „AI-Native SDLC Playbook”, „Build an agentic software factory deep dive”
 (Builder.io), „Building a Software Factory Full Course” (Ross Mike; ta sama treść co film „all skills” z trzeciej
@@ -2777,11 +2781,14 @@ paczkę (wyzwalacz scenariuszy z prawdziwych zadań, miary interwencji) i są do
 (nie do sprawdzenia).
 
 Brak:
-- [ ] **Wykrywanie zawieszonej pracy** (Builder.io, „watchdog”). Zadanie z otwartym PR bez dalszych zmian, przebieg
+- [x] **Wykrywanie zawieszonej pracy** (Builder.io, „watchdog”). Zadanie z otwartym PR bez dalszych zmian, przebieg
   zatrzymany bez następnego kroku, pytanie do człowieka bez odpowiedzi od N dni: `tf status` pokazuje wiek i
   bezczynność, a raport zbiera takie zadania. Dziś `task_state.py` zna stan, ale nie jego wiek. Najpierw sprawdzić,
   czy `run_state.py` zapisuje znaczniki czasu, z których da się to policzyć bez nowego zapisu.
   **Stan 2026-12-11:** są znaczniki czasu (`run_state.py` `updated_at`, `needs_at`, oś czasu; `task_state.py` „od” przy czekaniu na człowieka); brakuje wieku/bezczynności w `tf status`, raportu zawieszonych zadań i sprawdzenia otwartych PR bez ruchu.
+  Zrobione 2026-12-12: `tf status` pokazuje wiek i bezczynność, powód zawieszenia (czekanie na człowieka, etap PR,
+  przebieg bez następnego kroku, brak zmian) i `--stalled [--stalled-days N]` jako raport. PR na GitHubie nie jest
+  czytany (ruch liczony z zapisów fabryki).
 - [ ] **Usterka, która wraca po naprawie** (Builder.io, „lookback”). Zgłoszenie zamknięte poprawką, a potem ten sam
   objaw znowu: zadanie dostaje znacznik nawrotu, głębszą weryfikację (test odtwarzający z pierwszej poprawki, przegląd
   przyczyny) albo decyzję człowieka zamiast kolejnej szybkiej łatki. Retro liczy powtórzone błędy agenta, nie
@@ -2833,12 +2840,17 @@ Brak:
   Opcjonalnie (show-me, UML; szósta paczka): diagram tego, co się zmieniło (moduły, przepływ), z szablonów
   `tf-design/references/diagrams.md`, gdy zmiana dotyka więcej niż jednego modułu.
   **Stan 2026-12-11:** `run_state.py` wstawia do opisu PR sekcję `risk_triage.py --md`; brakuje sekcji „Jak czytać” z kolejnością plików i miejscami do uważnego przejrzenia oraz opcjonalnego diagramu.
-- [ ] **Powiadomienie o STOP z treścią** (cmux: „Claude is waiting for your input” bez kontekstu nic nie mówi). Przy
+- [x] **Powiadomienie o STOP z treścią** (cmux: „Claude is waiting for your input” bez kontekstu nic nie mówi). Przy
   nienadzorowanym `--drain` STOP dociera jako klucz zadania, powód i to, czego potrzeba od człowieka, jednym kanałem
   wybranym przez człowieka. Najpierw sprawdzić, co dziś wysyła `run_state.py`.
-- [ ] **Wznowienie kolejki po resecie limitu** (Orca: zużycie limitu i czas resetu). `tf work` przerywa kolejkę na
+  Zrobione 2026-12-12: `tf work` wypisuje `⏸ STOP <KEY>` (co, powód, czego potrzeba, pytanie, co potem), zapisuje `stop`
+  w dzienniku, `--drain` kończy listą „waiting for you”, a kanał człowieka to zmienna `TF_WORK_NOTIFY` (polecenie,
+  treść na stdin; nie z konfiguracji repozytorium).
+- [x] **Wznowienie kolejki po resecie limitu** (Orca: zużycie limitu i czas resetu). `tf work` przerywa kolejkę na
   limicie konta, ale nie zapisuje godziny resetu (gdy komunikat ją podaje) i nie umie wznowić po niej
   (`--resume-after-reset`, z tym samym `--max-total-usd`).
+  Zrobione 2026-12-12: limit konta zapisuje `.tf/work-limit.json` z godziną resetu (gdy komunikat ją podaje) i ustawieniami
+  kolejki; `tf work --drain --resume-after-reset [--max-wait-hours N]` czeka do resetu i wznawia z resztą limitu całości.
 
 Szósta paczka (zapisane 2026-12-05): „State of Software Factories / Slop Bench” (Dexter Horthy), „What It Actually
 Takes to Build a Software Factory” (Tereza Tížková, Factory), „Watch this before you build your first software

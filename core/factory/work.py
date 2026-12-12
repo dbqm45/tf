@@ -5,12 +5,16 @@ the result is a `story/<key>` branch with a PR or a STOP block in the task's wor
 
   tf work --once --budget <USD> [--key <KEY>] [--base <branch>] [--dry-run]
   tf work --drain --budget <USD> [--parallel N] [--max-total-usd <USD>] [--base <branch>] [--dry-run]
+  tf work --drain --resume-after-reset [--max-wait-hours N] [--budget <USD>] [--parallel N] [--dry-run]
   tf work --prs --budget <USD> [--key <KEY>] [--dry-run]      tf work --prs --reset --key <KEY>
 
 `--drain` takes the queue until it is empty: up to N tasks at a time (`--parallel`, default 1, at most 8), each run exactly
 as `--once --key <KEY>` (its own worktree, lock, limits and journal entries) on its own slot. It stops starting runs when the spend of this
 drain plus the next run's limit would pass `--max-total-usd`, when a run reports the account's usage limit, or after 3
 failed runs in a row; runs already going finish. At the end: one summary (done, STOPs, failures, cost, time).
+The account's limit is recorded in `.tf/work-limit.json` with its reset time when the message gives one (`…|<epoch>`,
+`resets 3pm (Europe/Warsaw)`) and the drain's settings; `--drain --resume-after-reset` waits until then (+2 min, at most
+`--max-wait-hours`, default 12) and drains with those settings and the rest of the whole-drain limit.
 
 Slots: each run has a slot (0 for `--once`, 0…N-1 in a drain, given back when the run ends). The agent, `work.setup` and
 `work.teardown` get `TF_SLOT`, `TF_PORT_BASE` (= `work.port_base` + slot × `work.port_step`, default 20000 and 100: the
@@ -42,6 +46,10 @@ and not from a human is taken only when its author (`origin.authors` in task.jso
 --from-tracker`) is in `work.trusted_authors` or it has a label from `work.trusted_labels` (case-insensitive); empty lists
 take none, and an issue the script did not read has an unknown author. Not filtered: the human's `tf task mode <KEY> auto`
 or `tf task start … --mode auto`, a pdi cut and a local `T-<date>-…` task.
+A run that ends waiting for a human (`run.json` of the worktree at `needs`): `⏸ STOP <KEY>` with the reason, what is
+needed and the question (the loop's `stop_messages.json`), the `stop` field of the `end` entry, a "waiting for you" list in
+the drain's summary, and the text sent by the human's channel `TF_WORK_NOTIFY` (a command in their environment, split like
+a shell line, without a shell; the text on stdin; never from config.yaml — it would arrive with someone else's PR).
 Exit code: 0 — run finished, 2 — refusal, 3 — no task to take, other — the agent's code.
 Agent: `claude -p "/tf-task <KEY> --auto --budget <USD>" --max-budget-usd <USD> --permission-mode <mode, default acceptEdits>
 --permission-prompts none --output-format json --strict-mcp-config`, only with allowed environment variables; before the start
@@ -71,7 +79,7 @@ import sys
 import math
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 os.environ.setdefault("PYTHONUTF8", "1")
@@ -470,6 +478,64 @@ def agent_env() -> dict:
     return {k: v for k, v in os.environ.items() if k in allow or k.startswith(ENV_PREFIXES)}
 
 
+NOTIFY_ENV = "TF_WORK_NOTIFY"   # the human's channel for a STOP: a command in their environment, never from the repository
+
+
+def stop_summary(wt: Path, key: str) -> dict | None:
+    """What the run waits for after the agent ended (`run.json` of the worktree at the `needs` stage), with the loop's
+    message for the human (`stop_messages.json`): code, what, reason, need, question, recommended, then; None — no STOP."""
+    try:
+        run = json.loads((wt / ".tf" / "runs" / key / "run.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(run, dict) or run.get("stage") != "needs":
+        return None
+    if run.get("needs") == "plan":
+        return {"code": "plan-approval", "what": "the plan waits for your consent", "reason": None,
+                "need": f"review docs/project/changes/{key}/plan.md", "question": "Do you approve the plan?",
+                "recommended": None, "then": f"tf task approve {key} plan.md --by human:<id> (in the worktree)"}
+    msg = {}
+    try:
+        spec = importlib.util.spec_from_file_location("tf_task_state_work", Path(__file__).resolve().with_name("task_state.py"))
+        ts = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ts)
+        msg = ts.stop_message(wt, run.get("stop_code")) or {}
+    except Exception:  # noqa: BLE001 — without the messages the code and the reason still go out
+        msg = {}
+    rec = next((o.get("opcja") for o in msg.get("opcje") or [] if isinstance(o, dict) and o.get("rekomendowana")), None)
+    return {"code": run.get("stop_code") or "unknown", "what": msg.get("co") or f"the run stopped ({run.get('stop_code') or 'no code'})",
+            "reason": clean(run.get("stop_text"), 600) if run.get("stop_text") else None, "need": msg.get("potrzeba"),
+            "question": msg.get("question"), "recommended": rec, "then": msg.get("potem")}
+
+
+def stop_text(key: str, stop: dict, worktree: str) -> str:
+    lines = [f"tf: STOP {key} — {stop['what']}"]
+    lines += [f"Reason: {stop['reason']}"] if stop.get("reason") else []
+    lines += [f"Needed from you: {stop['need']}"] if stop.get("need") else []
+    if stop.get("question"):
+        lines.append(f"Question: {stop['question']}" + (f" (recommended: {stop['recommended']})" if stop.get("recommended") else ""))
+    lines += [f"Then: {stop['then']}"] if stop.get("then") else []
+    lines.append(f"Worktree: {worktree} (tf status there)")
+    return "\n".join(lines)
+
+
+def notify(key: str, stop: dict, text: str) -> str:
+    """Sends the STOP by the human's channel (`TF_WORK_NOTIFY`: a command, split like a shell line, run without a shell;
+    the text on stdin, TF_NOTIFY_KEY and TF_NOTIFY_CODE in its environment). "" — sent or no channel; else a warning."""
+    value = (os.environ.get(NOTIFY_ENV) or "").strip()
+    if not value:
+        return ""
+    try:
+        argv = shlex.split(value)
+        proc = subprocess.run(argv, input=text, text=True, encoding="utf-8", errors="replace", capture_output=True,
+                              timeout=30, env={**os.environ, "TF_NOTIFY_KEY": key, "TF_NOTIFY_CODE": str(stop.get("code"))})
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        return f"{NOTIFY_ENV}: the STOP of {key} was not sent ({clean(e, 120)})"
+    if proc.returncode != 0:
+        return f"{NOTIFY_ENV}: the STOP of {key} was not sent (exit code {proc.returncode}: {clean(proc.stderr or proc.stdout, 160)})"
+    return ""
+
+
 def slot_settings(cfg: dict) -> tuple[dict | None, str]:
     """Ports and setup/teardown commands from the `work` section, checked; (settings, "") or (None, the reason)."""
     base, step = cfg.get("port_base"), cfg.get("port_step")
@@ -850,14 +916,21 @@ def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | No
             if changed:
                 print(f"⚠ {k}: control files in your copy of the project (outside the worktree) changed during the run: "
                       f"{', '.join(changed[:12])}. Review them before the next session (git diff)")
+            stop = stop_summary(wt, k)
             entry = {"key": k, "event": "end", "run": run_id, "started": started, "ended": now(), "exit": code,
                      "stage": after.get("stage"), "worktree": wt.relative_to(root).as_posix(),
                      "cost_usd": cost if cost is not None else float(budget),
                      "cost_source": "claude" if cost is not None else "estimate",
-                     **pr_fields, **({"root_changed": changed[:50]} if changed else {})}
+                     **pr_fields, **({"root_changed": changed[:50]} if changed else {}), **({"stop": stop} if stop else {})}
             write_log(root, entry)
             shown = (f"cost {cost:.2f} USD (reported by Claude Code)" if cost is not None else
                      f"cost up to {budget} USD (estimate: the run's limit — Claude Code reported no total_cost_usd)")
+            if stop:
+                text = stop_text(k, stop, entry["worktree"])
+                print("⏸ " + text.replace("\n", "\n  "))
+                warn = notify(k, stop, text)
+                if warn:
+                    print(f"⚠ {warn}")
             print(f"{'✓' if code == 0 else '✗'} {k}: exit code {code}, stage {after.get('stage') or '?'}, {shown}. Result in "
                   f"{entry['worktree']} (tf status in the worktree). A human does the merge")
             return code
@@ -875,6 +948,42 @@ def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | No
 
 
 USAGE_LIMIT = re.compile(r"(?i)hit your [\w -]*limit|usage limit|rate limit (?:reached|exceeded)")
+LIMIT_FILE = Path(".tf") / "work-limit.json"   # the account's limit hit by a drain: when it resets and the drain's settings
+RESET_EPOCH = re.compile(r"\|(\d{10})\b")
+RESET_CLOCK = re.compile(r"(?i)\bresets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s*\(([^)]+)\))?")
+
+
+def reset_time(text: str, at: datetime | None = None) -> datetime | None:
+    """When the account's limit resets, from the CLI's message: `…|<epoch>` or `resets 3pm`, `resets 3:30pm (Europe/Warsaw)`,
+    `resets 14:00 (UTC)` (without a zone: the system's; a time already past: the next day). None — not given or not
+    understood. [unverified] the message's wording changes between CLI versions."""
+    at = at or datetime.now(timezone.utc)
+    m = RESET_EPOCH.search(text or "")
+    if m:
+        return datetime.fromtimestamp(int(m.group(1)), timezone.utc)
+    m = RESET_CLOCK.search(text or "")
+    if not m:
+        return None
+    hour, minute, half, zone = int(m.group(1)), int(m.group(2) or 0), (m.group(3) or "").lower(), m.group(4)
+    if half:
+        if not 1 <= hour <= 12:
+            return None
+        hour = hour % 12 + (12 if half == "pm" else 0)
+    if hour > 23 or minute > 59:
+        return None
+    if zone:
+        try:
+            from zoneinfo import ZoneInfo
+            tz = ZoneInfo(zone.strip())
+        except Exception:  # noqa: BLE001 — an unknown zone: the time is not understood
+            return None
+    else:
+        tz = datetime.now().astimezone().tzinfo
+    local = at.astimezone(tz)
+    when = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if when <= local:
+        when = when + timedelta(days=1)
+    return when.astimezone(timezone.utc)
 MAX_PARALLEL = 8
 FAILS_IN_A_ROW = 3
 
@@ -894,6 +1003,61 @@ def run_cost(root: Path, key: str, since: str) -> float:
         if e.get("key") == key and e.get("event") == "end" and str(e.get("ended") or "") >= since:
             total += float(money(e.get("cost_usd")) or 0.0)
     return total
+
+
+def resume_after_reset(root: Path, budget_arg: str | None, base: str | None, parallel: int | None,
+                       max_total: float | None, max_wait_h: float, dry: bool) -> int:
+    """`--drain --resume-after-reset`: waits for the recorded reset of the account's limit (+ a margin) and drains the queue
+    with the recorded settings (the command line's `--budget`, `--parallel`, `--base` and `--max-total-usd` win); the
+    whole-drain limit is what was left of it."""
+    f = root / LIMIT_FILE
+    try:
+        rec = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        print(f"✗ no recorded account limit ({LIMIT_FILE.as_posix()}): a drain records it when a run hits the limit")
+        return 2
+    reset = None
+    try:
+        reset = datetime.fromisoformat(str(rec.get("reset_at"))) if rec.get("reset_at") else None
+    except ValueError:
+        reset = None
+    if reset is None:
+        print(f"✗ the reset time is unknown (the message: {clean(rec.get('message'), 160) or '—'}) — start the drain "
+              "yourself after the reset: tf work --drain --budget <USD>")
+        return 2
+    if reset.tzinfo is None:
+        reset = reset.replace(tzinfo=timezone.utc)
+    try:
+        margin = float(os.environ.get("TF_WORK_RESET_MARGIN_S", "120"))
+    except ValueError:
+        margin = 120.0
+    wait_s = (reset - datetime.now(timezone.utc)).total_seconds() + margin
+    if wait_s > max_wait_h * 3600:
+        print(f"✗ the limit resets {reset.astimezone().strftime('%Y-%m-%d %H:%M %Z')}, more than {max_wait_h:g} h from now "
+              "(--max-wait-hours) — run it closer to the reset")
+        return 2
+    budget = budget_arg if budget_arg is not None else rec.get("budget")
+    left = None
+    if max_total is None and isinstance(rec.get("max_total"), (int, float)):
+        left = round(float(rec["max_total"]) - float(rec.get("spent") or 0), 4)
+        if left <= 0:
+            print(f"✗ the drain's limit {rec['max_total']:g} USD was already spent — give a new one: --max-total-usd <USD>")
+            return 2
+    if dry:
+        print(f"• would wait {max(0, wait_s) / 60:.0f} min (until the reset {reset.astimezone().strftime('%H:%M %Z')}) and "
+              "drain the queue")
+        return run_drain(root, budget, base or rec.get("base"), parallel or int(rec.get("parallel") or 1),
+                         max_total if max_total is not None else left, True)
+    if wait_s > 0:
+        print(f"• waiting until {(reset.astimezone() + timedelta(seconds=margin)).strftime('%Y-%m-%d %H:%M:%S %Z')} "
+              "(the account's limit resets), then the drain resumes", flush=True)
+        time.sleep(wait_s)
+    try:
+        f.unlink()
+    except OSError:
+        pass
+    return run_drain(root, budget, base or rec.get("base"), parallel or int(rec.get("parallel") or 1),
+                     max_total if max_total is not None else left, False)
 
 
 def run_drain(root: Path, budget_arg: str | None, base: str | None, parallel: int, max_total: float | None,
@@ -941,7 +1105,10 @@ def run_drain(root: Path, budget_arg: str | None, base: str | None, parallel: in
         (logdir / f"{key}.log").write_bytes(out.encode("utf-8"))
         last = next((ln for ln in reversed(out.splitlines()) if ln.startswith(("✓", "✗", "•"))), "")
         return {"key": key, "slot": slot, "exit": proc.returncode, "s": round(time.monotonic() - t), "line": last,
-                "cost": run_cost(root, key, started), "limit": bool(USAGE_LIMIT.search(out))}
+                "cost": run_cost(root, key, started), "limit": bool(USAGE_LIMIT.search(out)),
+                "limit_line": next((ln for ln in out.splitlines() if USAGE_LIMIT.search(ln)), ""),
+                "stop": stop_summary(root / WORKTREES / key, key),
+                "notify_warn": next((ln[2:] for ln in out.splitlines() if ln.startswith(f"⚠ {NOTIFY_ENV}:")), "")}
 
     def next_key() -> tuple[str, int] | None:
         with lock:
@@ -986,18 +1153,47 @@ def run_drain(root: Path, budget_arg: str | None, base: str | None, parallel: in
                     state["fails"] = 0 if r["exit"] in (0, 3) else state["fails"] + 1
                     if r["limit"] and not state["stop"]:
                         state["stop"] = f"{r['key']}: the account's usage limit — the next runs would fail at once"
+                        state["limit"] = r
                     elif state["fails"] >= FAILS_IN_A_ROW and not state["stop"]:
                         state["stop"] = f"{FAILS_IN_A_ROW} failed runs in a row — the cause is probably not in one task"
     ran = [r for r in done if r["exit"] != 3]
     ok = [r for r in ran if r["exit"] == 0]
     total = sum(r["cost"] for r in done)
     secs = round(time.monotonic() - t0)
+    reset = None
+    if state.get("limit"):
+        hit = state["limit"]
+        reset = reset_time(hit.get("limit_line") or "")
+        try:
+            (root / LIMIT_FILE).write_text(json.dumps({
+                "at": now(), "key": hit["key"], "reset_at": reset.isoformat() if reset else None,
+                "message": clean(hit.get("limit_line"), 200), "budget": budget, "parallel": parallel,
+                "max_total": max_total, "spent": round(state["spent"], 4), "base": base}, ensure_ascii=False, indent=1) + "\n",
+                encoding="utf-8")
+        except OSError:
+            pass
     write_log(root, {"event": "drain", "started": started, "ended": now(), "parallel": parallel, "runs": len(ran),
-                     "ok": len(ok), "cost_usd": round(total, 4), "stopped": state["stop"] or None})
+                     "ok": len(ok), "cost_usd": round(total, 4), "stopped": state["stop"] or None,
+                     **({"reset_at": reset.isoformat()} if reset else {})})
     print(f"\n{'✓' if ran and len(ok) == len(ran) else '•'} drain: {len(ran)} run(s), {len(ok)} finished, "
           f"{len(ran) - len(ok)} with an error; cost {total:.2f} USD; {secs // 60} min {secs % 60} s"
           + (f"\n  stopped: {state['stop']}" if state["stop"] else "\n  the queue is empty")
           + "\n  each task's result: tf status in its worktree (.tf/worktrees/<KEY>); a human does the merge")
+    if state.get("limit"):
+        print(f"  the account's limit resets {reset.astimezone().strftime('%Y-%m-%d %H:%M %Z')} — resume then: "
+              "tf work --drain --resume-after-reset" if reset else
+              "  the limit's reset time is unknown (the message gave none) — start the drain again after the reset")
+    stops = [r for r in done if r.get("stop")]
+    if stops:
+        print(f"  waiting for you ({len(stops)}):")
+        for r in stops:
+            st = r["stop"]
+            print(f"    {r['key']}: {st['what']}" + (f" — {st['reason']}" if st.get("reason") else "")
+                  + (f" | {st['question']}" if st.get("question") else ""))
+            if r.get("notify_warn"):
+                print(f"      ⚠ {r['notify_warn']}")
+        if not (os.environ.get(NOTIFY_ENV) or "").strip():
+            print(f"  (a STOP can be sent to you: set {NOTIFY_ENV} to a command that reads the message on stdin)")
     if not ran:
         return 3
     return 0 if len(ok) == len(ran) else 1
@@ -1260,7 +1456,10 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--drain", action="store_true", help="take the queue until it is empty")
     ap.add_argument("--prs", action="store_true", help="one round per task whose open PR has something new")
     ap.add_argument("--reset", action="store_true", help="with --prs --key: resume a stopped PR watch")
-    ap.add_argument("--parallel", type=int, default=1, help="with --drain: runs at a time (1–8)")
+    ap.add_argument("--parallel", type=int, default=None, help="with --drain: runs at a time (1–8, default 1)")
+    ap.add_argument("--resume-after-reset", action="store_true",
+                    help="with --drain: wait for the recorded reset of the account's limit, then drain")
+    ap.add_argument("--max-wait-hours", type=float, default=12, help="with --resume-after-reset: the longest wait")
     ap.add_argument("--max-total-usd", type=float, default=None, help="with --drain: the limit of the whole drain")
     ap.add_argument("--key", default=None)
     ap.add_argument("--budget", default=None)
@@ -1270,8 +1469,11 @@ def main(argv: list[str]) -> int:
     args = ap.parse_args(argv[1:])
     if args.prs:
         return run_prs(Path.cwd(), args.key, args.budget, args.dry_run, args.reset)
+    if args.drain and not args.once and not args.key and args.resume_after_reset:
+        return resume_after_reset(Path.cwd(), args.budget, args.base, args.parallel, args.max_total_usd,
+                                  args.max_wait_hours, args.dry_run)
     if args.drain and not args.once and not args.key:
-        return run_drain(Path.cwd(), args.budget, args.base, args.parallel, args.max_total_usd, args.dry_run)
+        return run_drain(Path.cwd(), args.budget, args.base, args.parallel or 1, args.max_total_usd, args.dry_run)
     if not args.once:
         print("✗ usage: tf work --once --budget <USD> [--key <KEY>] [--base <branch>] [--dry-run]\n"
               "       tf work --drain --budget <USD> [--parallel N] [--max-total-usd <USD>] [--base <branch>] [--dry-run]\n"

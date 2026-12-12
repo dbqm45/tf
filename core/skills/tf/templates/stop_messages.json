@@ -213,5 +213,22 @@
       }
     ],
     "potem": "After the step is performed the factory closes the task with a report."
+  },
+  "overlap": {
+    "co": "Another task that is being worked on right now changes the same files, so the two changes would collide when merged.",
+    "potrzeba": "A decision about the order — the shared files and the other task are listed below.",
+    "question": "Which task should go first?",
+    "opcje": [
+      {
+        "opcja": "Wait for the other task",
+        "skutek": "this task pauses; after the other one is merged the factory plans it again on top of it",
+        "rekomendowana": true
+      },
+      {
+        "opcja": "Work on both at once",
+        "skutek": "both go on; whoever merges second resolves the collision, and your consent is recorded"
+      }
+    ],
+    "potem": "After your decision the factory continues from the plan."
   }
 }

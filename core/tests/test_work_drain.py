@@ -160,6 +160,94 @@ def main() -> int:
             took = time.monotonic() - t0
         check(took < 2, f"D-17: a mutex left by a crashed run (older than the stale limit) is taken over: {took:.1f} s")
 
+    # D-18..21 (plan 2026-12-12): a STOP of a queued task reaches the human with its content, by their channel
+    with tempfile.TemporaryDirectory() as t:
+        base = Path(t)
+        notify, sent = base / "notify.py", base / "sent.jsonl"
+        notify.write_text("import json, os, sys\nwith open(sys.argv[1], 'a', encoding='utf-8') as f:\n"
+                          "    f.write(json.dumps({'text': sys.stdin.read(), 'key': os.environ.get('TF_NOTIFY_KEY'),"
+                          " 'code': os.environ.get('TF_NOTIFY_CODE')}) + '\\n')\n", encoding="utf-8")
+        q5 = wo.project(base, "q5")
+        for i in (1, 2):
+            wo.task(q5, "", "start", f"S-{i}", "--title", f"Stop {i}", "--mode", "auto")
+        r = wo.work(q5, "--drain", "--budget", "1", TF_FAKE_STOP="which currency should the limit use?",
+                    TF_WORK_NOTIFY=f"{sys.executable} {notify} {sent}")
+        msgs = [json.loads(x) for x in sent.read_text(encoding="utf-8").splitlines()] if sent.is_file() else []
+        check(r.returncode == 0 and sorted(m.get("key") for m in msgs) == ["S-1", "S-2"]
+              and all(m.get("code") == "question" and "which currency should the limit use?" in m["text"]
+                      and "missing information" in m["text"] and "Answers to the questions" in m["text"]
+                      and m["key"] in m["text"] for m in msgs),
+              f"D-18: each STOP is sent with the key, the reason and what is needed: {msgs} {r.stdout[-600:]}{r.stderr[-300:]}")
+        ends = [e for e in wo.log(q5) if e.get("event") == "end"]
+        tail = r.stdout.split("drain:")[-1]
+        check("waiting for you" in tail and "S-1" in tail and "S-2" in tail
+              and all((e.get("stop") or {}).get("code") == "question" for e in ends) and len(ends) == 2,
+              f"D-19: the drain summary lists the STOPs; the journal keeps them: {r.stdout[-700:]} {ends}")
+        q6 = wo.project(base, "q6")
+        wo.task(q6, "", "start", "S-3", "--title", "Stop 3", "--mode", "auto")
+        r = wo.work(q6, "--drain", "--budget", "1", TF_FAKE_STOP="a reason",
+                    TF_WORK_NOTIFY=f"{sys.executable} {base / 'missing.py'}")
+        check(r.returncode == 0 and "TF_WORK_NOTIFY" in r.stdout and "waiting for you" in r.stdout,
+              f"D-20: a failing channel is a warning; the drain goes on: {r.returncode} {r.stdout[-600:]}")
+        q7 = wo.project(base, "q7")
+        wo.task(q7, "", "start", "S-4", "--title", "Stop 4", "--mode", "auto")
+        before = sent.read_text(encoding="utf-8") if sent.is_file() else ""
+        (q7 / ".tf" / "config").mkdir(parents=True, exist_ok=True)
+        (q7 / ".tf" / "config" / "config.yaml").write_text(f"work:\n  notify: \"{sys.executable} {notify} {sent}\"\n",
+                                                          encoding="utf-8")
+        r = wo.work(q7, "--drain", "--budget", "1", TF_FAKE_STOP="a reason")
+        after = sent.read_text(encoding="utf-8") if sent.is_file() else ""
+        check(r.returncode == 0 and before == after and "S-4" in r.stdout.split("drain:")[-1],
+              f"D-21: no channel without the human's variable (not from the repository's config): {r.stdout[-500:]}")
+
+    # D-22..27 (plan 2026-12-12): the reset time of the account's limit is recorded; the drain resumes after it
+    from datetime import datetime, timedelta, timezone
+    noon = datetime(2026, 12, 12, 10, 0, tzinfo=timezone.utc)
+    rt = lambda text: work.reset_time(text, noon)
+    check(rt("Claude AI usage limit reached|1765555200") == datetime.fromtimestamp(1765555200, timezone.utc)
+          and rt("You've hit your 5-hour limit · resets 3pm (UTC)") == noon.replace(hour=15)
+          and rt("5-hour limit reached ∙ resets 2am (UTC)") == noon.replace(hour=2) + timedelta(days=1)
+          and rt("You've hit your limit · resets 3:30pm (Europe/Warsaw)") == noon.replace(hour=14, minute=30)
+          and rt("usage limit reached, resets 14:00 (UTC)") == noon.replace(hour=14)
+          and rt("You've hit your limit") is None and rt("resets 3pm (Mars/Base)") is None,
+          f"D-22: the reset time from the limit message: {[rt(x) for x in ('resets 3pm (UTC)', 'resets 2am (UTC)')]}")
+    with tempfile.TemporaryDirectory() as t:
+        base = Path(t)
+        q8 = wo.project(base, "q8")
+        for i in range(1, 4):
+            wo.task(q8, "", "start", f"R-{i}", "--title", f"Reset {i}", "--mode", "auto")
+        fake = base / "fake_agent.py"
+        original = fake.read_text(encoding="utf-8")
+        fake.write_text(original.replace("raise SystemExit",
+                                         "print(\"You've hit your 5-hour limit · resets 3pm (UTC)\")\nraise SystemExit"),
+                        encoding="utf-8")
+        r = wo.work(q8, "--drain", "--budget", "1", "--max-total-usd", "9")   # no cost JSON: the run's limit is the spend
+        fake.write_text(original, encoding="utf-8")
+        limf = q8 / ".tf" / "work-limit.json"
+        lim = json.loads(limf.read_text(encoding="utf-8")) if limf.is_file() else {}
+        check(lim.get("reset_at") and lim.get("budget") == "1" and lim.get("max_total") == 9 and abs(lim.get("spent", 0) - 1) < 1e-6
+              and lim.get("key") == "R-1" and "--resume-after-reset" in r.stdout and "resets" in r.stdout,
+              f"D-23: the limit is recorded with its reset time and the drain's settings: {lim} {r.stdout[-500:]}")
+        none = wo.project(base, "q9")
+        r = wo.work(none, "--drain", "--resume-after-reset")
+        check(r.returncode == 2 and "no recorded" in r.stdout, f"D-24: nothing to resume → refusal: {r.stdout}")
+        limf.write_text(json.dumps({**lim, "reset_at": None}), encoding="utf-8")
+        r = wo.work(q8, "--drain", "--resume-after-reset")
+        check(r.returncode == 2 and "unknown" in r.stdout, f"D-25: an unknown reset time → refusal: {r.stdout}")
+        far = (datetime.now(timezone.utc) + timedelta(hours=20)).isoformat()
+        limf.write_text(json.dumps({**lim, "reset_at": far}), encoding="utf-8")
+        r = wo.work(q8, "--drain", "--resume-after-reset")
+        check(r.returncode == 2 and "--max-wait-hours" in r.stdout, f"D-26: a reset too far away → refusal: {r.stdout}")
+        soon = (datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat()
+        limf.write_text(json.dumps({**lim, "reset_at": soon}), encoding="utf-8")
+        before = len(wo.agent_calls(q8))
+        r = wo.work(q8, "--drain", "--resume-after-reset", TF_WORK_RESET_MARGIN_S="0", TF_FAKE_COST="1")
+        calls = wo.agent_calls(q8)[before:]
+        check(r.returncode == 0 and len(calls) == 2 and "waiting until" in r.stdout and "8 USD in total" in r.stdout
+              and "limit 1 USD per run" in r.stdout and not limf.exists(),
+              f"D-27: after the reset the drain resumes with the recorded settings and the rest of its limit: "
+              f"{r.returncode} {len(calls)} {r.stdout[-700:]}")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} drain tests")

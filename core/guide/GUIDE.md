@@ -235,7 +235,10 @@ the project: when the task's branch has any of them different (e.g. after someon
 change), the run does not start and you get a list of files. The agent loads no MCP servers (`--strict-mcp-config`) and
 gets only the system's, the proxy's and Claude's authentication environment variables; a GitHub or cloud token you pass
 consciously in your environment: `TF_WORK_ENV_ALLOW=GITHUB_TOKEN tf work --once …` (configuration from the repository
-will not extend this list; without a token the loop stops before pushing the branch with a clear message). When the
+will not extend this list; without a token the loop stops before pushing the branch with a clear message). A task that
+stops for you (a question, a consent) shows in the output as `⏸ STOP <KEY>` with the reason and what is needed, and the
+drain's summary lists them; to get it elsewhere, set `TF_WORK_NOTIFY` in your environment to a command that reads the
+message on stdin (e.g. `TF_WORK_NOTIFY="ntfy publish my-topic"` or a script of yours). When the
 steering files in your copy of the project change during the run, you get a warning with a list. What these locks by
 nature do not cover: the loop runs the project's tests and build scripts from the task's branch (that is its job), and
 the agent sees the files of your home directory. Full isolation means running `tf work` in a container or a separate

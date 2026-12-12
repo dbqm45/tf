@@ -467,6 +467,49 @@ def main() -> int:
         check((g / "src" / "calc.py").read_text() == fixed and "restored" in r.stdout and not bk.exists(),
               f"RP-9: a backup left by a killed run is restored first: {r.stdout}{r.stderr}")
 
+    # stalled work (plan 2026-12-12): age, idle time and the reason, from the recorded timestamps only
+    with tempfile.TemporaryDirectory() as tmp:
+        c = Path(tmp)
+        import datetime as dt
+        ago = lambda days: (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days, hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        for key in ("PROJ-1", "PROJ-2", "PROJ-3", "PROJ-4"):
+            run(c, "start", key, "--title", f"Task {key}")
+        def edit(key, **fields):
+            f = c / CHANGES / key / "task.json"
+            f.write_text(json.dumps({**json.loads(f.read_text(encoding="utf-8")), **fields}), encoding="utf-8")
+        def put_run(key, **meta):
+            d = c / ".tf" / "runs" / key
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "run.json").write_text(json.dumps({"key": key, **meta}), encoding="utf-8")
+        edit("PROJ-1", created=ago(10), updated=ago(5))          # waits for the human for 4 days
+        put_run("PROJ-1", stage="needs", needs="stop", stop_code="question", needs_at=ago(4), updated_at=ago(4))
+        edit("PROJ-2", created=ago(8), updated=ago(6), stage="pr")  # the PR stage, no trace for 6 days
+        put_run("PROJ-2", stage="pr", updated_at=ago(6), timeline=[{"at": ago(7), "stage": "pr"}])
+        edit("PROJ-4", created=ago(9), updated=ago(9))           # a run stopped without a next step
+        put_run("PROJ-4", stage="slices", updated_at=ago(5))
+        r = run(c, "list", "--json")
+        try:
+            rows = {x["key"]: x for x in json.loads(r.stdout)}
+        except (ValueError, KeyError, TypeError):
+            rows = {}
+        a, b, f3, f4 = (rows.get(k, {}) for k in ("PROJ-1", "PROJ-2", "PROJ-3", "PROJ-4"))
+        check(a.get("age_days") == 10 and a.get("idle_days") == 4 and "waiting for you" in str(a.get("stalled"))
+              and b.get("idle_days") == 6 and "PR" in str(b.get("stalled"))
+              and f3.get("idle_days") == 0 and f3.get("stalled") is None
+              and "without a next step" in str(f4.get("stalled")),
+              f"TS-64: list --json gives age, idle time and the stalled reason: {r.stdout[:900]}")
+        r = run(c, "list")
+        line = next((ln for ln in r.stdout.splitlines() if ln.startswith("PROJ-1")), "")
+        check("age 10d" in line and "idle 4d" in line and "⚠ stalled: waiting for you 4 days" in r.stdout
+              and "stalled: 3 (tf status --stalled)" in r.stdout,
+              f"TS-65: the list shows age, idle time, the reason and the count: {r.stdout}")
+        r = run(c, "list", "--stalled")
+        keys = {ln.split()[0] for ln in r.stdout.splitlines() if ln.startswith("PROJ-")}
+        check(r.returncode == 0 and keys == {"PROJ-1", "PROJ-2", "PROJ-4"},
+              f"TS-66: --stalled is the report of stalled tasks only: {r.stdout}")
+        r = run(c, "list", "--stalled", "--stalled-days", "7")
+        check(r.returncode == 0 and "No stalled tasks" in r.stdout and "PROJ-" not in r.stdout,
+              f"TS-67: the threshold is an option: {r.stdout}")
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} task state tests")

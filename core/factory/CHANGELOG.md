@@ -3,6 +3,22 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.23.0] — 2026-12-12
+### Added
+- **tf-work:** record the account limit's reset and resume the drain after it (#528)
+
+## [25.22.0] — 2026-12-12
+### Added
+- **tf-work:** send a queued task's STOP with its content to the human's channel (#527)
+
+## [25.21.0] — 2026-12-12
+### Added
+- **tf-status:** task age, idle time and a stalled-work report (#526)
+
+## [25.20.0] — 2026-12-12
+### Added
+- **hooks:** show the pdi assumption guardian queue at session start (#525)
+
 ## [25.19.0] — 2026-12-12
 ### Added
 - **tf-task:** record a human takeover and count it in tf metrics (#524)

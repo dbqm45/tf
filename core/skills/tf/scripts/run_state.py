@@ -41,6 +41,7 @@ and the dashboard generator. The state is written by the script, not the model �
   python3 .claude/skills/tf/scripts/run_state.py push <run-directory> --by human:<id> [--remote <name>]   # after "Yes, push"
   python3 .claude/skills/tf/scripts/run_state.py revert <run-directory> --by human:<id>   # back to before /tf-task
   python3 .claude/skills/tf/scripts/run_state.py area-approve <run-directory> --by human:<id>   # consent to a gated area (Auto)
+  python3 .claude/skills/tf/scripts/run_state.py overlap-approve <run-directory> --by human:<id>   # parallel work on shared files (Auto)
   python3 .claude/skills/tf/scripts/run_state.py takeover <run-directory> --by human:<id> [--reason "…"]   # the human finishes it by hand
   python3 .claude/skills/tf/scripts/run_state.py next <katalog-przebiegu>
   python3 .claude/skills/tf/scripts/run_state.py convention <run-directory> "<rule>" --evidence <file:line>   # a standard candidate
@@ -243,6 +244,7 @@ STOP_CODES = {
     "dependency": "a new dependency or the version cooldown needs a decision",
     "contract": "a contract change or a business decision (a public API, a data schema, a migration)",
     "permissions": "an operation reserved for the human (production, publishing, a flag outside the test environment)",
+    "overlap": "another task in progress (another worktree) plans the same files — the human decides the order",
 }
 TASK_STAGE = {"intake": "intake", "plan": "plan", "slices": "implementation", "pr": "pr"}   # the run's stage → the task's stage
 TASK_ORDER = ("intake", "spec", "plan", "implementation", "review", "pr", "deploy", "closed")
@@ -3347,6 +3349,7 @@ def cmd_plan(run_dir: Path, project: Path, weight: str | None, rationale: str, f
     for item in parks or []:
         steps.append(("park", lambda item=item: cmd_park(run_dir, item, project)))
     steps.append(("plan.md", lambda: plan_file_refusal(run_dir, project)))
+    steps.append(("shared files", lambda: overlap_gate(run_dir, project, auto)))
     steps.append(("extra steps", lambda: extra_gate(run_dir, project, "plan", base)))
     steps.append(("stage plan", lambda: cmd_stage(run_dir, "plan", None, None, None, auto, None, project,
                                                    plan_mode=plan_mode, visual=visual)))
@@ -3684,6 +3687,102 @@ def area_consent(meta: dict, areas: list[dict]) -> dict | None:
     return next((a for a in meta.get("area_approvals") or [] if isinstance(a, dict) and a.get("fingerprint") == fp), None)
 
 
+def _covers(a: str, b: str) -> bool:
+    """The same path, or one is a directory holding the other (`src/` covers `src/a.py`)."""
+    a, b = a.strip().strip("/"), b.strip().strip("/")
+    return bool(a and b) and (a == b or b.startswith(a + "/") or a.startswith(b + "/"))
+
+
+def other_plans(project: Path, own_key: str | None) -> list[dict]:
+    """The plans of the tasks in progress in the repository's other worktrees (`git worktree list`): a run that is not
+    done and its plan.md's files. The main checkout counts too; this worktree does not."""
+    r = subprocess.run(["git", "-C", str(project), "worktree", "list", "--porcelain"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=60)
+    if r.returncode != 0:
+        return []
+    here = project.resolve()
+    out = []
+    for ln in r.stdout.splitlines():
+        if not ln.startswith("worktree "):
+            continue
+        w = Path(ln[len("worktree "):].strip())
+        try:
+            if w.resolve() == here:
+                continue
+        except OSError:
+            continue
+        for f in sorted((w / ".tf" / "runs").glob("*/run.json")):
+            try:
+                m = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(m, dict) or not m.get("key") or m["key"] == own_key or m.get("stage") == "done" \
+                    or m.get("takeover"):
+                continue
+            files = plan_slice_files(checkpoint.read(w / str(m.get("task_dir") or "") / "plan.md"))
+            if files:
+                out.append({"key": m["key"], "worktree": w.as_posix(), "files": files})
+    return out
+
+
+def plan_overlaps(project: Path, meta: dict, run_dir: Path) -> list[dict]:
+    """The files this run's plan shares with the plans of other tasks in progress: [{file, key, other, worktree}]."""
+    mine = plan_slice_files(checkpoint.read(run_report.docs_dir(run_dir, meta) / "plan.md"))
+    out = []
+    for o in other_plans(project, meta.get("key")) if mine else []:
+        for f in mine:
+            hit = next((g for g in o["files"] if _covers(f, g)), None)
+            if hit:
+                out.append({"file": f, "key": o["key"], "other": hit, "worktree": o["worktree"]})
+    return out
+
+
+def overlap_fingerprint(hits: list[dict]) -> str:
+    return hashlib.sha256("\n".join(sorted(f"{h['key']}:{h['file']}" for h in hits)).encode("utf-8")).hexdigest()
+
+
+def overlap_gate(run_dir: Path, project: Path, auto: bool) -> int:
+    """At the plan: the files shared with other tasks in progress. In Auto a STOP `overlap` until a human decides the order
+    or records `overlap-approve` for exactly these files; without Auto a warning before the plan consent."""
+    meta = load(run_dir) or {}
+    hits = plan_overlaps(project, meta, run_dir)
+    if not hits:
+        return 0
+    listing = "; ".join(f"{h['file']} ↔ {h['key']} ({h['other']})" for h in hits)
+    fp = overlap_fingerprint(hits)
+    if any(isinstance(a, dict) and a.get("fingerprint") == fp for a in meta.get("overlap_approvals") or []):
+        print(f"ℹ files shared with other tasks in progress, the human agreed to parallel work: {listing}")
+        return 0
+    if not auto:
+        print(f"⚠ files shared with other tasks in progress: {listing} — merging both PRs will conflict; decide the order "
+              "at the plan consent (wait for the other task, or go on in parallel)")
+        return 0
+    why = (f"the plan shares files with other tasks in progress: {listing} — merging both would conflict. The human "
+           f"decides the order; to go on in parallel: run_state.py overlap-approve {run_dir.as_posix()} --by human:<id>")
+    cmd_stage(run_dir, "needs", "stop", why, None, False, None, project, code="overlap")
+    print(f"✗ plan: {why}\nSTOP — overlap")
+    return 2
+
+
+def cmd_overlap_approve(run_dir: Path, project: Path, by: str | None) -> int:
+    """The human's consent to parallel work on files another task in progress plans too: bound to these files and tasks
+    — a new shared file needs a new consent. An `ask` rule in the settings."""
+    meta = load(run_dir)
+    if meta is None:
+        return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
+    if not (by and HUMAN.fullmatch(by)):
+        return fail("the order of parallel tasks is the human's decision: --by human:<id>")
+    hits = plan_overlaps(project, meta, run_dir)
+    if not hits:
+        print("ℹ the plan shares no file with another task in progress — nothing to approve")
+        return 0
+    meta.setdefault("overlap_approvals", []).append({"fingerprint": overlap_fingerprint(hits), "by": by, "at": now_iso(),
+                                                     "files": sorted({f"{h['key']}:{h['file']}" for h in hits})})
+    write_run(run_dir, meta)
+    print(f"✓ parallel work on shared files recorded ({by}): " + ", ".join(sorted({f"{h['file']} ↔ {h['key']}" for h in hits})))
+    return 0
+
+
 def cmd_area_approve(run_dir: Path, project: Path, by: str | None, base: str | None) -> int:
     """The human's consent to the gated areas the task branch changes (a migration, permissions): recorded with the list
     of files — a new file in the area needs a new consent. An `ask` rule in the settings: a human approves the call."""
@@ -3997,6 +4096,9 @@ def main(argv: list[str]) -> int:
                     help="the human's --visual: force the visual check (as stage takes it)")
     pl.add_argument("--no-visual", dest="visual", action="store_const", const="off",
                     help="the human's --no-visual: no visual check")
+    oa = sub.add_parser("overlap-approve", help="a human's consent to parallel work on files another task in progress plans")
+    oa.add_argument("run_dir")
+    oa.add_argument("--by", default=None)
     aa = sub.add_parser("area-approve", help="a human's consent to the gated areas the branch changes (a migration, permissions)")
     aa.add_argument("run_dir")
     aa.add_argument("--by", default=None)
@@ -4117,6 +4219,8 @@ def main(argv: list[str]) -> int:
                         {"slices": args.slices, "test_strategy": args.test_strategy, "verify_scope": args.verify_scope,
                          "review": args.review}, args.by, args.flag, args.flag_reason, args.remove_by, args.park,
                         args.base, args.auto, args.plan_mode, args.visual)
+    if args.cmd == "overlap-approve":
+        return cmd_overlap_approve(Path(args.run_dir), project, args.by)
     if args.cmd == "area-approve":
         return cmd_area_approve(Path(args.run_dir), project, args.by, args.base)
     if args.cmd == "close":

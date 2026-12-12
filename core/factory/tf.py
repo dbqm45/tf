@@ -55,6 +55,7 @@ tf — the team factory command: install, update, packs, health check (standard 
                               # takes it once the earlier parts are merged and closed
   tf task freeze <KEY> <file> --by human:<id> | reopen <KEY> <file> --by human:<id> --reason "<why>"
   tf status [--json] [--open] [--all] # open tasks (--all: closed ones too): stage, slices with current evidence, files to refresh, what waits for you;
+                              # age and idle days; --stalled [--stalled-days N]: only tasks without a trace for N days (default 3), with why;
                               # --open opens the live view in the browser: the local live server (updates on every
                               # state change), or the file .tf/runs/dashboard.html when live mode is off or cannot start
   tf spec new <KEY> | check <KEY> [--json]   # task specification (spec.md): template, readiness check
@@ -84,6 +85,8 @@ tf — the team factory command: install, update, packs, health check (standard 
   tf work --drain --budget <USD> [--parallel N] [--max-total-usd <USD>] [--dry-run]
                               # the queue until it is empty, N runs at a time; stops at the drain's limit, the account's
                               # usage limit or 3 failed runs in a row; one summary at the end
+  tf work --drain --resume-after-reset [--max-wait-hours N]   # after the account's limit: wait for its recorded reset,
+                              # then drain with the same settings and the rest of the drain's limit
   tf work --prs --budget <USD> [--key <KEY>] [--dry-run] | --prs --reset --key <KEY>
                               # one round per Auto task whose open PR has a red check, a conflict or new comments
                               # (/tf-task --pr-round: every comment answered); at most work.pr_rounds, never merges

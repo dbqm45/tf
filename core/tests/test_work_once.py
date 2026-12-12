@@ -25,6 +25,13 @@ with out.open("a", encoding="utf-8") as f:
 time.sleep(float(os.environ.get("TF_FAKE_SLEEP", "0")))
 if os.environ.get("TF_FAKE_TOUCH"):
     Path(os.environ["TF_FAKE_TOUCH"]).write_text("# changed by the agent\\n", encoding="utf-8")
+if os.environ.get("TF_FAKE_STOP"):   # the loop ended in a STOP: run.json of the worktree waits for the human
+    key = sys.argv[sys.argv.index("-p") + 1].split()[1]
+    run = Path.cwd() / ".tf" / "runs" / key
+    run.mkdir(parents=True, exist_ok=True)
+    (run / "run.json").write_text(json.dumps({"key": key, "stage": "needs", "needs": "stop", "stop_code": "question",
+                                              "stop_text": os.environ["TF_FAKE_STOP"],
+                                              "needs_at": "2026-12-12T10:00:00+00:00"}), encoding="utf-8")
 if os.environ.get("TF_FAKE_COST"):   # claude -p --output-format json: the result object with the run's cost
     print(json.dumps({"type": "result", "subtype": "success", "result": "fake result text",
                       "total_cost_usd": float(os.environ["TF_FAKE_COST"])}))
@@ -47,7 +54,7 @@ def env(project: Path, **extra: str) -> dict:
             "GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": os.devnull,
             "TF_WORK_AGENT": f"{sys.executable} {project.parent / 'fake_agent.py'}",
             "TF_FAKE_OUT": str(project.parent / f"{project.name}-agent.jsonl"),
-            "TF_WORK_ENV_ALLOW": "TF_FAKE_OUT,TF_FAKE_SLEEP,TF_FAKE_EXIT,TF_FAKE_TOUCH,TF_FAKE_COST", **extra}
+            "TF_WORK_ENV_ALLOW": "TF_FAKE_OUT,TF_FAKE_SLEEP,TF_FAKE_EXIT,TF_FAKE_TOUCH,TF_FAKE_COST,TF_FAKE_STOP", **extra}
 
 
 def git(p: Path, *args: str) -> subprocess.CompletedProcess:

@@ -25,8 +25,11 @@ the model calls commands, it does not edit the state by hand. No model and no ne
   tf task review <KEY> <reviewer> pass|fail [--note "<remark>"]   # panel verdict at full weight
   tf task close <KEY> [--lesson "<lesson>" --evidence "<pointer>" --by human:<id>] [--base <branch>] [--force --by human:<id>]
 
-`tf status` (that is `task_state.py list [--json]`) lists all tasks: stage, how many slices have current evidence
-and which files need refreshing — state computed at read time, not from INDEX.md. Under a task that waits for a human
+`tf status` (that is `task_state.py list [--json] [--stalled] [--stalled-days N]`) lists all tasks: stage, how many slices
+have current evidence and which files need refreshing — state computed at read time, not from INDEX.md. Each task shows its
+age and idle time (days since the last trace in task.json and run.json); a task without a trace for N days (default 3) is
+stalled, with the reason (waiting for you, the PR stage, a run stopped without a next step, no change); `--stalled`
+lists only those (a report). Under a task that waits for a human
 there is a “waiting for you” line: a plan to approve, a run stop (what happened, the reason, the question
 and the recommended option — from `.tf/runs/<KEY>/run.json` and the loop messages) or a slice blocked by a question;
 in `--json` this is the `waiting` field.
@@ -1633,7 +1636,53 @@ def waiting(root: Path, task: dict) -> list[dict]:
     return out
 
 
-def task_rows(root: Path) -> list[dict]:
+STALLED_DAYS = 3   # `tf status`: a task without a trace for this many days is stalled (`--stalled-days`)
+
+
+def _when(value) -> dt.datetime | None:
+    try:
+        t = dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+
+
+def timing(root: Path, task: dict, waits: list[dict], days: int = STALLED_DAYS,
+           at: dt.datetime | None = None) -> dict:
+    """The task's age (`created`), idle time (since the last trace: task.json `updated`, run.json `updated_at`,
+    `needs_at` and the timeline) in whole days, and why it is stalled (the first match) or None. Recorded timestamps only:
+    the PR itself on GitHub is not read."""
+    at = at or dt.datetime.now(dt.timezone.utc)
+    try:
+        run = json.loads((root / RUNS / str(task.get("key") or "") / "run.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        run = {}
+    run = run if isinstance(run, dict) else {}
+    marks = [task.get("updated"), run.get("updated_at"), run.get("needs_at"), run.get("started_at")]
+    marks += [e.get("at") for e in run.get("timeline") or [] if isinstance(e, dict)]
+    seen = [t for t in map(_when, marks) if t]
+    created = _when(task.get("created"))
+    whole = lambda t: max(0, int((at - t).total_seconds() // 86400)) if t else None
+    out = {"age_days": whole(created), "idle_days": whole(max(seen)) if seen else None, "stalled": None}
+    idle = out["idle_days"]
+    if task.get("stage") == "closed" or run.get("stage") == "done":
+        return out
+    since = [whole(_when(w.get("since"))) for w in waits if w.get("since")]
+    since = [d for d in since if d is not None]
+    if since and max(since) >= days:
+        out["stalled"] = f"waiting for you {max(since)} days"
+    elif idle is not None and idle >= days:
+        if task.get("stage") == "pr" or run.get("stage") == "pr":
+            out["stalled"] = (f"the PR stage without a trace for {idle} days (the factory's records — look at the PR: "
+                              "a review without an answer, a red check)")
+        elif run and run.get("stage") != "needs":
+            out["stalled"] = f"the run stopped without a next step {idle} days ago (resume: /tf-task {task.get('key')})"
+        else:
+            out["stalled"] = f"no change for {idle} days"
+    return out
+
+
+def task_rows(root: Path, days: int = STALLED_DAYS) -> list[dict]:
     """All tasks with the state computed now (slices, files to refresh)."""
     rows = []
     for f in sorted((root / CHANGES).glob("*/task.json")):
@@ -1642,10 +1691,11 @@ def task_rows(root: Path) -> list[dict]:
             continue
         slices = {k: s for k, (s, _) in slice_states(root, t).items()}
         stale = [n for n, (s, _) in artifact_states(root, t).items() if s in ("stale", "changed-after-approval")]
+        waits = waiting(root, t)
         rows.append({"key": t.get("key", f.parent.name), "title": t.get("title", ""), "stage": t.get("stage", "?"),
                      "updated": t.get("updated", ""), "slices": slices,
                      "verified": sum(s == "verified" for s in slices.values()), "stale": stale,
-                     "waiting": waiting(root, t),
+                     "waiting": waits, **timing(root, t, waits, days),
                      **({"change": t["change"], "cut": t.get("cut")} if t.get("change") else {})})
     return rows
 
@@ -1662,8 +1712,14 @@ def module_spec_lines(root: Path) -> list[str]:
         return []
 
 
-def cmd_list(root: Path, as_json: bool, show_all: bool = False) -> int:
-    rows = task_rows(root)
+def cmd_list(root: Path, as_json: bool, show_all: bool = False, only_stalled: bool = False,
+             days: int = STALLED_DAYS) -> int:
+    rows = task_rows(root, days)
+    if only_stalled:
+        rows = [r for r in rows if r.get("stalled")]
+        if not as_json and not rows:
+            print(f"No stalled tasks (no trace for {days} days or more).")
+            return 0
     if as_json:
         print(json.dumps(rows, ensure_ascii=False, indent=1))
         return 0
@@ -1678,8 +1734,12 @@ def cmd_list(root: Path, as_json: bool, show_all: bool = False) -> int:
         if not rows:
             print("No tasks in progress.")
     for r in rows:
+        when = " · ".join(x for x in (f"age {r['age_days']}d" if r.get("age_days") is not None else "",
+                                       f"idle {r['idle_days']}d" if r.get("idle_days") is not None else "") if x)
         print(f"{r['key']}  {r['stage']}  slices with evidence {r['verified']}/{len(r['slices'])}  {r['title']}"
-              + (f"  ({cut_note(r)})" if cut_note(r) else ""))
+              + (f"  ({cut_note(r)})" if cut_note(r) else "") + (f"  · {when}" if when else ""))
+        if r.get("stalled"):
+            print(f"    ⚠ stalled: {r['stalled']}")
         for k, s in r["slices"].items():
             if s != "verified":
                 print(f"    {k}: {s}")
@@ -1692,8 +1752,11 @@ def cmd_list(root: Path, as_json: bool, show_all: bool = False) -> int:
                       + (f" (recommended: {w['recommended']})" if w.get("recommended") else ""))
             if w.get("how") and w["kind"] != "stop":
                 print(f"      {w['how']}")
-    if closed and not show_all:
+    if closed and not show_all and not only_stalled:
         print(f"closed: {closed} (show all: tf status --all)")
+    stalled = sum(bool(r.get("stalled")) for r in rows)
+    if stalled and not only_stalled:
+        print(f"stalled: {stalled} (tf status --stalled)")
     return 0
 
 
@@ -1854,6 +1917,9 @@ def main(argv: list[str]) -> int:
     ls = sub.add_parser("list")
     ls.add_argument("--json", action="store_true")
     ls.add_argument("--all", action="store_true", help="closed tasks too")
+    ls.add_argument("--stalled", action="store_true", help="only the stalled tasks (a report)")
+    ls.add_argument("--stalled-days", type=int, default=STALLED_DAYS,
+                    help=f"days without a trace after which a task is stalled (default {STALLED_DAYS})")
     fi = sub.add_parser("finding")
     fi.add_argument("key")
     fi.add_argument("action", choices=["add", "control"])
@@ -1879,7 +1945,7 @@ def main(argv: list[str]) -> int:
         return 2 if e.code else 0
     root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or ".").resolve()
     if a.cmd == "list":
-        return cmd_list(root, a.json, a.all)
+        return cmd_list(root, a.json, a.all, a.stalled, max(1, a.stalled_days))
     if not KEY.fullmatch(a.key):
         return fail(f"the key \"{a.key}\" does not match the pattern (e.g. PROJ-123, CHG-12, T-20261113-limit)", 2)
     if a.cmd == "start":
