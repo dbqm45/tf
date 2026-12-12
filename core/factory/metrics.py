@@ -14,7 +14,9 @@ Counts from git (main line, `--first-parent`, without `chore(release)` and rever
 - rework causes from the `Rework-Cause:` trailer (spec-gap, agent-error, requirement-change, unknown; any other value,
   including the pre-19.0.0 Polish ones in old commits, counts as unknown);
 - token cost from `.tf/logs/usage.jsonl` (price list `prices_usd_per_mtok`) and the cost of an accepted change — without human labor;
-- from PR history (`gh pr list`, when available): median time from PR opening to merge and the number of commits per PR.
+- from PR history (`gh pr list`, when available): median time from PR opening to merge and the number of commits per PR;
+  human comments and reviews (not a bot, without the factory's `<!-- tf:pr-round -->` marker) and the share of merged
+  PRs without one.
 - plan review (`.tf/runs/<KEY>/run.json` waits and revisions, the consent in `task.json`): plans approved by a human,
   the share without a revision, the median from the first Checkpoint to consent; many plans, none revised, approved
   within minutes → a "rubber stamp" note;
@@ -93,12 +95,12 @@ def git_log(repo: Path) -> list[dict]:
 
 
 def pr_history(repo: Path) -> list[dict]:
-    """Merged PRs from `gh` (number, createdAt, mergedAt, commits); without `gh`, without login or outside a repo — []."""
+    """Merged PRs from `gh` (number, createdAt, mergedAt, commits, comments, reviews); without `gh`, without login or outside a repo — []."""
     if not shutil.which("gh") or not repo.is_dir():
         return []
     try:
         r = subprocess.run(["gh", "pr", "list", "--state", "merged", "--limit", "500", "--json",
-                            "number,createdAt,mergedAt,commits"], cwd=repo, capture_output=True, text=True,
+                            "number,createdAt,mergedAt,commits,comments,reviews"], cwd=repo, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=120)
         data = json.loads(r.stdout) if r.returncode == 0 else []
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
@@ -127,6 +129,27 @@ def _usage(repo: Path) -> list[dict] | None:
     return out
 
 
+PR_MARK = "<!-- tf:pr-round -->"   # the factory's own answers in a PR round (work.py, references/pr-round.md)
+
+
+def human_voices(pr: dict) -> int | None:
+    """A human's comments and reviews in a PR: not by a bot (`is_bot`, a login with `[bot]` or `app/`) and without the
+    factory's round marker. The factory writes from the human's account, so the author decides nothing; an agent's
+    comment without the marker counts as a human's. None: the history has no comments (an older `gh`)."""
+    if "comments" not in pr and "reviews" not in pr:
+        return None
+    n = 0
+    for c in (pr.get("comments") or []) + (pr.get("reviews") or []):
+        if not isinstance(c, dict):
+            continue
+        a = c.get("author") or {}
+        login = str(a.get("login") or "")
+        if a.get("is_bot") or login.endswith("[bot]") or login.startswith("app/") or PR_MARK in str(c.get("body") or ""):
+            continue
+        n += 1
+    return n
+
+
 def _window(commits: list[dict], start: datetime, end: datetime, reverts: dict, now: datetime, revert_days: int,
             usage: list[dict] | None, prices: dict, prs: list[dict] | None) -> dict:
     changes = [c for c in commits if start < c["ts"] <= end]
@@ -153,13 +176,20 @@ def _window(commits: list[dict], start: datetime, end: datetime, reverts: dict, 
          "revert_rate": (len(reverted) / decided) if decided else None,
          "rework_causes": causes, "cost_usd": cost,
          "cost_per_accepted": (cost / accepted) if cost is not None and accepted else None, "human_time": False,
-         "prs": 0, "cycle_median_h": None, "commits_per_pr_median": None}
+         "prs": 0, "cycle_median_h": None, "commits_per_pr_median": None, "human_comments": None,
+         "prs_without_human": None, "prs_without_human_rate": None}
     if prs:
-        mine = []
+        mine, voices = [], []
         for p in prs:
             created, merged = _parse(p.get("createdAt") or ""), _parse(p.get("mergedAt") or "")
             if created and merged and start < merged <= end:
                 mine.append(((merged - created).total_seconds() / 3600, len(p.get("commits") or [])))
+                voices.append(human_voices(p))
+        known = [v for v in voices if v is not None]
+        if known:
+            w["human_comments"] = sum(known)
+            w["prs_without_human"] = len([v for v in known if not v])
+            w["prs_without_human_rate"] = w["prs_without_human"] / len(known)
         if mine:
             w["prs"] = len(mine)
             w["cycle_median_h"] = round(statistics.median(h for h, _ in mine), 2)
@@ -659,7 +689,9 @@ def write_report(repo: Path, res: dict) -> Path:
             ("Revert rate", "revert_rate", "pct"), ("Token cost (without human work)", "cost_usd", "usd"),
             ("Cost per accepted change (without human work)", "cost_per_accepted", "usd"),
             ("Merged PRs (PR history)", "prs", "n"), ("Median time from PR open to merge", "cycle_median_h", "h"),
-            ("Median commits per PR", "commits_per_pr_median", "n")]
+            ("Median commits per PR", "commits_per_pr_median", "n"),
+            ("Human comments and reviews in merged PRs", "human_comments", "n"),
+            ("Merged PRs without a human comment or review", "prs_without_human_rate", "pct")]
     lines = [f"# Factory metrics — {res['generated'][:10]}", "",
              f"Accepted change = merged and not reverted for {res['revert_days']} days (a new definition = a new series). "
              f"Current window: last {res['weeks']} weeks; baseline: {res['weeks']} weeks before that. Cost without human "
@@ -688,6 +720,10 @@ def write_report(repo: Path, res: dict) -> Path:
         lines.append("No run with `failures.json` in the window (`run_report.py finish` writes it).")
     if not res["pr_history"]:
         lines += ["", "No PR history (`gh` not available or not logged in) — cycle time unknown."]
+    else:
+        lines += ["", "A human's voice in a PR: a comment or a review not by a bot and without the `<!-- tf:pr-round -->` "
+                      "marker of the factory's answers; the factory writes from the human's account, so an agent's "
+                      "comment without the marker counts as a human's. A merge alone is not counted."]
     if res.get("after_update"):
         lines += ["", "## After the last factory update", "", health_text(res["after_update"])]
     p = out / "metrics.md"
