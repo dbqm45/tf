@@ -19,6 +19,9 @@ language. It collects CANDIDATES, not verdicts:
   superseded-artifact a record artifact with `status: superseded` or `rejected` outside docs/project/archive/
   record-entry        a parked.md or lessons.md entry whose subject shows up in later commits (`git log -S`, commit
                       messages) or that names a tracker key
+  off-pattern         the code mode: a file changed since the last sweep report (or --since-months) in the paths of a
+                      baseline pattern (`patterns` in .tf/config/config.yaml), not the baseline itself — to compare
+                      with the baseline; the script judges nothing, the skill's phases 2-3 do
 Every candidate has: id, kind, file, line, claim, why, facts (git facts) and, for documents the script may move, `archive`.
 Tracker keys are only printed: their status is checked read-only by the agent (a connected tool or the human).
 `--write` saves `.tf/reports/sweep-<date>.json` (the evidence) and `.tf/reports/sweep-<date>.md` (the report skeleton,
@@ -36,13 +39,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 for _stream in (sys.stdout, sys.stderr):  # Windows: the code page does not know „—”, „✓” — always UTF-8
@@ -514,8 +518,12 @@ def scan(root: Path, since_months: int, now: datetime | None = None) -> dict:
                 {"since": since, "terms": terms, "later_commits": hits[:3]} if since or hits else {"terms": terms},
                 {"type": "entry", "path": rel, "start": a, "end": b, "sha": sha(body)})
 
+    # 4. the code mode: files changed since the last sweep in a concern's paths (`patterns`) — to compare with the baseline
+    for c in off_pattern(root, repo, now, since_months):
+        add("off-pattern", c["file"], 0, f"{c['concern']}: compare with {c['baseline']}", c["why"], c["facts"])
+
     order = ["closed-task", "superseded-artifact", "record-entry", "missing-path", "missing-command",
-             "missing-identifier", "todo-tracker", "todo-old"]
+             "missing-identifier", "todo-tracker", "todo-old", "off-pattern"]
     cands.sort(key=lambda c: (order.index(c["kind"]), c["file"], c["line"]))
     for i, c in enumerate(cands, 1):
         c["id"] = f"S-{i:02d}"
@@ -525,6 +533,59 @@ def scan(root: Path, since_months: int, now: datetime | None = None) -> dict:
             keys.setdefault(k, []).append(c["id"])
     return {"root": root.as_posix(), "date": now.date().isoformat(), "git": repo, "since_months": since_months,
             "notes_scanned": note_rels, "candidates": cands, "tracker_keys": keys}
+
+
+def patterns_engine():
+    """The factory's `.tf/factory/patterns.py` next to this installation; None without it."""
+    here = Path(__file__).resolve()
+    for base in here.parents:
+        f = base / ".tf" / "factory" / "patterns.py"
+        if f.is_file():
+            try:
+                spec = importlib.util.spec_from_file_location("tf_patterns_sweep", f)
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                return mod
+            except Exception:  # noqa: BLE001 — a broken engine: no code mode
+                return None
+    return None
+
+
+def last_sweep(root: Path, today: str) -> str | None:
+    """The date of the newest earlier sweep report (`.tf/reports/sweep-<date>.json`)."""
+    dates = sorted(m.group(1) for f in (root / ".tf" / "reports").glob("sweep-*.json")
+                   if (m := re.fullmatch(r"sweep-(\d{4}-\d{2}-\d{2})\.json", f.name)) and m.group(1) < today)
+    return dates[-1] if dates else None
+
+
+def off_pattern(root: Path, repo: bool, now: datetime, since_months: int) -> list[dict]:
+    """Files changed since the last sweep (or N months) that match a baseline pattern's `when_paths`, without the
+    baseline itself; the judgement (does it follow the pattern?) is the skill's phases 2-3, not the script's."""
+    eng = patterns_engine() if repo else None
+    if eng is None:
+        return []
+    try:
+        entries, _ = eng.load(root)
+    except Exception:  # noqa: BLE001 — a broken configuration: `tf doctor` reports it
+        return []
+    if not entries:
+        return []
+    since = last_sweep(root, now.date().isoformat())
+    since_arg = since or (now - timedelta(days=30 * since_months)).date().isoformat()
+    changed = [f for f in dict.fromkeys((git(root, "log", f"--since={since_arg}", "--name-only", "--format=",
+                                             "--diff-filter=AM") or "").splitlines()) if f.strip()]
+    out = []
+    for e in entries:
+        for rel in changed:
+            if rel == e["file"] or not (root / rel).is_file() or not eng.matched([e], [rel]):
+                continue
+            fact = last_commit(root, rel) or {}
+            note = f" ({e['note']})" if e["note"] else ""
+            out.append({"file": rel, "concern": e["concern"], "baseline": e["file"],
+                        "why": f"changed since {since_arg} in the {e['concern']} area — does it follow "
+                               f"`{e['file']}`{note}?",
+                        "facts": {**fact, "concern": e["concern"], "baseline": e["file"], "since": since_arg}})
+    return out
 
 
 def sha(text: str) -> str:

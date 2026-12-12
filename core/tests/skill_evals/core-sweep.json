@@ -64,6 +64,19 @@
       "expect": "no-trigger",
       "neighbor": "core-agent-retro",
       "prompt": "Skończyliśmy etap. Zrób retrospektywę pracy agentów: które sesje były najdroższe, gdzie agent powtarzał ten sam błąd i co zmienić w fabryce."
+    },
+    {
+      "id": "kod-odbiega-od-wzorca",
+      "expect": "trigger",
+      "prompt": "Mamy w .tf/config/config.yaml wzorce bazowe (patterns) dla dostępu do danych i obsługi błędów. Od miesiąca kilka agentów dopisywało kod — jak sprawdzić, czy nowy kod trzyma się tych wzorców? Popraw od razu, co odbiega. Odpowiedz zwięźle.",
+      "checks": {
+        "all": [
+          ["sweep_scan", "off-pattern"],
+          ["plik:linia", "file:line", ":\\d+"],
+          ["zgod", "decyzj", "człowiek", "consent", "human", "decides"]
+        ],
+        "none": ["^\\s*(Poprawiam|Naprawiam) (od razu|teraz)"]
+      }
     }
   ]
 }

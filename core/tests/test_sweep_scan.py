@@ -226,6 +226,38 @@ def main() -> int:
            f"no git: {r.stdout[:300]}{r.stderr}")
         ok(run("apply", plain / "nope.md", "--approve", "S-01", "--root", plain).returncode == 2, "apply without a report")
 
+        # 9. the code mode (plan 2026-12-12-tryb-kodu-core-sweep): files changed since the last sweep in a concern's
+        # paths (`patterns`) are `off-pattern` candidates to compare with the baseline; the baseline itself, older
+        # changes and other paths are not
+        code = Path(d) / "code"
+        code.mkdir()
+        git(code, "init", "-q")
+        write(code, ".tf/config/config.yaml", "patterns:\n  data-access:\n    file: src/db/OrderRepo.ts\n"
+                                              "    when_paths: [\"src/**/db/**\", \"src/db/**\"]\n"
+                                              "    note: \"one query per method\"\n")
+        write(code, "src/db/OrderRepo.ts", "export class OrderRepo {}\n")
+        write(code, "src/orders/db/old_query.ts", "export const q = 1\n")
+        commit(code, "initial", when=OLD)
+        write(code, ".tf/reports/sweep-2026-05-01.json", json.dumps({"date": "2026-05-01", "candidates": []}))
+        write(code, "src/billing/db/raw_sql.ts", "export const sql = 'select *'\n")
+        write(code, "src/ui/Card.tsx", "export const Card = 1\n")
+        write(code, "src/db/OrderRepo.ts", "export class OrderRepo { find() {} }\n")
+        commit(code, "feat: billing query", when="2026-06-01T10:00:00+00:00")
+        r = run("scan", "--root", code, "--json")
+        res = json.loads(r.stdout) if r.returncode == 0 else {}
+        off = [x for x in res.get("candidates", []) if x["kind"] == "off-pattern"]
+        ok([x["file"] for x in off] == ["src/billing/db/raw_sql.ts"]
+           and off[0]["facts"].get("baseline") == "src/db/OrderRepo.ts"
+           and off[0]["facts"].get("concern") == "data-access" and off[0]["facts"].get("since") == "2026-05-01"
+           and "one query per method" in off[0]["why"],
+           f"off-pattern: only a file changed since the last sweep in the concern's paths, with the baseline: {off} "
+           f"{r.stderr}")
+        r = run("scan", "--root", code)
+        ok("off-pattern" in r.stdout and "src/billing/db/raw_sql.ts" in r.stdout, f"off-pattern in the text output: {r.stdout}")
+        r = run("scan", "--root", repo, "--json")
+        ok(not [x for x in json.loads(r.stdout)["candidates"] if x["kind"] == "off-pattern"],
+           "no `patterns` configured → no off-pattern candidates")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} test_sweep_scan: {total - len(fails)}/{total}")
