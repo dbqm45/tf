@@ -1,7 +1,8 @@
 """The project's commands and readiness, for tf init (repo_init.py): detects the test, lint, type and build commands from
 the manifests in the root directory (Node, Python, Go, Rust, Java, .NET; Makefile as a fallback), the version lock file,
-CI, the agent instructions file and .gitignore; writes the readiness report in plain language and proposes the project
-setup tf init writes with consent — `verify.sh` (one verification command, lint → types → tests, for the quality gate,
+CI, the agent instructions file, .gitignore and whether a tool enforces the module boundaries (a linter rule or an
+architecture test; without one a proposal for the stack, never installed); writes the readiness report in plain
+language and proposes the project setup tf init writes with consent — `verify.sh` (one verification command, lint → types → tests, for the quality gate,
 the `/tf-task` loop and CI; on Windows the gate gets just the test command), `.claude/quality-gate.json`, the operations
 card and the package manager's 7-day version cooldown. It never overwrites an existing verify.sh or gate configuration
 and runs nothing in the project except `run_verify`. At most five blocking checks — the rest are warnings.
@@ -156,7 +157,67 @@ def detect(root: Path) -> dict:
              "gitignore": (root / ".gitignore").is_file()}
     missing = [k for k in ("lint",) if k not in commands] + [k for k in ("lockfile", "ci", "gitignore") if not facts[k]]
     verdict = "no-tests" if "test" not in commands else ("ready-with-gaps" if missing else "ready")
-    return {"families": families, "commands": commands, "facts": facts, "missing": missing, "verdict": verdict}
+    return {"families": families, "commands": commands, "facts": facts, "missing": missing, "verdict": verdict,
+            "boundaries": detect_boundaries(root, families)}
+
+
+ESLINT_CONFIGS = ("eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts", ".eslintrc",
+                  ".eslintrc.js", ".eslintrc.cjs", ".eslintrc.json", ".eslintrc.yml", ".eslintrc.yaml")
+CRUISER_CONFIGS = (".dependency-cruiser.js", ".dependency-cruiser.cjs", ".dependency-cruiser.mjs",
+                   ".dependency-cruiser.json")
+BOUNDARY_PROPOSALS = {   # the stack's tool for a rule in CI: a proposal, the human decides
+    "Node": "dependency-cruiser with `forbidden` rules for internal paths (in an Nx workspace: `@nx/enforce-module-boundaries` with tags)",
+    "Python": "import-linter (`[tool.importlinter]` contracts: layers, forbidden imports)",
+    "Java": "ArchUnit tests (package and layer rules)",
+    ".NET": "NetArchTest (or ArchUnitNET) tests",
+    "Go": "go-arch-lint (`.go-arch-lint.yml`)",
+    "PHP": "deptrac (`deptrac.yaml` layers)",
+}
+
+
+def detect_boundaries(root: Path, families: list[str] | None = None) -> dict:
+    """Whether a tool enforces the module boundaries (a linter rule or an architecture test), from files only. Without one:
+    a proposal for the detected stack — a new dev dependency, so the human's decision; the factory installs nothing."""
+    def found(tool: str, source: str) -> dict:
+        return {"enforced": True, "tool": tool, "source": source, "proposal": None}
+    pkg = _json(root / "package.json")
+    deps = {**(pkg.get("devDependencies") or {}), **(pkg.get("dependencies") or {})} if isinstance(pkg, dict) else {}
+    for rel in ESLINT_CONFIGS:
+        if "enforce-module-boundaries" in _read(root / rel):
+            return found("Nx enforce-module-boundaries", rel)
+    for rel in CRUISER_CONFIGS:
+        if (root / rel).is_file():
+            return found("dependency-cruiser", rel)
+    for dep, tool in (("dependency-cruiser", "dependency-cruiser"), ("eslint-plugin-boundaries", "eslint-plugin-boundaries"),
+                      ("@softarc/sheriff-core", "Sheriff")):
+        if dep in deps:
+            return found(tool, "package.json")
+    if (root / ".importlinter").is_file():
+        return found("import-linter", ".importlinter")
+    for rel, marker in (("pyproject.toml", "[tool.importlinter"), ("setup.cfg", "[importlinter")):
+        if marker in _read(root / rel):
+            return found("import-linter", rel)
+    for rel in ("pom.xml", "build.gradle", "build.gradle.kts"):
+        if "archunit" in _read(root / rel).lower():
+            return found("ArchUnit", rel)
+    for proj in sorted(root.glob("*.csproj")) + sorted(root.glob("*/*.csproj")):
+        text = _read(proj)
+        for marker, tool in (("NetArchTest", "NetArchTest"), ("ArchUnitNET", "ArchUnitNET")):
+            if marker in text:
+                return found(tool, proj.relative_to(root).as_posix())
+    for rel in ("deptrac.yaml", "deptrac.yml", "depfile.yaml", "depfile.yml"):
+        if (root / rel).is_file():
+            return found("deptrac", rel)
+    if "deptrac" in _read(root / "composer.json"):
+        return found("deptrac", "composer.json")
+    for rel in (".go-arch-lint.yml", ".go-arch-lint.yaml"):
+        if (root / rel).is_file():
+            return found("go-arch-lint", rel)
+    stacks = list(families or [])
+    if (root / "composer.json").is_file():
+        stacks.append("PHP")
+    proposal = next((BOUNDARY_PROPOSALS[f] for f in stacks if f in BOUNDARY_PROPOSALS), None)
+    return {"enforced": False, "tool": None, "source": None, "proposal": proposal}
 
 
 GAPS = {   # order = order of fixing: first what the factory needs to check changes
@@ -275,6 +336,14 @@ def report(det: dict, verify: bool = False) -> str:
     lines += ["", "## What is missing (in the order of fixing)"]
     gaps = [GAPS[k] for k in GAPS if (k == "test" and "test" not in cmds) or k in det["missing"]]
     lines += [f"{i}. {g}" for i, g in enumerate(gaps, 1)] or ["Nothing significant."]
+    bd = det.get("boundaries") or {}
+    if bd.get("enforced"):
+        lines += ["", "## Module boundaries", f"- enforced: yes — {bd['tool']} (from: {bd['source']})"]
+    elif bd.get("proposal"):
+        lines += ["", "## Module boundaries", "- enforced: no — any file can import any other module's internals.",
+                  f"- proposal: {bd['proposal']}. With such a rule in lint or CI the agent fixes a shortcut through "
+                  "another module itself, from the linter's error, instead of waiting for a review comment. A new "
+                  "dev dependency is your decision; the factory installs nothing."]
     lines += ["", "## What the factory blocks"] + [f"- {b}" for b in blocking(det, verify)]
     warn = [f"{NAMES[k]} (`{cmds[k]['command']}`)" for k in (("build",) if verify else ("lint", "typecheck", "build"))
             if k in cmds]

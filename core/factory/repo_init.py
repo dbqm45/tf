@@ -153,6 +153,7 @@ def recognize(root: Path, quiet: bool = False, online: bool = False, code: dict 
     return {"contract": CONTRACT, "generated": dt.date.today().isoformat(), "families": det["families"],
             "commands": det["commands"], "verification": project.VERIFY if verify else None,
             "facts": det["facts"], "missing": det["missing"], "verdict": det["verdict"],
+            "boundaries": det["boundaries"],
             "stack": stack_of(code), "sources": found_sources, "decisions": rules_["items"],
             "rules_coverage": rules_["coverage"],
             "model": {"pending": len(planned["items"]), "deferred": planned["deferred"],
