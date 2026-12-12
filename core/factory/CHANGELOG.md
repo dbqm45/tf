@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.10.1] — 2026-12-12
+### Fixed
+- **core:** let tf work start a task created by tf task start; prune the todo list (#513)
+
 ## [25.10.0] — 2026-12-12
 ### Added
 - **core:** withhold untrusted PR comments and require consent to external packs (#512)
