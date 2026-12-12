@@ -134,6 +134,22 @@ def main() -> int:
         txt = pend2.read_text(encoding="utf-8") if pend2.is_file() else ""
         check("Fewer failed calls: run_report.py start" in txt and "Evidence: .tf/reports/failures-" in txt,
               f"PROP-10c: --add records it as a pending proposal with the saved summary as evidence: {r.stdout} {txt}")
+        # PROP-10d: a mechanical failure (the same malformed call every time) → a deterministic check, not more prose;
+        # a judgement failure (a red test) → find the cause
+        check("deterministic check" in txt and "not more skill text" in txt,
+              f"PROP-10d: a mechanical failure proposes a deterministic check: {txt}")
+        judg = project(base, "judg", "https://github.com/acme/factory.git")
+        (judg / ".tf" / "factory").mkdir(parents=True, exist_ok=True)
+        for f in ("metrics.py", "proposals.py"):
+            (judg / ".tf" / "factory" / f).write_bytes((PROPOSALS.parent / f).read_bytes())
+        for i in range(3):
+            d = judg / ".tf" / "runs" / f"J-{i}"
+            d.mkdir(parents=True)
+            (d / "failures.json").write_text(json.dumps({"at": at, "calls": 9, "errors": 1, "failed": [
+                {"label": "Bash npm test", "n": 2, "errors": 1, "example": "AssertionError: expected 3 to equal 4"}]}))
+        r = run(judg, judg / ".tf" / "factory" / "proposals.py", "suggest")
+        check("Fewer failed calls: Bash npm test" in r.stdout and "deterministic check" not in r.stdout,
+              f"PROP-10e: a judgement failure (a red test) is not called mechanical: {r.stdout} {r.stderr}")
         r = run(other, PROPOSALS, "send", "--to", str(base / "nope"))
         check(r.returncode == 2, f"PROP-11: send --to refuses a directory that is not a factory checkout: {r.stdout}")
         r = run(other, PROPOSALS, "send", "--to", str(fac))
