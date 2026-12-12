@@ -7,7 +7,7 @@ No model, no network, standard library only — the audit reads files and runs n
         [--level static|provenance] [--upstream <dir>] [--known <dir>]
   python3 .tf/factory/skill_audit.py <skill-directory> --level provenance --record --by human:<id>   # the verdict
   python3 .tf/factory/skill_audit.py <skill-directory> --verify     # exit 0 only with a current class B verdict
-  python3 .tf/factory/skill_audit.py --verify-all <skills-directory>   # foreign skills without a current verdict
+  python3 .tf/factory/skill_audit.py --verify-all <skills-directory> [--verify-all <another>]   # foreign skills without a current verdict
 
 The Skill Security Standard (SSS, `.tf/factory/SKILL_SECURITY.md`) defines the requirements SSS-1…SSS-9 and the trust
 classes A (own), B (foreign, reviewed) and C (untrusted); every security finding names its requirement (`sss`).
@@ -515,6 +515,45 @@ def find_skills(path: Path) -> list[Path]:
                   | {p.parent for p in path.glob("*/*/*/SKILL.md")})
 
 
+def foreign_groups(paths: list[Path]) -> dict[str, list[Path]]:
+    """Foreign skill directories (with skill-origin.json) under the given skills directories, by directory name.
+    The plugin layout keeps one skill twice: the whole of it in .tf/plugin/skills/<x>/ and a copy of its scripts
+    (without SKILL.md) in .claude/skills/<x>/ — both belong to one verdict (A7, review 2026-12-12)."""
+    groups: dict[str, list[Path]] = {}
+    for path in paths:
+        found = {d for d in find_skills(path) if (d / ORIGIN_FILE).is_file()}
+        found |= {p.parent for p in path.glob(f"*/{ORIGIN_FILE}")}
+        for d in sorted(found):
+            groups.setdefault(d.name, []).append(d)
+    return groups
+
+
+def verify_group(root: Path, name: str, dirs: list[Path]) -> tuple[bool, str]:
+    """The directory with SKILL.md is verified against its verdict; every file of the other directories must equal the
+    file of the verified one (a copy changed after the verdict, or a file it does not have, does not verify)."""
+    full = [d for d in dirs if (d / "SKILL.md").is_file()]
+    if not full:
+        return False, f"{name}: a foreign skill without SKILL.md (no whole skill to verify): {', '.join(map(str, dirs))}"
+    ok, msg = verify(root, full[0])
+    if not ok:
+        return ok, msg
+    ref = skill_files(full[0])
+    for d in [x for x in dirs if x != full[0]]:
+        for rel, data in skill_files(d).items():
+            if ref.get(rel) != data:
+                why = "differs from" if rel in ref else "is not in"
+                return False, f"{name}: {d / rel} {why} the verified skill {full[0]} — audit it again"
+    return True, msg
+
+
+def stray_files(skills_dir: Path) -> list[str]:
+    """Files under a pack's skills/ that no audited skill directory holds (a shared script, a skill nested deeper than
+    find_skills looks): nothing audits them, yet the installer copies them (A5, review 2026-12-12)."""
+    skills = find_skills(skills_dir)
+    return [p.relative_to(skills_dir).as_posix() for p in sorted(skills_dir.rglob("*"))
+            if p.is_file() and not any(d == p.parent or d in p.parents for d in skills)]
+
+
 def main(argv: list[str]) -> int:
     import argparse
     ap = argparse.ArgumentParser(add_help=False, allow_abbrev=False)   # `--rec` must not slip past the ask rule for --record
@@ -527,7 +566,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--record", action="store_true")
     ap.add_argument("--by")
     ap.add_argument("--verify", action="store_true")
-    ap.add_argument("--verify-all", dest="verify_all")
+    ap.add_argument("--verify-all", dest="verify_all", action="append")
     ap.add_argument("-h", "--help", action="store_true")
     a, _ = ap.parse_known_args(argv[1:])
     root = Path.cwd()
@@ -535,11 +574,11 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     if a.verify_all:
-        foreign = [d for d in find_skills(Path(a.verify_all).expanduser()) if (d / ORIGIN_FILE).is_file()]
-        bad = [msg for ok, msg in (verify(root, d) for d in foreign) if not ok]
+        groups = foreign_groups([Path(x).expanduser() for x in a.verify_all])
+        bad = [msg for ok, msg in (verify_group(root, name, dirs) for name, dirs in groups.items()) if not ok]
         for msg in bad:
             print(f"✗ {msg}")
-        print(f"{'✓' if not bad else '✗'} foreign skills (with {ORIGIN_FILE}): {len(foreign)}, without a current "
+        print(f"{'✓' if not bad else '✗'} foreign skills (with {ORIGIN_FILE}): {len(groups)}, without a current "
               f"class B verdict: {len(bad)}")
         return 2 if bad else 0
     path = Path(a.path).expanduser()

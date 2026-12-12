@@ -817,11 +817,12 @@ def cmd_doctor(fix: bool, repo: str | None) -> int:
     except Exception:  # noqa: BLE001 — an older engine without update.pin
         pass
     audit = Path(".tf") / "factory" / "skill_audit.py"
-    own_skills = Path(".claude") / "skills"
-    if audit.is_file() and own_skills.is_dir() and any(own_skills.glob("*/skill-origin.json")):
-        # foreign skills (with skill-origin.json) need a current class B verdict (SKILL_SECURITY.md) — a warning only
-        a = subprocess.run([sys.executable, str(audit), "--verify-all", str(own_skills)], capture_output=True, text=True,
-                           encoding="utf-8", errors="replace")
+    skill_roots = [d for d in (Path(".claude") / "skills", Path(".tf") / "plugin" / "skills") if d.is_dir()]
+    if audit.is_file() and any(any(d.glob("*/skill-origin.json")) for d in skill_roots):
+        # foreign skills (with skill-origin.json) need a current class B verdict (SKILL_SECURITY.md) — a warning only;
+        # the plugin layout: SKILL.md in .tf/plugin/skills, a copy of the scripts in .claude/skills (A7)
+        a = subprocess.run([sys.executable, str(audit), *[x for d in skill_roots for x in ("--verify-all", str(d))]],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
         print(a.stdout.strip().replace("✗ foreign", "⚠ foreign", 1) if a.returncode else a.stdout.strip())
     health = Path(".tf") / "factory" / "metrics.py"
     if health.is_file():   # degradation after a factory update (step H29, D13) — a warning only, exit code unchanged

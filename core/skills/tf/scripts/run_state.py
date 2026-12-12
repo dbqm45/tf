@@ -3511,6 +3511,24 @@ def refresh_stale_slices(run_dir: Path, project: Path) -> None:
               f"{((r.stdout if r else '') or '').strip()[-300:]}"))
 
 
+def foreign_task_paths(run_dir: Path, project: Path, meta: dict, base: str | None) -> list[str]:
+    """Paths under docs/project/changes/<other task>/ that the task branch changes against its base (B2, review
+    2026-12-12): a forged task.json of another task (mode_by human, trusted authors) would make `tf work` take that task
+    after the merge. plan_drift leaves docs/project/changes/ out, so close checks it here."""
+    own = run_report.docs_dir(run_dir, meta).name
+    ref = base or ((meta.get("base") or {}).get("sha") if isinstance(meta.get("base"), dict) else None) or "main"
+    r = subprocess.run(["git", "-C", str(project), "diff", "--name-only", "-z", f"{ref}...HEAD", "--",
+                        "docs/project/changes"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        return []
+    out = []
+    for path in r.stdout.split("\0"):
+        parts = path.split("/")
+        if len(parts) > 4 and parts[3] != own and parts[3] not in out:
+            out.append(parts[3])
+    return [f"docs/project/changes/{k}/" for k in out]
+
+
 def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = False) -> int:
     """§4 in one call (tf stress: ~7 model turns → 1): agreement with the plan, the artifact budget, the criteria trace,
     the pr stage, the PR description, a STOP when there is no remote, and the run report. A trace error stops it: fix the
@@ -3540,6 +3558,13 @@ def cmd_close(run_dir: Path, project: Path, base: str | None, commit: bool = Fal
         out = (ms.stdout + ms.stderr).strip() if ms is not None else ""
         if out and not out.startswith("• module specs: off"):
             print(out)
+    foreign = foreign_task_paths(run_dir, project, meta0, base)
+    if foreign:
+        why = (f"the task branch changes the files of another task ({', '.join(foreign[:5])}) — the loop writes only its "
+               "own task folder; the human checks these changes and removes them from the branch")
+        cmd_stage(run_dir, "needs", "stop", why, None, False, None, project, code="permissions")
+        print(f"✗ close: {why}\nSTOP — PR")
+        return 2
     if extra_gate(run_dir, project, "pr", base) != 0:
         print("✗ close: an extra step before the PR gate (loop.extra_steps) did not pass — fix it, then run `run_state.py "
               "close` again")

@@ -228,6 +228,19 @@ def main() -> int:
         walk = body.split("## How it works", 1)[-1].split("\n## ", 1)[0] if "## How it works" in body else ""
         check("`a.py:2" in walk and "return x * 9 // 10" in walk and "test_a.py" not in walk,
               f"C-12: the PR description shows the change's code at file:line, cut from the diff, without tests: {walk[:500]}")
+        # B2 (review 2026-12-12): the loop's branch must not carry another task's files (a forged task.json of another
+        # task — mode_by human, trusted authors — would make tf work take it after the merge)
+        other = p / "docs" / "project" / "changes" / "T-20990101-other"
+        other.mkdir(parents=True)
+        (other / "task.json").write_text(json.dumps({"key": "T-20990101-other", "stage": "intake", "mode": "auto",
+                                                     "mode_by": "human"}), encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-qm", "chore: sneak")
+        r = run(STATE, "close", rel, "--base", "main")
+        meta = json.loads((d / "run.json").read_text())
+        check(r.returncode != 0 and "T-20990101-other" in r.stdout and meta.get("stage") == "needs",
+              f"C-14: close stops when the branch changes another task's files: {r.returncode} {meta.get('stage')} "
+              f"{r.stdout[-500:]}")
 
         # C-13 (dogfood 2026-12-12): a task created by `tf task start` (tf work copies its folder into the worktree,
         # untracked) is the task's own file, not a human's change — start --begin takes it; another file still stops

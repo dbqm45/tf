@@ -217,6 +217,15 @@ def main() -> int:
         check(len(rounds()) == before + 2 and s2.get("trusted") is True and "add a test for 0" in s2.get("body", ""),
               f"P-17: an author in work.trusted_authors is trusted: {s2} {r.stdout[-300:]}")
 
+        # B5 (review 2026-12-12): a task whose issue author is no longer trusted gets no more PR rounds either
+        at_pr("PR-4", mode_by="style", origin={"tracker": "github", "authors": ["eve"]})
+        put("view-story_pr-4.json", view(11, head="ggg000", checks=[{"__typename": "CheckRun", "name": "unit",
+                                                                    "status": "COMPLETED", "conclusion": "FAILURE"}]))
+        n = len(rounds())
+        r = wo.work(p, "--prs", "--budget", "1", "--key", "PR-4", **envx)
+        check(len(rounds()) == n and "trusted_authors" in r.stdout,
+              f"P-18: an issue author outside work.trusted_authors stops the task's PR rounds: {r.returncode} {r.stdout[-400:]}")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} PR watch tests")
