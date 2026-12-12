@@ -24,7 +24,7 @@ AI_NAMES = {"claude"}
 TRAILERS = (
     re.compile(r"^co-authored-by:.*(claude|anthropic)", re.I | re.M),
     re.compile(r"^claude-session:", re.I | re.M),
-    re.compile(r"generated (with|by) \[?claude code", re.I),
+    re.compile(r"generated (with|by) \[claude code\]\(", re.I),   # the footer's link, not a mention of it
 )
 FIX = ("Fix: make the commits as yourself (git config user.name / user.email), e.g.\n"
        "  git rebase --exec 'git commit --amend --no-edit --reset-author' <base>   # then drop the trailers\n"
