@@ -12,6 +12,10 @@ the result is a `story/<key>` branch with a PR or a STOP block in the task's wor
 as `--once --key <KEY>` (its own worktree, lock, limits and journal entries) on its own slot. It stops starting runs when the spend of this
 drain plus the next run's limit would pass `--max-total-usd`, when a run reports the account's usage limit, or after 3
 failed runs in a row; runs already going finish. At the end: one summary (done, STOPs, failures, cost, time).
+`--drain --dry-run` lists the queue with, per task, whether it qualifies for unattended work (core-async-delegation):
+the done check (AC-n in spec.md), the scope (files in plan.md), a flag consent for production; `?` when the loop has not
+written the specification or the plan yet; once per batch: reversible (a branch and a PR) and the secret-like
+variables passed to the agent (`TF_WORK_ENV_ALLOW`, names only).
 The account's limit is recorded in `.tf/work-limit.json` with its reset time when the message gives one (`…|<epoch>`,
 `resets 3pm (Europe/Warsaw)`) and the drain's settings; `--drain --resume-after-reset` waits until then (+2 min, at most
 `--max-wait-hours`, default 12) and drains with those settings and the rest of the whole-drain limit.
@@ -1060,6 +1064,35 @@ def resume_after_reset(root: Path, budget_arg: str | None, base: str | None, par
                      max_total if max_total is not None else left, False)
 
 
+SECRET_NAME = re.compile(r"(?i)token|key|secret|passw|credential|auth")
+PROD_ENV = re.compile(r"(?i)^(prod|production|live|prd)\b")
+AC_LINE = re.compile(r"^\s*-\s*\**AC-\d+", re.M)
+
+
+def qualify(root: Path, task: dict) -> list[tuple[str, str, str]]:
+    """Whether the task qualifies for unattended work (core-async-delegation §1), from what exists before the start:
+    (mark ✓/✗/?, the point, the reason). `?` — the loop writes the specification and the plan during the run."""
+    doc = root / CHANGES / str(task.get("key") or "")
+    read = lambda name: (doc / name).read_text(encoding="utf-8") if (doc / name).is_file() else ""
+    spec, plan = read("spec.md"), read("plan.md")
+    acs = len(AC_LINE.findall(spec))
+    files: list[str] = []
+    for ln in plan.splitlines():
+        if re.match(r"^\s*- \[[ xX]\]\s+S\d+", ln):
+            for part in ln.split(" · "):
+                if part.strip().startswith("files:"):
+                    files += [f.strip(" `") for f in part.split(":", 1)[1].split(",") if f.strip(" `") and f.strip(" `") not in files]
+    allowed = (task.get("flag") or {}).get("allowed") if isinstance(task.get("flag"), dict) else None
+    prod = sorted(e for e in (allowed or {}) if PROD_ENV.match(str(e)))
+    return [
+        ("✓", "done check", f"{acs} criteria in spec.md") if acs else
+        ("?", "done check", "no specification yet — the loop writes it; check the story's acceptance criteria"),
+        ("✓", "scope", f"{len(files)} files in plan.md") if files else ("?", "scope", "no plan yet — the loop writes it"),
+        ("✗", "production", f"the flag has a consent for {', '.join(prod)} — a production step waits for a human")
+        if prod else ("✓", "production", "no consent for a production environment"),
+    ]
+
+
 def run_drain(root: Path, budget_arg: str | None, base: str | None, parallel: int, max_total: float | None,
               dry: bool) -> int:
     """`--drain`: the queue until it is empty, up to `parallel` runs at a time, each one a `--once --key` run."""
@@ -1083,8 +1116,14 @@ def run_drain(root: Path, budget_arg: str | None, base: str | None, parallel: in
     if dry:
         print(f"• drain: {len(queue)} task(s) to take, {parallel} at a time, limit {budget} USD per run"
               + (f", at most {max_total:g} USD in total" if max_total else ""))
+        extra = sorted({x.strip() for x in (os.environ.get(ENV_EXTRA) or "").split(",") if x.strip()})
+        secrets = [x for x in extra if SECRET_NAME.search(x)]
+        print("  every run: a branch and a PR, never a merge or a deploy (reversible); secrets passed to the agent: "
+              + (", ".join(secrets) + f" ({ENV_EXTRA}; give short-lived, read-only ones)" if secrets else "none"))
         for t in queue:
             print(f"  - {t['key']} — {clean(t.get('title'))}")
+            for mark, point, why in qualify(root, t):
+                print(f"      {mark} {point}: {why}")
         return 0 if queue else 3
     started, t0 = now(), time.monotonic()
     logdir = root / ".tf" / "logs" / f"drain-{started.replace(':', '').replace('-', '')[:15]}"
