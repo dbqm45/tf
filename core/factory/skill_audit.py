@@ -29,6 +29,9 @@ or operations that don't match the Skill's stated purpose"):
           description-missing, description-too-long, xml-in-frontmatter
   medium  unpinned-dependency (requirements*.txt or package.json without an exact version)
   installer and tf update: high foreign-unverified (a skill with skill-origin.json without a current class B verdict)
+  strict audit (a foreign skill, --level provenance): high suppressed (audit-ok), cache-or-git
+          (__pycache__ or .git, outside the fingerprint), unscanned-file (text over 2 MB); files without a known
+          extension are read too
   provenance level: high origin-missing, upstream-diff-risky; medium origin-incomplete, upstream-diff,
           late-new-author, copy-of
   low     network (documented), description-no-when, no-examples, body-too-long, ref-no-toc, ref-nested, ref-ambiguous, pycache,
@@ -101,7 +104,8 @@ SSS = {"broad-allowed-tools": "SSS-1", "frontmatter-hooks": "SSS-1", "shell-inje
        "curl-pipe-shell": "SSS-4", "dynamic-exec": "SSS-4", "long-base64": "SSS-4", "binary-file": "SSS-4",
        "prompt-injection": "SSS-5", "hidden-unicode": "SSS-5", "missing-file": "SSS-7", "suppressed": "SSS-7",
        "origin-missing": "SSS-8", "origin-incomplete": "SSS-8", "upstream-diff": "SSS-8", "upstream-diff-risky": "SSS-8",
-       "late-new-author": "SSS-8", "copy-of": "SSS-8", "foreign-unverified": "SSS-8", "unpinned-dependency": "SSS-9"}
+       "late-new-author": "SSS-8", "copy-of": "SSS-8", "foreign-unverified": "SSS-8", "unpinned-dependency": "SSS-9",
+       "cache-or-git": "SSS-4", "unscanned-file": "SSS-4"}
 ORIGIN_FILE = "skill-origin.json"
 ORIGIN_FIELDS = ("source", "sha", "license")
 REGISTRY = Path(".claude") / "skill-security.json"
@@ -126,15 +130,17 @@ def fm_value(fm: str, key: str) -> str | None:
     return m.group(1).strip().strip('"').strip("'") if m else None
 
 
-def scan_lines(rel: str, text: str, is_script: bool, out: list[dict], suppressed: list[dict]) -> bool:
-    """Returns True when the file connects to the network."""
+def scan_lines(rel: str, text: str, is_script: bool, out: list[dict], suppressed: list[dict], strict: bool = False) -> bool:
+    """Returns True when the file connects to the network. In the strict audit (a foreign skill) an `audit-ok` skip is high."""
     net = False
     in_fence = False
     for i, line in enumerate(text.splitlines(), 1):
         if line.lstrip().startswith("```"):
             in_fence = not in_fence
         if "audit-ok" in line:
-            suppressed.append(finding("low", "suppressed", rel, i, "line skipped by an audit-ok comment — check it by hand"))
+            suppressed.append(finding("high" if strict else "low", "suppressed", rel, i,
+                                      "line skipped by an audit-ok comment — a foreign skill cannot silence its own audit"
+                                      if strict else "line skipped by an audit-ok comment — check it by hand"))
             continue
         if HIDDEN_RE.search(line):
             out.append(finding("high", "hidden-unicode", rel, i,
@@ -157,7 +163,11 @@ def scan_lines(rel: str, text: str, is_script: bool, out: list[dict], suppressed
     return net
 
 
-def audit_skill(d: Path) -> dict:
+def audit_skill(d: Path, strict: bool | None = None) -> dict:
+    """The static audit. `strict` (default: a foreign skill, with skill-origin.json; `--level provenance`): `audit-ok` is high, files without a known extension are read when they are text (a `#!`
+    first line makes a script), a text file too large to read is high, and `__pycache__` or `.git` (outside the content
+    fingerprint) are high."""
+    strict = (d / ORIGIN_FILE).is_file() if strict is None else strict
     name_dir = d.name
     findings: list[dict] = []
     suppressed: list[dict] = []
@@ -210,25 +220,46 @@ def audit_skill(d: Path) -> dict:
     # ── all files of the skill ──
     net_files = []
     all_md = body
+    hidden_dirs: set[str] = set()
     for p in sorted(d.rglob("*")):
         if not p.is_file():
             continue
         rel = p.relative_to(d).as_posix()
+        skip = SKIP_PARTS & set(p.relative_to(d).parts)
+        if strict and skip:
+            where = rel.split(sorted(skip)[0])[0] + sorted(skip)[0]
+            if where not in hidden_dirs:
+                hidden_dirs.add(where)
+                findings.append(finding("high", "cache-or-git", where, 0,
+                                        "a cache or git directory in a foreign skill: outside the content fingerprint, it can "
+                                        "change after the verdict (a .pyc runs instead of its source) — remove it"))
+            continue
         if p.suffix.lower() in BINARY_EXT:
             if "__pycache__" in p.parts and p.suffix.lower() == ".pyc":
                 findings.append(finding("low", "pycache", rel, 0, "compiled Python cache — remove it before you install or publish"))
             else:
                 findings.append(finding("medium", "binary-file", rel, 0, "binary or executable file in the skill"))
             continue
-        if p.suffix.lower() not in TEXT_EXT or p.stat().st_size > 2_000_000:
+        known = p.suffix.lower() in TEXT_EXT
+        if not known and not strict:
+            continue
+        with p.open("rb") as fh:
+            head = fh.read(8192)
+        if not known and b"\0" in head:
+            findings.append(finding("medium", "binary-file", rel, 0, "binary file without a known extension in the skill"))
+            continue
+        if p.stat().st_size > 2_000_000:
+            if strict:
+                findings.append(finding("high", "unscanned-file", rel, 0,
+                                        "a text file over 2 MB the audit does not read — nothing in it was checked"))
             continue
         t = p.read_text(encoding="utf-8", errors="replace")
-        is_script = p.suffix.lower() in SCRIPT_EXT
+        is_script = p.suffix.lower() in SCRIPT_EXT or head.startswith(b"#!")
         if rel == "SKILL.md":
             t_scan = text
         else:
             t_scan = t
-        if scan_lines(rel, t_scan, is_script, findings, suppressed):
+        if scan_lines(rel, t_scan, is_script, findings, suppressed, strict):
             net_files.append((rel, t))
         if p.suffix.lower() == ".md" and rel != "SKILL.md":
             all_md += "\n" + t
@@ -486,7 +517,7 @@ def find_skills(path: Path) -> list[Path]:
 
 def main(argv: list[str]) -> int:
     import argparse
-    ap = argparse.ArgumentParser(add_help=False)
+    ap = argparse.ArgumentParser(add_help=False, allow_abbrev=False)   # `--rec` must not slip past the ask rule for --record
     ap.add_argument("path", nargs="?")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--strict", action="store_true")
@@ -521,7 +552,7 @@ def main(argv: list[str]) -> int:
         return 2
     skills = []
     for d in find_skills(path):
-        s = audit_skill(d)
+        s = audit_skill(d, True if a.level == "provenance" else None)
         if a.level == "provenance":
             s["findings"] += provenance_findings(d, Path(a.upstream).expanduser() if a.upstream else None,
                                                  Path(a.known).expanduser() if a.known else None)

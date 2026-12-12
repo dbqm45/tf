@@ -88,6 +88,32 @@ def main() -> int:
         check(r.returncode == 0 and "T-20261211-local" in r.stdout,
               f"TW-8: a local task is not filtered: {r.returncode} {r.stdout}{r.stderr}")
 
+        # TW-9: the loop's scripts (run_state.py) cannot give the human's consent: mode_by loop; the same mode keeps mode_by
+        wo.task(p, "", "start", "GH-9", "--title", "Injected", "--mode", "normal")
+        wo.task(p, "", "origin", "GH-9", "--tracker", "github", "--author", "mallory")
+        run9 = p / ".tf" / "runs" / "GH-9"
+        run9.mkdir(parents=True, exist_ok=True)
+        (run9 / "run.json").write_text(json.dumps({"key": "GH-9", "task_dir": (CHANGES / "GH-9").as_posix()}),
+                                       encoding="utf-8")
+        state = HERE.parent / "skills" / "tf" / "scripts" / "run_state.py"
+        r = wo.subprocess.run([sys.executable, str(state), "mode", str(run9), "auto"], cwd=p, capture_output=True,
+                              text=True, env=wo.env(p), timeout=60)
+        check(task_json(p, "GH-9").get("mode_by") == "loop", f"TW-9a: run_state mode → mode_by loop: {r.stdout}{r.stderr} "
+              f"{task_json(p, 'GH-9')}")
+        r = wo.work(p, "--once", "--budget", "3", "--key", "GH-9", "--dry-run")
+        check(r.returncode == 2 and "mallory" in r.stdout + r.stderr,
+              f"TW-9b: Auto from the loop is not the human's consent: {r.returncode} {r.stdout}{r.stderr}")
+        wo.task(p, "", "mode", "EBO-3", "auto", "--by-loop")              # EBO-3 is the human's Auto from TW-7
+        check(task_json(p, "EBO-3").get("mode_by") == "human",
+              f"TW-9c: the same mode set by the loop keeps the human's mode_by: {task_json(p, 'EBO-3')}")
+
+        # TW-10: identifiers are case-insensitive only in ASCII: a Kelvin sign is not a "k"
+        cfg.write_text("task:\n  default_mode: auto\nwork:\n  trusted_authors: [kate]\n", encoding="utf-8")
+        wo.task(p, "", "start", "GH-10", "--title", "Confusable")
+        wo.task(p, "", "origin", "GH-10", "--tracker", "jira", "--author", "\u212aate")
+        r = wo.work(p, "--once", "--budget", "3", "--key", "GH-10", "--dry-run")
+        check(r.returncode == 2, f"TW-10: a confusable non-ASCII author does not match: {r.returncode} {r.stdout}{r.stderr}")
+
     if fails:
         print("\n".join(f"✗ {f}" for f in fails))
         return 1

@@ -166,8 +166,14 @@ def clean(text, limit: int = 120) -> str:
     return CONTROL.sub(" ", str(text or ""))[:limit]
 
 
+def _name(x) -> str:
+    """Case-insensitive only in ASCII: a non-ASCII identifier is compared exactly (a Kelvin sign "K" is not a "k")."""
+    x = str(x).strip()
+    return x.lower() if x.isascii() else x
+
+
 def _names(value) -> set[str]:
-    return {str(x).strip().lower() for x in value if str(x).strip()} if isinstance(value, list) else set()
+    return {_name(x) for x in value if str(x).strip()} if isinstance(value, list) else set()
 
 
 def untrusted_author(root: Path, task: dict, key: str) -> str | None:
@@ -1019,7 +1025,7 @@ def pr_trusted(root: Path) -> set[str]:
     names = _names(config(root).get("trusted_authors"))
     ok, out = gh(root, "api", "user", "--jq", ".login")
     if ok and out.strip():
-        names.add(out.strip().lower())
+        names.add(_name(out))
     return names
 
 
@@ -1058,7 +1064,7 @@ def pr_signals(root: Path, key: str, seen: set[str], trusted: set[str] | None = 
         item = {"id": cid, "kind": kind, "author": clean(login, 60), "human": human, "url": clean(url, 300),
                 "at": str(when or ""), **where, "body": str(body or "")[:4000]}
         if human:
-            item["trusted"] = str(assoc or "").upper() in TEAM_ASSOCIATIONS or str(login).strip().lower() in trusted
+            item["trusted"] = str(assoc or "").upper() in TEAM_ASSOCIATIONS or _name(login) in trusted
             if not item["trusted"]:
                 item["body"] = WITHHELD
         comments.append(item)

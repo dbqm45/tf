@@ -37,6 +37,16 @@ verdict in the target project's `.claude/skill-security.json`, and `tf update` t
 a high-severity finding (`foreign-unverified`, SSS-8): `--yes` stops without `--accept-audit`, an interactive update
 asks, automatic and team updates stop. `tf doctor` warns about the project's own foreign skills (`--verify-all`).
 
+A foreign skill is also audited strictly: an `audit-ok` marker is a high finding, files with no known extension are read
+(a NUL byte is a binary, `#!` makes a script), `__pycache__/` or `.git/` inside the skill and a file too large to scan
+are high findings (SSS-4). Recording a verdict (`--record`) asks the human even where `skill_audit.py` is allowed.
+
+An external pack as a whole (`--pack-dir`) needs the human's consent to its content: the installer, which only a human
+runs, records the fingerprint of every file of the pack (skills, hooks, `settings.json`, workflows) in the project's
+`.claude/pack-trust.json` when the command names the source (`--pack-dir`) or the pack (`--trust-pack <id>`), and shows
+what the pack brings (skills, permissions, hooks). A pack that changed since stops the install and `tf update` until
+`--trust-pack <id>`.
+
 A foreign skill is one with a `skill-origin.json` file next to its SKILL.md:
 
 ```json

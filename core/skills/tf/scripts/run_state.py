@@ -447,7 +447,7 @@ def cmd_mode(run_dir: Path, new: str | None, project: Path) -> int:
         return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
     if not meta.get("key"):
         return no_task(meta)
-    r = run_report.task_state(project, "mode", meta["key"], *([new] if new else []))
+    r = run_report.task_state(project, "mode", meta["key"], *([new, "--by-loop"] if new else []))   # the loop: not consent
     if r is None:
         return fail("no .tf/factory/task_state.py — update the factory (tf update).")
     print((r.stdout + r.stderr).rstrip("\n"))
@@ -772,7 +772,7 @@ def cmd_stage(run_dir: Path, stage: str, needs: str | None, reason: str | None, 
                         f"run_state.py block {run_dir} {cur_k} --question \"<question>\" and do {other['id']}. When the question "
                         "concerns the whole task, add `--task`.")
     if (auto or plan_mode) and meta.get("key"):               # the task's mode is chosen by the human in the /tf-task command
-        m = run_report.task_state(project, "mode", meta["key"], "auto" if auto else "plan")
+        m = run_report.task_state(project, "mode", meta["key"], "auto" if auto else "plan", "--by-loop")
         if m is not None and "—" in m.stdout:                  # e.g. Auto at full weight: the normal mode stays
             print(m.stdout.strip())
     if stage in ("intake", "plan") and meta.get("task_dir") and not meta.get("change"):

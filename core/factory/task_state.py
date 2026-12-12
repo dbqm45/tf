@@ -1219,7 +1219,8 @@ def cmd_mode_proposal(root: Path, task: dict, apply: bool, as_json: bool) -> int
         prop = rules.propose_mode(root, key, task.get("weight") or "normal", work_style(root).get("allowed_modes"))
         out["proposal"], out["reasons"] = prop["mode"], prop["reasons"]
         lower = rules.mode_rank(prop["mode"]) < rules.mode_rank(current)
-        if apply and lower and task.get("mode_by") != "human":
+        # the human's /tf-task --auto (mode_by: loop) is not lowered either: it is not consent for tf work, but it is a command
+        if apply and lower and task.get("mode_by") not in ("human", "loop"):
             task.update(mode=prop["mode"], mode_by="process:tf", updated=now())
             task.setdefault("mode_log", []).append({"from": current, "to": prop["mode"], "by": "process:tf", "at": task["updated"],
                                                     "reasons": prop["reasons"]})
@@ -1243,7 +1244,11 @@ def cmd_mode_proposal(root: Path, task: dict, apply: bool, as_json: bool) -> int
     return 0
 
 
-def cmd_mode(root: Path, key: str, new: str | None, propose: bool = False, apply: bool = False, as_json: bool = False) -> int:
+def cmd_mode(root: Path, key: str, new: str | None, propose: bool = False, apply: bool = False, as_json: bool = False,
+             by_loop: bool = False) -> int:
+    """`by_loop`: the call comes from the loop's scripts (`run_state.py`, allowed to the agent without asking), so it is
+    not the human's consent: `mode_by: loop`, and the same mode as before keeps its `mode_by`. Only `tf task mode` itself
+    (not on the agent's allowed list) records `mode_by: human`."""
     task = load(root, key)
     if task is None:
         return fail(f"there is no task {key} — create it: tf task start {key} --title \"…\"")
@@ -1265,7 +1270,11 @@ def cmd_mode(root: Path, key: str, new: str | None, propose: bool = False, apply
         new = "normal"
         note = (" — the Auto mode does not cover full-weight tasks (a sensitive area): the normal mode stays, "
                 "the human approves the plan")
-    if new != task.get("mode") or task.get("mode_by") != "human":
+    if by_loop:
+        if new != task.get("mode"):
+            task["mode"], task["mode_by"], task["updated"] = new, "loop", now()
+            save(root, task)
+    elif new != task.get("mode") or task.get("mode_by") != "human":
         task["mode"], task["mode_by"], task["updated"] = new, "human", now()   # a mode set by this command is the human's choice
         save(root, task)
     print(f"✓ {key}: mode {MODE_LABEL[new]}{note}")
@@ -1807,6 +1816,8 @@ def main(argv: list[str]) -> int:
     md.add_argument("--propose", action="store_true", help="the factory's mode proposal from the task's content and weight")
     md.add_argument("--apply", action="store_true", help="with --propose: lower the mode to the proposal (never raises it)")
     md.add_argument("--json", action="store_true")
+    md.add_argument("--by-loop", dest="by_loop", action="store_true",
+                    help="called by the loop's scripts: not the human's consent (mode_by: loop)")
     w = sub.add_parser("weight")
     w.add_argument("key")
     w.add_argument("--apply", action="store_true")
@@ -1940,7 +1951,7 @@ def main(argv: list[str]) -> int:
             return fail("give one: a mode to set or --propose", 2)
         if a.apply and not a.propose:
             return fail("--apply works with --propose", 2)
-        return cmd_mode(root, a.key, a.new, a.propose, a.apply, a.json)
+        return cmd_mode(root, a.key, a.new, a.propose, a.apply, a.json, a.by_loop)
     if a.cmd == "approach":
         return cmd_approach(root, a.key, a.weight, a.rationale, {"slices": a.slices, "test_strategy": a.test_strategy,
                             "verify_scope": a.verify_scope, "review": a.review}, a.by, a.json)

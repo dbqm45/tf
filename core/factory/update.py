@@ -14,6 +14,7 @@ Updates the team factory in this project, like a software update (standard libra
   python3 .tf/factory/update.py --ci --source <git URL>      # CI run (the team-factory-update workflow opens a PR from it)
   python3 .tf/factory/update.py --packs a,b|all|none         # change packs (also --add x, --remove y); same version is re-applied
   python3 .tf/factory/update.py --pack-dir <dir|git URL> --add <pack>   # a pack from outside the factory (remembered)
+  python3 .tf/factory/update.py --trust-pack <pack>         # consent to an external pack's changed content
   python3 .tf/factory/update.py --layout default|plugin      # classic layout (.claude/, every session and the Desktop
                                                              # app load it) or the opt-in plugin layout (only `tf code`)
 Before updating, the skills of the new version are audited (`skill_audit.py` from the INSTALLED version, not the
@@ -944,7 +945,7 @@ def pending_messages(root: Path) -> list[str]:
 
 
 PASS_THROUGH = ("--packs", "--add", "--remove",   # → the new version's installer
-                "--pack-dir", "--drop-pack-dir", "--layout")
+                "--pack-dir", "--drop-pack-dir", "--trust-pack", "--layout")
 
 
 def main(argv: list[str]) -> int:
