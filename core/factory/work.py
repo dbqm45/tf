@@ -683,7 +683,8 @@ def scanner_refusal(root: Path) -> str | None:
     if script is None:
         return None
     try:
-        r = subprocess.run([sys.executable, str(script), "scanner"], cwd=root, capture_output=True, text=True, timeout=120)
+        r = subprocess.run([sys.executable, str(script), "scanner"], cwd=root, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=120)
     except (OSError, subprocess.SubprocessError):
         return None
     if r.returncode != 1:

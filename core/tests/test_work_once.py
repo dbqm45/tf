@@ -126,6 +126,8 @@ def main() -> int:
         for rel in (".claude/skills/tf/scripts/security_scan.py", ".tf/factory/packs.py"):   # the loop's own check
             (p / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / rel, p / rel)
+        shutil.copytree(ROOT / ".tf" / "factory" / "_vendor", p / ".tf" / "factory" / "_vendor",   # PyYAML (CI has none)
+                        ignore=shutil.ignore_patterns("__pycache__"))
         for args in (("--once", "--budget", "3"), ("--once", "--budget", "3", "--dry-run")):
             r = work(p, *args, TF_SCAN_PATH=empty)
             check(r.returncode == 2 and "semgrep" in r.stdout and "security.scanner off" in r.stdout
