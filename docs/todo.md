@@ -12,40 +12,35 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-1. **Wnioski z przebiegu dogfood 2026-12-12** (`tf work --once` na prawdziwym zadaniu w projekcie testowym):
-   - `tf work`: sprawdzenie przed startem agenta (bez modelu), czy skaner bezpieczeństwa jest albo jest decyzja
-     `security.scanner off`; dziś przebieg płaci za start i staje na §0 (0,35 USD).
-   - `tf init`: projekt Pythona z `tests/test_*.py` na `unittest`, bez `pyproject.toml`, kończy się „brak polecenia
-     testów” i wyłączoną bramką jakości; rozpoznać `python3 -m unittest discover -s tests`.
-2. **Partia 2 z przeglądu bezpieczeństwa SA3 i filtra autorów** (`docs/plans/2026-12-01-audyt-bezpieczenstwa-skilli.md`):
+1. **Partia 2 z przeglądu bezpieczeństwa SA3 i filtra autorów** (`docs/plans/2026-12-01-audyt-bezpieczenstwa-skilli.md`):
    A5 pliki poza skillami, B2 pola `task.json` z gita, B4 sygnały z Jiry, B5 odświeżanie listy zaufanych w rundach PR,
    A7 `doctor` w układzie pluginu.
-3. **Migracja `mode_by` w starych zadaniach:** zadania z `--mode auto` sprzed filtra zaufanych autorów nie mają
+2. **Migracja `mode_by` w starych zadaniach:** zadania z `--mode auto` sprzed filtra zaufanych autorów nie mają
    `mode_by`, więc `tf work` traktuje je jak tryb ze stylu; migracja w `migrations.py` albo jednorazowa informacja.
-4. **`tf-task`: przegląd planu po każdym kawałku** (archiwum: „Walidacja ustaleń audytu…”, WorkOS): pytanie na końcu
+3. **`tf-task`: przegląd planu po każdym kawałku** (archiwum: „Walidacja ustaleń audytu…”, WorkOS): pytanie na końcu
    pętli kawałka o brakujący kawałek albo kryterium; w zakresie → nowy wiersz `plan.md`, poza → Odchylenia.
-5. **`tf-task`: odnośnik do drabinki „czy ten kod trzeba pisać”** (drabinka jest w `eng-design-principles`, brakuje
+4. **`tf-task`: odnośnik do drabinki „czy ten kod trzeba pisać”** (drabinka jest w `eng-design-principles`, brakuje
    odnośnika w `tf-task` i kroku w pętli wycinka).
-6. **`sec-llm-security`: reguła granicy przy ocenie ustaleń** — samo wstrzyknięcie promptu to nie ustalenie; prompt
+5. **`sec-llm-security`: reguła granicy przy ocenie ustaleń** — samo wstrzyknięcie promptu to nie ustalenie; prompt
    ochronny nie jest granicą.
-7. **`eng-testing`: wroga atrapa i dane jak z produkcji** (dwie pozycje z archiwum połączone): atrapa usługi
+6. **`eng-testing`: wroga atrapa i dane jak z produkcji** (dwie pozycje z archiwum połączone): atrapa usługi
    zewnętrznej zachowuje się jak prawdziwa (wyścigi, opóźnienia); dane testowe nie „foo/test”.
-8. **`eng-code-audit`: niezależna walidacja ustaleń** — świeży subagent próbuje obalić ustalenie; trzy werdykty.
-9. **`spec-review.md`: krok „rozstrzygnij” po panelu** — ustalenia sprawdzone z kodem przed człowiekiem; poprawka
+7. **`eng-code-audit`: niezależna walidacja ustaleń** — świeży subagent próbuje obalić ustalenie; trzy werdykty.
+8. **`spec-review.md`: krok „rozstrzygnij” po panelu** — ustalenia sprawdzone z kodem przed człowiekiem; poprawka
    osłabiająca kryterium idzie do człowieka.
-10. **`tf risk`: bramka według rodzaju zmiany** — migracja schematu albo zmiana uprawnień wymaga zgody właściciela
+9. **`tf risk`: bramka według rodzaju zmiany** — migracja schematu albo zmiana uprawnień wymaga zgody właściciela
     obszaru niezależnie od tego, kto zleca.
-11. **`metrics.py`: interwencje człowieka na zadanie** — liczba STOP i odpowiedzi, przejęcia, komentarze ludzi w PR,
+10. **`metrics.py`: interwencje człowieka na zadanie** — liczba STOP i odpowiedzi, przejęcia, komentarze ludzi w PR,
     odsetek PR bez udziału człowieka.
-12. **Zawieszona praca w `tf status`** — wiek i bezczynność zadania (znaczniki czasu już są), raport zawieszonych.
-13. **Powiadomienie o STOP z treścią** przy `--drain` (klucz, powód, czego potrzeba od człowieka).
-14. **Wznowienie kolejki po resecie limitu** (`tf work`: zapis godziny resetu, `--resume-after-reset`).
-15. **`tf work --drain`: nakładanie się zakresów** zadań z kolejki i otwartych PR przed startem; razem z listą „czy
+11. **Zawieszona praca w `tf status`** — wiek i bezczynność zadania (znaczniki czasu już są), raport zawieszonych.
+12. **Powiadomienie o STOP z treścią** przy `--drain` (klucz, powód, czego potrzeba od człowieka).
+13. **Wznowienie kolejki po resecie limitu** (`tf work`: zapis godziny resetu, `--resume-after-reset`).
+14. **`tf work --drain`: nakładanie się zakresów** zadań z kolejki i otwartych PR przed startem; razem z listą „czy
     zadanie się nadaje” z `core-async-delegation` dla każdego zadania partii.
-16. **Przewodnik czytania PR** — sekcja „Jak czytać” (kolejność plików, 2–3 miejsca do uważnego przejrzenia) obok
+15. **Przewodnik czytania PR** — sekcja „Jak czytać” (kolejność plików, 2–3 miejsca do uważnego przejrzenia) obok
     wyniku `risk_triage.py`.
-17. **Pętla zewnętrzna dla drogich sprawdzeń** — opis w `tf-task`, które sprawdzenie raz na PR, które w każdej iteracji.
-18. **Tłumaczenie, etap 4: domknięcie** — opisy skilli są już po angielsku wszędzie; sprawdzić listę 4b (rdzeń) i
+16. **Pętla zewnętrzna dla drogich sprawdzeń** — opis w `tf-task`, które sprawdzenie raz na PR, które w każdej iteracji.
+17. **Tłumaczenie, etap 4: domknięcie** — opisy skilli są już po angielsku wszędzie; sprawdzić listę 4b (rdzeń) i
     pack-editorial-pl w archiwum („Tłumaczenie treści fabryki na angielski”) i odhaczyć albo dokończyć.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
@@ -78,7 +73,7 @@ Zasady (porządki 2026-12-12):
 | OpenSpec: scalanie specyfikacji zmiany do głównej przy zamknięciu CHG | decyzja o kontrakcie dziennika zmiany w mode-pdi |
 | Recenzent innego dostawcy przy wysokim ryzyku | projekt ma model innego dostawcy |
 | `tf stress` ze scenariuszem z prawdziwego zadania; jakość kodu w czasie (SlopCodeBench) | po sesji pomiarowej |
-| Wzorce bazowe projektu i tryb kodu w `core-sweep`; granice architektury przy `tf onboard` | po pozycjach 1–18 |
+| Wzorce bazowe projektu i tryb kodu w `core-sweep`; granice architektury przy `tf onboard` | po pozycjach 1–17 |
 | Usterka, która wraca po naprawie | decyzja: fabryka czy suita (zgłoszenia w pdi) |
 
 ## Skreślone 2026-12-12 (rekomendacja; do przywrócenia słowem właściciela)

@@ -17,8 +17,18 @@ INSTALL = ROOT / "core" / "factory" / "install.py"
 FAKE = "import json, os, sys\nopen(os.environ['TF_FAKE_OUT'], 'w').write(json.dumps({'argv': sys.argv[1:], 'cwd': os.getcwd()}))\n"
 
 
+def scan_bin(base: Path) -> str:
+    """TF_SCAN_PATH with a fake semgrep: tf work refuses to start without a scanner (or a human's decision)."""
+    d = base / "scanbin"
+    d.mkdir(parents=True, exist_ok=True)
+    if not (d / "semgrep").is_file():
+        (d / "semgrep").write_text(f"#!{sys.executable}\n", encoding="utf-8")
+        (d / "semgrep").chmod(0o755)
+    return str(d)
+
+
 def env(base: Path, home: Path, **extra: str) -> dict:
-    return {"TF_NO_PLUGIN_REGISTER": "1", "PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(home), "GIT_AUTHOR_NAME": "T",
+    return {"TF_NO_PLUGIN_REGISTER": "1", "TF_SCAN_PATH": scan_bin(base), "PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(home), "GIT_AUTHOR_NAME": "T",
             "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@example.com",
             "TF_WORK_AGENT": f"{sys.executable} {base / 'fake.py'}", "TF_FAKE_OUT": str(base / "argv.json"),
             "TF_WORK_ENV_ALLOW": "TF_FAKE_OUT", **extra}

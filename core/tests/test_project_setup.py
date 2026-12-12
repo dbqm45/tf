@@ -84,6 +84,19 @@ def main() -> int:
         check(cmds(detected(p)) == {"test": "uv run pytest", "lint": "uv run ruff check .", "typecheck": "uv run mypy ."},
               f"O-5: pyproject with pytest, ruff, mypy and uv.lock: {cmds(detected(p))}")
 
+        # dogfood 2026-12-12: unittest without a manifest; `python3 -m unittest` finds nothing in tests/ without __init__.py
+        p = make(base, "py-plain", {"src/m.py": "x = 1\n", "tests/test_m.py": "import unittest\n"})
+        check(cmds(detected(p)) == {"test": "python3 -m unittest discover -s tests"},
+              f"O-5b: tests/test_*.py without a manifest or __init__.py -> unittest discover: {cmds(detected(p))}")
+        src = (detected(p).get("commands") or {}).get("test", {}).get("source")
+        check(src == "tests/test*.py", f"O-5e: the source names the files it came from, not a missing pyproject.toml: {src}")
+        p = make(base, "py-pkg", {"pyproject.toml": '[project]\nname = "x"\n', "tests/__init__.py": "",
+                                  "tests/test_m.py": "import unittest\n"})
+        check(cmds(detected(p)) == {"test": "python3 -m unittest"},
+              f"O-5c: a tests package -> python3 -m unittest: {cmds(detected(p))}")
+        p = make(base, "py-none", {"tests/fixtures.json": "{}", "README.md": "# x\n"})
+        check("test" not in cmds(detected(p)), f"O-5d: tests/ without test*.py is not Python tests: {cmds(detected(p))}")
+
         p = make(base, "go", {"go.mod": "module x\n\ngo 1.23\n", "go.sum": ""})
         check(cmds(detected(p)) == {"test": "go test ./...", "lint": "go vet ./...", "build": "go build ./..."},
               f"O-6: go.mod: {cmds(detected(p))}")

@@ -33,6 +33,8 @@ and the task's total limit; then, and after 5 failed reads of the PR in a row, t
 (`event: pr_watch_stop`) until a human runs `tf work --prs --reset --key <KEY>`. State: `.tf/runs/<KEY>/pr-watch.json`.
 The `TF_WORK_GH` variable replaces the `gh` command (tests). Run it from cron or after `--drain`; it never merges.
 
+Before any task (also `--dry-run` and PR rounds) the loop's own check `security_scan.py scanner` runs: semgrep missing and no
+human's decision `security.scanner off` → refusal (exit 2), because every slice scan would stop the paid run.
 A task that can be taken: Auto mode, light or normal weight, stage before PR, not waiting for a human, no worktree yet
 (resuming in an existing worktree only via `--key`) and not taken by another run (`.tf/locks/<KEY>.json`).
 Trusted authors: an issue from a tracker whose Auto mode came from the work style (`task.default_mode`, `mode_by: style`)
@@ -670,6 +672,28 @@ def write_log(root: Path, entry: dict) -> None:
         h.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
+SCANNER_CHECK = (".claude/skills/tf/scripts/security_scan.py", ".tf/plugin/skills/tf/scripts/security_scan.py")
+
+
+def scanner_refusal(root: Path) -> str | None:
+    """The loop's own check (`security_scan.py scanner`) before the agent starts: exit 1 — semgrep missing and no human's
+    decision to work without it, so every slice scan would stop the run at a cost (dogfood 2026-12-12). No script or a
+    failed call: None (the loop checks it itself)."""
+    script = next((root / rel for rel in SCANNER_CHECK if (root / rel).is_file()), None)
+    if script is None:
+        return None
+    try:
+        r = subprocess.run([sys.executable, str(script), "scanner"], cwd=root, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 1:
+        return None
+    return ("the security scanner (semgrep) is missing and there is no decision to work without it — every slice scan "
+            "would stop the run. Install it (pipx install semgrep) or record the decision: python3 .tf/factory/tf.py "
+            "config security.scanner off --by human:<id> --reason \"<why>\". The agent did not start")
+
+
 def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | None, dry: bool, slot: int = 0,
              pr: dict | None = None) -> int:
     """One run; with `pr` (from `run_prs`, already checked) a PR round of that task: no stage check, the signals file
@@ -703,6 +727,10 @@ def run_once(root: Path, key: str | None, budget_arg: str | None, base: str | No
         return 2
     if base is not None and (not base or base.startswith("-") or CONTROL.search(base)):
         print("✗ --base: give a branch name or a commit")
+        return 2
+    why_scan = scanner_refusal(root)
+    if why_scan:
+        print(f"✗ {why_scan}")
         return 2
     try:
         cap = float(cfg.get("task_budget_usd"))        # 0 — deliberately without a total limit
