@@ -24,7 +24,10 @@ a directory with `pack.yaml`, a directory whose subdirectories hold packs (`*/pa
 default branch) searched the same way. The same contract applies as to `packs/`: `kind` and id prefix, `requires.core`
 (checked by `.tf/factory/build.py check`), the skill gate. Their skills pass `skill_audit.py` first (high severity
 stops the install; a foreign skill, with `skill-origin.json`, needs a current class B verdict in the project's
-`.claude/skill-security.json`). The sources are remembered in the manifest (and the team lock), so updates fetch the packs again;
+`.claude/skill-security.json`). A whole external pack needs the human's consent to its content: an explicit
+`--pack-dir <source>` in the command (or `--trust-pack <id>`) records its fingerprint in `.claude/pack-trust.json`;
+a pack that changed since (e.g. a new version fetched by an update) stops the install until `--trust-pack <id>`.
+The sources are remembered in the manifest (and the team lock), so updates fetch the packs again;
 `--drop-pack-dir <source>` forgets one (remove its packs with `--remove`). A pack id taken by the factory is refused.
 
 The core is always installed. Packs (`packs/pack-*`) are chosen interactively on the first install (or with
@@ -69,6 +72,7 @@ import shutil
 import re
 import stat
 import subprocess
+import time
 import sys
 
 for _stream in (sys.stdout, sys.stderr):  # Windows: the code page (cp1250) does not know "✓", "⚠" — always UTF-8
@@ -295,7 +299,7 @@ def fetch_pack_source(src: str, tmp: Path) -> tuple[Path | None, str]:
 def audit_external(packs: list[str], available: dict, root: Path | None = None) -> tuple[int, list[str]]:
     """skill_audit.py (from this factory version) on the skills of external packs: (number of high findings, rows).
     A foreign skill (skill-origin.json) also needs a current class B verdict in the target project's
-    .claude/skill-security.json (SA3)."""
+    .claude/skill-security.json (SA3). The pack as a whole needs the human's consent: `pack_trust`."""
     tool = CORE / "factory" / "skill_audit.py"
     if not tool.is_file():   # run from an installed copy (.tf/factory/install.py): the audit next to it
         tool = Path(__file__).resolve().parent / "skill_audit.py"
@@ -313,6 +317,72 @@ def audit_external(packs: list[str], available: dict, root: Path | None = None) 
                     lines.append(f"  {'✗' if f['severity'] == 'high' else '⚠'} {pid}/{d.name}: {f['code']} — "
                                  f"{f['file']}:{f['line']} {f['message']}")
     return high, lines
+
+
+PACK_TRUST = Path(".claude") / "pack-trust.json"
+FINGERPRINT_SKIP = {".git", "__pycache__"}
+
+
+def pack_fingerprint(d: Path) -> str:
+    """sha256 over every file of a pack directory (relative path + content), `.git/` and `__pycache__/` left out:
+    skills, hooks, settings.json, workflows — any change gives another fingerprint."""
+    h = hashlib.sha256()
+    for f in sorted(x for x in d.rglob("*") if x.is_file() and not FINGERPRINT_SKIP & set(x.relative_to(d).parts)):
+        h.update(f.relative_to(d).as_posix().encode("utf-8") + b"\0" + hashlib.sha256(f.read_bytes()).digest())
+    return h.hexdigest()
+
+
+def pack_summary(pid: str, d: Path) -> list[str]:
+    """What an external pack brings, for the human who trusts it: skills, other files, permissions, hooks."""
+    skills = sorted(x.parent.name for x in (d / "skills").glob("*/SKILL.md")) if (d / "skills").is_dir() else []
+    other = sorted({x.relative_to(d).parts[0] for x in d.iterdir()} - {"skills", "pack.yaml", "personas", "roles",
+                                                                       "tests", "README.md", ".git"})
+    rows = [f"  {pid}: skills {', '.join(skills) or '—'}" + (f"; also: {', '.join(other)}" if other else "")]
+    try:
+        cfg = json.loads((d / "settings.json").read_text(encoding="utf-8")) if (d / "settings.json").is_file() else {}
+    except (OSError, ValueError):
+        cfg = {}
+    for kind in ("allow", "ask", "deny"):
+        for rule in (cfg.get("permissions") or {}).get(kind) or []:
+            rows.append(f"    permission {kind}: {rule}")
+    for event, groups in (cfg.get("hooks") or {}).items():
+        for g in groups or []:
+            for hk in (g or {}).get("hooks") or []:
+                rows.append(f"    hook {event}: {hk.get('command', hk)}")
+    return rows
+
+
+def pack_trust(packs: list[str], available: dict, dst_root: Path, given: list[str], trust: list[str],
+               dry: bool) -> tuple[list[str], list[str]]:
+    """Consent to whole external packs (SA3, decision 2026-12-12): the fingerprint of each pack's current content in
+    <project>/.claude/pack-trust.json. The installer is run by a human (it is not on the agent's allow list), so an
+    explicit `--pack-dir <source>` in this command, or `--trust-pack <id>`, is consent to what the pack holds now; a
+    pack changed since (e.g. a new version at `tf update`) is refused. Returns (refused rows, summary of newly trusted)."""
+    reg_file = dst_root / PACK_TRUST
+    try:
+        reg = json.loads(reg_file.read_text(encoding="utf-8")) if reg_file.is_file() else {}
+    except (OSError, ValueError):
+        reg = {}
+    refused, summary, changed = [], [], False
+    for pid in packs:
+        src = available[pid].get("_external")
+        if not src:
+            continue
+        fp = pack_fingerprint(available[pid]["_dir"])
+        if (reg.get(pid) or {}).get("fingerprint") == fp:
+            continue
+        if src in given or pid in trust:
+            reg[pid] = {"fingerprint": fp, "source": src, "at": time.strftime("%Y-%m-%d"),
+                        "by": "--trust-pack" if pid in trust else "--pack-dir"}
+            summary += pack_summary(pid, available[pid]["_dir"])
+            changed = True
+        else:
+            refused.append(f"  ✗ {pid} ({src}): " + ("changed since you trusted it" if pid in reg
+                                                       else "not trusted in this project yet"))
+    if changed and not refused and not dry:
+        reg_file.parent.mkdir(parents=True, exist_ok=True)
+        reg_file.write_text(json.dumps(reg, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return refused, summary
 
 
 def offered_before(manifest: dict | None, available: dict) -> set[str] | None:
@@ -1067,7 +1137,7 @@ def parse_args(argv: list[str]) -> tuple[list[str], dict]:
             opts[a.lstrip("-")] = next(it, "")
         elif a in REMOVED_OPTIONS:                            # old flags with a value — the value does not become a directory
             opts.setdefault("_removed", []).append(f"{a} {next(it, '')}".strip())
-        elif a in ("--pack-dir", "--drop-pack-dir"):          # can be given several times
+        elif a in ("--pack-dir", "--drop-pack-dir", "--trust-pack"):   # can be given several times
             opts.setdefault(a.lstrip("-"), []).extend(split_ids(next(it, "")))
         elif a.startswith("--") or a == "-h":
             opts[a] = True
@@ -1233,6 +1303,16 @@ def _main(argv: list[str], tmp: Path) -> int:
         print("✗ External pack skills have high-severity audit findings — nothing installed. Read the skills "
               "(.tf/factory/skill_audit.py <dir>) and fix the pack, or drop it.")
         return 2
+    refused, trusted_now = pack_trust(packs, available, dst_root, given, split_ids(",".join(opts.get("trust-pack") or [])), dry)
+    if refused:
+        print("✗ External packs need your consent to their current content — nothing installed:")
+        print("\n".join(refused))
+        print("  Read what changed in the pack source, then trust it: "
+              f"--trust-pack {','.join(r.split()[1] for r in refused)} (update.py passes it on).")
+        return 2
+    if trusted_now:
+        print("Trusted external packs (fingerprint in .claude/pack-trust.json; a later change needs --trust-pack):")
+        print("\n".join(trusted_now))
     if shared:
         for s in pack_dirs:
             if not is_git(s):

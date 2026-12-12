@@ -85,10 +85,30 @@ def main() -> int:
         check((m.get("pack_sources") or {}).get("pack-x") == str(ext.resolve()),
               f"EP-1: pack_sources points to the overlay's source: {m.get('pack_sources')}")
 
-        # EP-2: an update without --pack-dir takes the source from the manifest and carries over the overlay's changes
+        trust = json.loads(text(p / ".claude/pack-trust.json") or "{}")
+        check(len((trust.get("pack-x") or {}).get("fingerprint", "")) == 64 and "Trusted external packs" in out
+              and "xa-run" in out,
+              f"EP-1a: --pack-dir records consent to the pack's content and shows what it brings: {trust} {out[-800:]}")
+        r = install(src, p)
+        check(r.returncode == 0, f"EP-1b: an update with the same pack content needs no new consent: "
+                                 f"{(r.stdout + r.stderr)[-800:]}")
+
+        # EP-2: an update without --pack-dir takes the source from the manifest and carries over the overlay's changes,
+        # once the human trusts the changed content (--trust-pack)
         skill = ext / "skills" / "xa-run" / "SKILL.md"
         skill.write_text(skill.read_text(encoding="utf-8").replace("Treść.", "Treść v2."), encoding="utf-8")
         r = install(src, p)
+        check(r.returncode == 2 and "--trust-pack pack-x" in r.stdout and "changed since" in r.stdout
+              and "Treść v2." not in text(p / ".claude/skills/xa-run/SKILL.md"),
+              f"EP-2a: a pack changed since consent stops the update: {r.returncode} {(r.stdout + r.stderr)[-800:]}")
+        hook = ext / "settings.json"
+        hook.write_text('{"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "python3 x.py"}]}]}}',
+                        encoding="utf-8")
+        r = install(src, p, "--trust-pack", "pack-x")
+        check(r.returncode == 0 and "hook PreToolUse: python3 x.py" in r.stdout,
+              f"EP-2b: --trust-pack accepts the change and shows the pack's hooks: {(r.stdout + r.stderr)[-1500:]}")
+        hook.unlink()
+        r = install(src, p, "--trust-pack", "pack-x")
         check(r.returncode == 0, f"EP-2: update: {(r.stdout + r.stderr)[-1500:]}")
         check("Treść v2." in text(p / ".claude/skills/xa-run/SKILL.md"),
               "EP-2: the update carries over a change of the external overlay's skill")

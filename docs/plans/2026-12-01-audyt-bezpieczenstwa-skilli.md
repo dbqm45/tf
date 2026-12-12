@@ -155,3 +155,32 @@ sam audyt statyczny i nie patrzą na werdykt.
   dla skilli nowej wersji.
 - **Dokumentacja:** `SKILL_SECURITY.md` (gdzie werdykt jest egzekwowany), docstringi `install.py` i `update.py`,
   `docs/todo.md` SA3.
+
+## Przegląd niezależny SA3 i filtra autorów — partia 1 (2026-12-12, przed kodem)
+Przegląd (agent bez znajomości wniosków autora) znalazł obejścia; sprawdzone w kodzie: agent może sam zapisać
+werdykt (`skill_audit.py *` na liście dozwolonych, `--by human:` to tylko format) i sam „udzielić zgody człowieka”
+(`run_state.py stage … --auto` / `mode` wołają `tf task mode`, które zawsze zapisuje `mode_by: human`); skill nakładki
+zewnętrznej bez `skill-origin.json` liczy się jako własny. Decyzje człowieka (2026-12-12): każdy skill nakładki
+zewnętrznej jest obcy; zadania lokalne `T-…` zostają zwolnione z filtra autorów.
+1. **Werdykt tylko od człowieka:** reguła `ask` `Bash(python3 .tf/factory/skill_audit.py *--record*)` w
+   `core/settings.json` (pierwszeństwo przed `allow`; bez nadzoru odrzucona, w sesji pyta człowieka);
+   `skill_audit.py` bez skrótów opcji (`allow_abbrev=False`), żeby `--rec` nie omijał reguły.
+2. **Zgoda człowieka tylko z `tf task mode`:** `run_state.py` (polecenia agenta) woła `tf task mode … --by-loop` →
+   `mode_by: loop`; ten sam tryb co dotąd nie zmienia `mode_by`. `task_state.py` nie jest na liście dozwolonych, więc
+   `mode_by: human` daje tylko człowiek (w terminalu albo po zgodzie na pytanie).
+3. **Nakładki zewnętrzne — zgoda na całą nakładkę** (zmiana decyzji 2026-12-12 po sprawdzeniu kosztu werdyktu na
+   każdy skill: skille z `tf new-org-pack` nie mają `skill-origin.json`, a rejestr jest w każdym projekcie): odcisk
+   całej nakładki (każdy plik poza `.git/` i `__pycache__/`: skille, hooki, `settings.json`, workflowy) w
+   `.claude/pack-trust.json` projektu. Jawne `--pack-dir <źródło>` w poleceniu instalatora (uruchamia go tylko
+   człowiek, nie ma go na liście agenta) albo `--trust-pack <id>` zapisuje zgodę na obecną treść i wypisuje, co
+   nakładka wnosi (skille, hooki, uprawnienia). Nakładka zmieniona od zgody (np. nowa wersja przy `tf update`) →
+   instalacja staje, z poleceniem `--trust-pack <id>` (`update.py` przekazuje je dalej). Skill z `skill-origin.json`
+   w nakładce dalej potrzebuje swojego werdyktu. Zamyka też A4 (hooki i ustawienia nakładek bez wiedzy człowieka).
+4. **Audyt ścisły** (`audit_skill(d, strict=…)`: skill obcy, nakładka zewnętrzna, `--level provenance`): `audit-ok`
+   jest ustaleniem high; plik tekstowy bez rozszerzenia (bez bajtu NUL) jest skanowany, z `#!` jako skrypt; plik
+   tekstowy > 2 MB, którego audyt nie czyta, jest high; `__pycache__` i `.git` w skillu (poza odciskiem) są high.
+5. **Loginy:** porównanie bez rozróżniania wielkości liter tylko dla identyfikatorów ASCII; inne porównywane dokładnie
+   (znak Kelvina „K” nie udaje „k”).
+Testy: `test_skill_security.py` SS-11, SS-13, SS-14, `tests/test_external_packs.py` (zgoda na nakładkę), `test_work_trusted.py` TW-9…TW-11, ustawienia w `test_skill_commands`
+albo własny test reguły `ask`. Partia 2 (osobno): pliki pod `skills/` spoza skilli (A5), pola `task.json` z gita (B2), sygnały Jiry (B4), odświeżenie zaufania w
+rundach PR (B5), `tf doctor` w układzie pluginu (A7).

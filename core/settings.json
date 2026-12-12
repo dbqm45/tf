@@ -86,6 +86,7 @@
       "Bash(docker push *)",
       "WebFetch",
       "Bash(python3 .tf/factory/skill_gate.py *--model*)",
+      "Bash(python3 .tf/factory/skill_audit.py *--record*)",
       "Bash(python3 .claude/skills/tf/scripts/run_state.py revert *)"
     ],
     "deny": [

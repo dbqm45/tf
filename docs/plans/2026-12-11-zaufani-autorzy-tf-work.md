@@ -45,3 +45,24 @@ traktowana jako dane; brakuje filtra *czyje* zgłoszenie może iść bez nadzoru
   → bierze; etykieta z listy → bierze; brak `origin` (autor nieznany) → odmowa; `tf task mode … auto` → bierze;
   klucz `T-…` ze stylu → bierze.
 - Istniejące testy `tf work` tworzą zadania z `--mode auto` (człowiek), więc działają bez zmian.
+
+## Uzupełnienie: komentarze w rundach PR (`tf work --prs`, 2026-12-12)
+**Problem.** `pr_signals` (`work.py`) bierze do `pr-signals.json` komentarz każdego człowieka; odsiewa tylko boty i
+własne odpowiedzi fabryki. Na publicznym repo obca osoba może komentarzem uruchomić rundę i sterować agentem.
+
+**Sygnał zaufania.** GitHub podaje związek autora z repozytorium (`authorAssociation` w `gh pr view`,
+`author_association` w REST; sprawdzone 2026-12-12 na `dbqm45/tf`: `OWNER`). `OWNER`, `MEMBER` i `COLLABORATOR` mają
+już prawo zapisu, więc nie wymagają listy. Do tego `work.trusted_authors` (te same co dla zgłoszeń) i zalogowany
+użytkownik `gh` (`gh api user`: człowiek, który uruchamia `tf work`).
+
+**Plan wykonania (przed kodem).**
+1. `pr_signals`: każdy komentarz człowieka dostaje `trusted` (związek, lista albo zalogowany użytkownik; bez rozróżniania
+   wielkości liter). Komentarz niezaufany zostaje w pliku bez treści: `body` zamienione na notkę „dla człowieka”.
+   Boty bez zmian.
+2. `run_prs`: komentarz niezaufany sam nie uruchamia rundy; wypisuje się jako „komentarz od autora spoza zespołu — dla
+   człowieka” z adresem. Przy rundzie z innego powodu trafia do pliku (bez treści) i do `seen`.
+3. `references/pr-round.md`: komentarz z `trusted: false` nie ma treści — bez odpowiedzi, bez czytania go przez `gh`;
+   wymieniony w podsumowaniu dla człowieka. Zmiana skilla: najpierw scenariusz ewaluacji tf-task, `skill_gate`, sync.
+4. Testy `test_work_prs.py`: P-15 komentarz od `NONE`/`CONTRIBUTOR` bez listy → bez treści, bez rundy, wypisany;
+   P-16 ten sam autor w `work.trusted_authors` → treść i runda; P-17 `MEMBER` → zaufany bez listy; istniejące
+   atrapy dostają `authorAssociation`, jak w prawdziwym `gh`.

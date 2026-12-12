@@ -58,6 +58,9 @@ registry in `tests/`.
 - The installer refuses when the id is taken by a factory overlay, when the source is gone while an overlay from it is
   selected (give the new `--pack-dir` location), and when `skill_audit.py` reports a high weight in the overlay's
   skills.
+- Consent to the overlay: the command with `--pack-dir` records the fingerprint of the overlay's files in the project's
+  `.claude/pack-trust.json` and lists what it brings (skills, permissions, hooks). A new version of the overlay stops
+  the update until `--trust-pack <id>` (after reading what changed).
 - Checking together with the factory: `python3 tools/workspace.py check --packs pack-it,<id> --pack-dir <directory>`
   (workspace `.work/<overlays>+ext`); `sync-gate --out <that workspace> --pack-dir <directory>` writes the gate results
   to `<directory>/tests/skill_gate/<id>.json`.
