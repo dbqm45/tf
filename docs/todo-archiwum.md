@@ -2648,7 +2648,7 @@ Brak:
   albo użycie uprawnienia, którego nie ma). Do tego wprost: prompt ochronny nie jest granicą bezpieczeństwa. Skill
   mówi już, że granicę wyznacza kod wokół modelu; brakuje zastosowania tego przy klasyfikacji ustaleń.
   **Zrobione 2026-12-12:** sekcja „Classifying a finding” (scenariusze `ocena-ustalenia-*`).
-- [ ] **`spec-review.md`: krok „rozstrzygnij” po panelu** (Google EGM, polecenie resolve):
+- [x] **`spec-review.md`: krok „rozstrzygnij” po panelu** (Google EGM, polecenie resolve):
   - ustalenia recenzentów sprawdzone z kodem, zanim zobaczy je człowiek (w EGM recenzent uznał plik za nieużywany,
     a usunięcie zepsułoby logowanie); błędne oznaczone, nie usunięte;
   - ustalenie, którego poprawka osłabia cel albo kryterium akceptacji, nigdy nie jest przyjmowane automatycznie,
@@ -2657,6 +2657,7 @@ Brak:
     fragmentów, inaczej adnotacja w raporcie;
   - opcjonalnie: recenzent „czy to rozwiązuje właściwy problem” (zoom out) obok przeciwnika, operatora i wykonawcy.
   **Stan 2026-12-11:** `spec-review.md` ma decyzję przy każdym ustaleniu i zastrzeżenie „ten sam dostawca”; brakuje kroku „rozstrzygnij” ze sprawdzeniem ustaleń w kodzie, zakazu przyjmowania poprawek osłabiających cel, ponownego przeglądu poprawek po panelu i recenzenta „z oddali”.
+  **Zrobione 2026-12-12:** kroki 3–5 w `spec-review.md`, recenzent „z oddali”, szablon raportu (scenariusze `panel-rozstrzygnij-w-kodzie`, `poprawka-oslabia-kryterium`).
 - [x] **`eng-testing`: wroga atrapa usługi zewnętrznej** (Google EGM). Obok „fake za własnym portem”: atrapa ma być
   tak wroga jak prawdziwa usługa (brak operacji atomowych, losowe opóźnienia, wyścigi), a ryzykowną ścieżkę przed
   wydaniem sprawdza się raz na kopii prawdziwej usługi; zielone testy na grzecznej atrapie dają fałszywą pewność.

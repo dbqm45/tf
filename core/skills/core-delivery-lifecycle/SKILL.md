@@ -96,7 +96,8 @@ statuses and self-check: `references/cut-plan.md`.
 ## Reviews and readiness
 - **Spec review** after phase 3, before the cut plan, when agents will build it, the change is large or touches
   permissions, money, data or schema: 2–3 reviewers in fresh contexts (adversary, operator, executor), findings with
-  severity; the gate passes when blocking and serious ones are closed with a trace. Report `03-requirements/spec-review.md`;
+  severity, each checked against the code before the human sees it; a fix that weakens a criterion goes to the human;
+  the gate passes when blocking and serious ones are closed with a trace. Report `03-requirements/spec-review.md`;
   method `references/spec-review.md`.
 - **Readiness review** before B4: `07-review/<date>-readiness.md`, each point met (with evidence: a CI run link, report,
   command output) / not met / risk accepted (who, fix-by date). "Tests pass" without CI evidence is an assumption.
