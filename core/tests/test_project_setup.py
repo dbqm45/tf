@@ -69,6 +69,36 @@ def main() -> int:
         check(d.get("verdict") == "ready" and not (p / ".claude").exists() and not (p / ".tf").exists(),
               f"O-2: complete -> the 'ready' verdict; --json writes nothing: {d.get('verdict')}")
 
+        # O-44..47 (plan 2026-12-12-granice-architektury-przy-init): are module boundaries enforced by a tool
+        b = make(base, "b-cruiser", {"package.json": {**NODE, "devDependencies": {"dependency-cruiser": "^16"}},
+                                     ".dependency-cruiser.cjs": "module.exports = {forbidden: []};\n"})
+        bd = detected(b).get("boundaries") or {}
+        check(bd.get("enforced") is True and bd.get("tool") == "dependency-cruiser"
+              and bd.get("source") == ".dependency-cruiser.cjs",
+              f"O-44: a dependency-cruiser configuration -> boundaries enforced, with the source file: {bd}")
+        b = make(base, "b-importlinter", {"pyproject.toml": '[project]\nname = "x"\n[tool.pytest.ini_options]\n'
+                                                            '[tool.importlinter]\nroot_package = "x"\n'})
+        bd = detected(b).get("boundaries") or {}
+        check(bd.get("enforced") is True and bd.get("tool") == "import-linter" and bd.get("source") == "pyproject.toml",
+              f"O-45: [tool.importlinter] in pyproject.toml -> import-linter: {bd}")
+        b = make(base, "b-none", {"package.json": NODE, "package-lock.json": "{}"})
+        bd = detected(b).get("boundaries") or {}
+        r = run(b, "--yes")
+        rep = (b / ".claude" / "repo" / "readiness.md")
+        rtext = rep.read_text(encoding="utf-8") if rep.is_file() else ""
+        sect = rtext.split("## Module boundaries", 1)[-1].split("\n## ", 1)[0] if "## Module boundaries" in rtext else ""
+        check(bd.get("enforced") is False and "dependency-cruiser" in (bd.get("proposal") or "")
+              and "enforced: no" in sect and "dependency-cruiser" in sect and "linter" in sect,
+              f"O-46: no tool -> not enforced, a proposal for the stack and a section in the report: {bd} {sect!r}")
+        b = make(base, "b-nx", {"package.json": NODE, "package-lock.json": "{}", ".gitignore": "x\n",
+                                ".github/workflows/ci.yml": "on: push\n", "nx.json": "{}",
+                                "eslint.config.mjs": "export default [{rules: {'@nx/enforce-module-boundaries': 'error'}}];\n"})
+        d = detected(b)
+        bd = d.get("boundaries") or {}
+        check(bd.get("enforced") is True and bd.get("tool") == "Nx enforce-module-boundaries"
+              and bd.get("source") == "eslint.config.mjs" and d.get("verdict") == "ready",
+              f"O-47: the Nx rule in the ESLint configuration -> enforced; the verdict does not change: {bd} {d.get('verdict')}")
+
         p = make(base, "notest", {"package.json": {"scripts": {"test": 'echo "Error: no test specified" && exit 1'}}})
         r = run(p, "--json")
         d = json.loads(r.stdout)

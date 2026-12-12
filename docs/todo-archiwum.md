@@ -2889,11 +2889,15 @@ Brak:
   odpowiedniki, nowe zależności; trend obok obecnych metryk (i w `--after-update`). Do tego scenariusz `tf stress`
   w stylu SlopCodeBench: funkcje ujawniane po kolei w jednym repo, ukryte sprawdzenia oceniają też strukturę (np.
   duplikację i granice), nie tylko przejście testów.
-- [ ] **Granice architektury wymuszone mechanicznie, sprawdzane przy onboard** („Watch this…”: reguły lint dla
+- [x] **Granice architektury wymuszone mechanicznie, sprawdzane przy onboard** („Watch this…”: reguły lint dla
   pionowych wycinków). `tf onboard` wykrywa test, lint, typy i build, ale nie to, czy granice modułów pilnuje
   narzędzie; `readiness.md` dostaje pozycję „granice wymuszone: tak/nie” i propozycję reguł (narzędzia z
   `eng-module-depth`: Nx `enforce-module-boundaries`, dependency-cruiser, ArchUnit itd.). Agent poprawia skrót przez
   cudzy moduł sam, z błędu lintera, zamiast czekać na uwagę w przeglądzie.
+  Zrobione 2026-12-12 (w `tf init`, który zastąpił `tf onboard`): `project.detect_boundaries` rozpoznaje Nx
+  `enforce-module-boundaries`, dependency-cruiser, eslint-plugin-boundaries, Sheriff, import-linter, ArchUnit,
+  NetArchTest/ArchUnitNET, deptrac, go-arch-lint; `readiness.md` dostaje „## Module boundaries” (tak z plikiem albo
+  nie z propozycją dla stosu — decyzja człowieka), `tf init --json` pole `boundaries`; werdykt bez zmian.
 
 Priorytet po sześciu paczkach (uwaga z „Watch this…”, za Solomonem Hykesem: nie budować fabryki dłużej, niż myśli się
 o produkcie): najpierw to, co podnosi niezawodność i chroni jakość — izolacja zasobów równoległych przebiegów i
