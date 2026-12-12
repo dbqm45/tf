@@ -1306,6 +1306,9 @@ def main(argv: list[str]) -> int:
         if pre_dirty and args.story_file:   # the story the loop itself wrote for --story-file is not a human's change
             mine = Path(args.story_file).resolve()
             pre_dirty = [x for x in pre_dirty if (project / x).resolve() != mine]
+        if pre_dirty and args.key:          # the task's own folder (tf task start; tf work copies it untracked) is not a human's
+            own = (CHANGES / args.key).as_posix() + "/"
+            pre_dirty = [x for x in pre_dirty if not x.startswith(own)]
         rc = cmd_start(args.title, story, project, args.task, args.change, args.key, source, fetch)
         if rc == 0:
             record_budget(project, args.budget)

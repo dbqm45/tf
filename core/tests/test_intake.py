@@ -169,6 +169,17 @@ def main() -> int:
         code, out, raw = resolve(p, "PROJ-7", "--auto")
         check(out.get("kind") == "resume" and "run_state.py mode .tf/runs/PROJ-7 auto" in out.get("next", ""),
               f"I-17a: resuming a task from Plan mode — the next step sets the mode from the command: {raw}")
+        # dogfood 2026-12-12: a task from `tf task start` (stage intake, no plan, no run yet) is started, not resumed
+        (p / CHANGES / "T-20261212-fresh").mkdir(parents=True)
+        (p / CHANGES / "T-20261212-fresh" / "task.json").write_text(json.dumps(
+            {"key": "T-20261212-fresh", "title": "Fix the count", "stage": "intake", "mode": "auto"}), encoding="utf-8")
+        code, out, raw = resolve(p, "T-20261212-fresh", "--auto", "--budget", "3")
+        nxt = out.get("next", "")
+        check(out.get("kind") == "resume" and out.get("run") == "new" and "plan.md" not in nxt
+              and "run_report.py start" in nxt and "--key T-20261212-fresh" in nxt and "--begin --auto --budget 3" in nxt,
+              f"I-17e: a created task without a run → start its run with its key, not 'read plan.md': {raw}")
+        import shutil
+        shutil.rmtree(p / CHANGES / "T-20261212-fresh")
         code, out, raw = resolve(p, "docs/story.md")
         check(out.get("kind") == "file" and out.get("file") == "docs/story.md"
               and "--story-file docs/story.md" in out.get("next", ""), f"I-18: the path of an existing file: {raw}")
