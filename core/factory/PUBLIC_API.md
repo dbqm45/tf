@@ -126,7 +126,11 @@ Deprecation works like this:
   with the fields `pid`, `host`, `at`; the worktree `.tf/worktrees/<KEY>` on the branch `story/<key>`; the log `.tf/logs/work.jsonl`
   with entries `event: start` (`key`, `run`, `started`, `budget_usd`, `worktree`; before the agent is started) and `event: end`
   (`key`, `run`, `started`, `ended`, `exit`, `stage`, `worktree`, `cost_usd`, `cost_source`: `claude` — the
-  `total_cost_usd` of `claude -p --output-format json`, `estimate` — the run's limit when the CLI reports none);
+  `total_cost_usd` of `claude -p --output-format json`, `estimate` — the run's limit when the CLI reports none; `stop` when
+  the run ended waiting for a human: `code`, `what`, `reason`, `need`, `question`, `recommended`, `then`); the STOP is
+  printed (`⏸ STOP <KEY>`), listed in the drain's summary ("waiting for you") and sent through the human's
+  `TF_WORK_NOTIFY` (a command, without a shell: the text on stdin, `TF_NOTIFY_KEY`, `TF_NOTIFY_CODE`; 30 s; a failure is
+  a warning; never from the repository's configuration);
   `work.task_budget_usd` sums `cost_usd`; the agent runs with `--permission-prompts none` (Claude Code ≥ 2.1.259);
   exit codes 0, 2, 3; the variable `TF_WORK_AGENT`).
 - `metrics.py --after-update [--json]` (also in `tf doctor` and in the `tf metrics` report; the fields `update`, `from`, `to`,

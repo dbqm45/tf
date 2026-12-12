@@ -2836,9 +2836,12 @@ Brak:
   Opcjonalnie (show-me, UML; szósta paczka): diagram tego, co się zmieniło (moduły, przepływ), z szablonów
   `tf-design/references/diagrams.md`, gdy zmiana dotyka więcej niż jednego modułu.
   **Stan 2026-12-11:** `run_state.py` wstawia do opisu PR sekcję `risk_triage.py --md`; brakuje sekcji „Jak czytać” z kolejnością plików i miejscami do uważnego przejrzenia oraz opcjonalnego diagramu.
-- [ ] **Powiadomienie o STOP z treścią** (cmux: „Claude is waiting for your input” bez kontekstu nic nie mówi). Przy
+- [x] **Powiadomienie o STOP z treścią** (cmux: „Claude is waiting for your input” bez kontekstu nic nie mówi). Przy
   nienadzorowanym `--drain` STOP dociera jako klucz zadania, powód i to, czego potrzeba od człowieka, jednym kanałem
   wybranym przez człowieka. Najpierw sprawdzić, co dziś wysyła `run_state.py`.
+  Zrobione 2026-12-12: `tf work` wypisuje `⏸ STOP <KEY>` (co, powód, czego potrzeba, pytanie, co potem), zapisuje `stop`
+  w dzienniku, `--drain` kończy listą „waiting for you”, a kanał człowieka to zmienna `TF_WORK_NOTIFY` (polecenie,
+  treść na stdin; nie z konfiguracji repozytorium).
 - [ ] **Wznowienie kolejki po resecie limitu** (Orca: zużycie limitu i czas resetu). `tf work` przerywa kolejkę na
   limicie konta, ale nie zapisuje godziny resetu (gdy komunikat ją podaje) i nie umie wznowić po niej
   (`--resume-after-reset`, z tym samym `--max-total-usd`).
