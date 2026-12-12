@@ -72,16 +72,23 @@ def _node(root: Path) -> dict:
 def _python(root: Path) -> dict:
     pyproject = _read(root / "pyproject.toml")
     reqs = "".join(_read(p) for p in sorted(root.glob("requirements*.txt")))
-    has_tests = any((root / d).is_dir() for d in ("tests", "test"))
-    if not pyproject and not reqs and not (root / "setup.py").is_file() and not (root / "pytest.ini").is_file():
+    test_dir = next((d for d in ("tests", "test") if (root / d).is_dir() and any((root / d).glob("test*.py"))), None)
+    has_tests = test_dir is not None or any((root / d).is_dir() for d in ("tests", "test"))
+    if not pyproject and not reqs and not (root / "setup.py").is_file() and not (root / "pytest.ini").is_file() \
+            and test_dir is None:   # dogfood 2026-12-12: unittest files alone make a Python project
         return {}
     known = pyproject + reqs
+    req = sorted(root.glob("requirements*.txt"))
+    out: dict = {"_source": "pyproject.toml" if pyproject else req[0].name if req else
+                 next((f for f in ("setup.py", "pytest.ini") if (root / f).is_file()), f"{test_dir}/test*.py")}
     run = "uv run " if (root / "uv.lock").is_file() else ("poetry run " if (root / "poetry.lock").is_file() else "")
-    out = {}
     if "pytest" in known or (root / "pytest.ini").is_file():
         out["test"] = f"{run}pytest" if run else "python3 -m pytest"
     elif has_tests:
-        out["test"] = f"{run}python -m unittest" if run else "python3 -m unittest"
+        # plain `-m unittest` discovers only packages: a tests/ without __init__.py runs nothing ("NO TESTS RAN")
+        plain = test_dir and not (root / test_dir / "__init__.py").is_file()
+        cmd = f"python -m unittest discover -s {test_dir}" if plain else "python -m unittest"
+        out["test"] = f"{run}{cmd}" if run else cmd.replace("python ", "python3 ", 1)
     if "ruff" in known or (root / "ruff.toml").is_file():
         out["lint"] = f"{run}ruff check ."
     elif "flake8" in known or (root / ".flake8").is_file():
@@ -136,11 +143,11 @@ def detect(root: Path) -> dict:
     commands, families = {}, []
     for name, source, fn in FAMILIES:
         found = fn(root)
-        if found:
+        if any(k in found for k in KINDS):
             families.append(name)
         for kind in KINDS:
             if kind in found and kind not in commands:
-                commands[kind] = {"command": found[kind], "source": source}
+                commands[kind] = {"command": found[kind], "source": found.get("_source") or source}
     workflows = root / ".github" / "workflows"
     ci = sorted(p.relative_to(root).as_posix() for p in workflows.glob("*.y*ml")) if workflows.is_dir() else []
     ci += [f for f in CI_FILES if (root / f).is_file()]

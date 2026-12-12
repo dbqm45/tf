@@ -6,6 +6,7 @@ python3 .claude/tests/test_work_once.py"""
 import json
 import os
 import socket
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,8 +32,18 @@ raise SystemExit(int(os.environ.get("TF_FAKE_EXIT", "0")))
 '''
 
 
+def scan_bin(base: Path, present: bool = True) -> str:
+    """A directory for TF_SCAN_PATH: with a fake semgrep (the scanner is there) or empty (it is not)."""
+    d = base / ("scanbin" if present else "scanbin-empty")
+    d.mkdir(parents=True, exist_ok=True)
+    if present and not (d / "semgrep").is_file():
+        (d / "semgrep").write_text(f"#!{sys.executable}\n", encoding="utf-8")
+        (d / "semgrep").chmod(0o755)
+    return str(d)
+
+
 def env(project: Path, **extra: str) -> dict:
-    return {**os.environ, "CLAUDE_PROJECT_DIR": str(project), "GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@example.com",
+    return {**os.environ, "TF_SCAN_PATH": scan_bin(project.parent), "CLAUDE_PROJECT_DIR": str(project), "GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@example.com",
             "GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@example.com", "GIT_CONFIG_GLOBAL": os.devnull,
             "TF_WORK_AGENT": f"{sys.executable} {project.parent / 'fake_agent.py'}",
             "TF_FAKE_OUT": str(project.parent / f"{project.name}-agent.jsonl"),
@@ -109,6 +120,25 @@ def main() -> int:
         r = work(p, "--once")
         check(r.returncode == 2 and "--budget" in r.stdout + r.stderr and not (p / ".tf" / "worktrees").exists()
               and not agent_calls(p), f"WO-1: refusal without a spend limit: {r.returncode} {r.stdout}{r.stderr}")
+
+        # dogfood 2026-12-12: no scanner and no human decision → refused before the agent (it would stop at §0, paid)
+        empty = scan_bin(base, present=False)
+        for rel in (".claude/skills/tf/scripts/security_scan.py", ".tf/factory/packs.py"):   # the loop's own check
+            (p / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / rel, p / rel)
+        for args in (("--once", "--budget", "3"), ("--once", "--budget", "3", "--dry-run")):
+            r = work(p, *args, TF_SCAN_PATH=empty)
+            check(r.returncode == 2 and "semgrep" in r.stdout and "security.scanner off" in r.stdout
+                  and not (p / ".tf" / "worktrees").exists() and not agent_calls(p),
+                  f"WO-1b: no scanner and no decision → refusal before the agent {args}: {r.returncode} {r.stdout}{r.stderr}")
+        cfg = p / ".tf" / "config" / "config.yaml"
+        cfg.parent.mkdir(parents=True, exist_ok=True)
+        cfg.write_text('security:\n  scanner: {"state": "off", "by": "human:t", "at": "2026-12-12", "reason": "no semgrep here"}\n',
+                       encoding="utf-8")
+        r = work(p, "--once", "--budget", "3", "--dry-run", TF_SCAN_PATH=empty)
+        check(r.returncode == 0 and "IMP-2" in r.stdout,
+              f"WO-1c: a human's decision to work without the scanner lets the run start: {r.returncode} {r.stdout}{r.stderr}")
+        cfg.unlink()
 
         # --dry-run: the chosen task, the command, no side effects
         r = work(p, "--once", "--budget", "3", "--dry-run")

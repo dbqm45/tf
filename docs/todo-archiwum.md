@@ -2892,3 +2892,10 @@ Artykułów na medium.com i innych płatnych platformach nie pobierano (próba 2
   - https://digital-strategy.ec.europa.eu/policies/code-practice-ai-generated-content — **przekazane przez człowieka 2026-11-01** (strona o kodeksie; naniesione w `ai-governance-compliance/references/technical-tagging.md`). Zostaje: PDF samego kodeksu (sekcja 1, warstwy znakowania) i wytyczne do art. 50 (czy przyjęte, termin 2026-12-02)
   - https://a2a-protocol.org/latest/specification/ — **przekazane przez człowieka 2026-11-01**, naniesione; https://agentclientprotocol.com/ — **przekazane 2026-11-01**, naniesione;, https://opentelemetry.io/docs/specs/semconv/gen-ai/ (użyte repozytoria projektów)
   - arXiv 2301.10226 (Kirchenbauer i in.) — **przekazane przez człowieka 2026-11-01** jako PDF v4; naniesione (25 tokenów, z = 4, entropia, katalog ataków)
+
+## Dogfood `tf work` (2026-12-12)
+
+- [x] `run_report.py start --begin` i `intake.py resolve` dla zadania z `tf task start` (#513).
+- [x] `tf work`: odmowa przed startem agenta bez skanera i bez decyzji `security.scanner off`; `tf init`: testy
+  `unittest` bez manifestu (`discover -s tests`) i prawdziwe źródło polecenia (plan
+  `docs/plans/2026-12-12-poprawki-dogfood.md`).

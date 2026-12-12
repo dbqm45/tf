@@ -20,9 +20,9 @@ zdalnego repo, fabryka 25.10.0 zainstalowana prywatnie (`--packs none`), `tf ini
    `run: new` i gotowe polecenie `run_report.py start "<title>" --key <KEY> --story-file .tf-story.md --begin …`
    (`test_intake.py` I-17e).
 3. **Tarcie:** brak semgrep. Agent zapowiedział drugi STOP (w `--auto` nie może zapytać). `tf work` mógłby to
-   sprawdzić przed startem agenta, bez kosztu → `docs/todo.md`, pozycja 1.
+   sprawdzić przed startem agenta, bez kosztu → **naprawione** w kolejnym kroku (`docs/plans/2026-12-12-poprawki-dogfood.md`).
 4. **Tarcie:** `tf init` nie rozpoznał `python3 -m unittest discover -s tests`, więc bramka jakości została wyłączona
-   → `docs/todo.md`, pozycja 1.
+   → **naprawione** tamże (także `python3 -m unittest` bez `discover` nie znajdował testów w `tests/` bez `__init__.py`).
 
 ## Przebieg 2 (z poprawkami 1–2, semgrep zainstalowany): do PR, 0,44 USD, 48 s
 
