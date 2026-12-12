@@ -193,12 +193,44 @@ def main() -> int:
         res = m.triage(repo, base="main", rules=rules)
         if [o["file"] for o in res.get("owners", [])] != ["src/payments/pay.py"]:
             fails.append(f"R-owners-4: autonomy.triage.owner_gate chooses the gated categories: {res.get('owners')}")
+        # R-guide (plan 2026-12-12-przewodnik-czytania-pr): how to read the PR — the reading order of file groups and
+        # 2-3 places to look at closely
+        repo = repo_with(Path(t), "guide", {
+            "docs/usage.md": "# usage\n",
+            ".github/workflows/ci.yml": "on: push\n",
+            "src/app.py": "def run():\n    return 2\n",
+            "src/big.py": "".join(f"x{i} = {i}\n" for i in range(40)),
+            "src/auth/session.py": "def check(user):\n    return True\n",
+            "tests/test_app.py": "from src.app import run\n\ndef test_run():\n    pass\n\ndef test_more():\n    assert True\n",
+            "api/openapi.yaml": "openapi: 3.0.0\n",
+        })
+        res = m.triage(repo, base="main", rules=m.load_rules(repo))
+        g = res.get("guide") or {}
+        groups = [o["group"] for o in g.get("order", [])]
+        if groups != ["contract", "tests", "code", "config", "docs"]:
+            fails.append(f"R-guide-1: the reading order contract → tests → code → config → docs: {groups}")
+        code = next((o["files"] for o in g.get("order", []) if o["group"] == "code"), [])
+        if not code or code[0] != "src/big.py":
+            fails.append(f"R-guide-2: in a group the largest change first: {code}")
+        focus = [f["file"] for f in g.get("focus", [])]
+        if focus != ["src/auth/session.py", "tests/test_app.py", ".github/workflows/ci.yml"] \
+                or len(g.get("focus", [])) > 3:
+            fails.append(f"R-guide-3: focus — the gated area first, then weakened tests, at most 3: {g.get('focus')}")
+        repo = repo_with(Path(t), "guide-code", {"src/app.py": "def run():\n    return 2\n",
+                                                 "src/big.py": "".join(f"x{i} = {i}\n" for i in range(40)),
+                                                 "README.md": "# app 2\n"})
+        res = m.triage(repo, base="main", rules=m.load_rules(repo))
+        focus = [(f["file"], f["reason"]) for f in (res.get("guide") or {}).get("focus", [])]
+        md = m.to_markdown(res)
+        if [f for f, _ in focus] != ["src/big.py", "src/app.py"] or "40 lines" not in focus[0][1] \
+                or "### How to read" not in md or "Look closely at" not in md or "`src/big.py`" not in md:
+            fails.append(f"R-guide-4: without risk items the largest code changes, never docs; the PR section: {focus}\n{md}")
     tf = (ENGINE / "tf.py").read_text(encoding="utf-8")
     if "tf risk" not in tf.split('"""')[1] or '"risk"' not in tf:
         fails.append("R-tf: tf risk w pomocy i dyspozycji launchera")
     for f in fails:
         print(f"✗ {f}")
-    total = 27
+    total = 31
     print(f"{'✓' if not fails else '✗'} change risk triage: {total - len(fails)}/{total}")
     return 1 if fails else 0
 

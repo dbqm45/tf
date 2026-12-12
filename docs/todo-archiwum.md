@@ -2833,13 +2833,16 @@ Brak:
   `tf work` bierze też zadania, których PR ma czerwone CI, konflikt albo nowe komentarze ludzi; osobny limit kosztu
   i liczby rund na fazę PR, jawny STOP po ich wyczerpaniu, nigdy scalenie. Realizować razem z pozycjami „Wykrywanie
   zawieszonej pracy” i „Odpowiedź na każdy komentarz w PR” (czwarta paczka): ten sam odczyt stanu PR.
-- [ ] **Przewodnik czytania PR** (t3code: „review guides” z kolejnością plików i miejscami „Look closely”; diff samego
+- [x] **Przewodnik czytania PR** (t3code: „review guides” z kolejnością plików i miejscami „Look closely”; diff samego
   kroku bez zmian z merge'a czy rebase'u). Opis PR dostaje sekcję „Jak czytać”: kolejność plików (od kontraktu i
   testów do implementacji) i 2–3 miejsca wymagające uwagi człowieka. Najpierw sprawdzić, co daje `risk_triage.py` —
   może wystarczy przenieść jego wynik do opisu PR.
   Opcjonalnie (show-me, UML; szósta paczka): diagram tego, co się zmieniło (moduły, przepływ), z szablonów
   `tf-design/references/diagrams.md`, gdy zmiana dotyka więcej niż jednego modułu.
   **Stan 2026-12-11:** `run_state.py` wstawia do opisu PR sekcję `risk_triage.py --md`; brakuje sekcji „Jak czytać” z kolejnością plików i miejscami do uważnego przejrzenia oraz opcjonalnego diagramu.
+  Zrobione 2026-12-12: `risk_triage.py` zwraca `guide` (kolejność grup: kontrakt, testy, kod, konfiguracja,
+  dokumentacja; w grupie od największej zmiany) i do 3 miejsc „Look closely at”; `--md` dokłada `### How to read` do
+  sekcji ryzyka w opisie PR. Diagram zmiany zostaje opcją bez osobnej pozycji.
 - [x] **Powiadomienie o STOP z treścią** (cmux: „Claude is waiting for your input” bez kontekstu nic nie mówi). Przy
   nienadzorowanym `--drain` STOP dociera jako klucz zadania, powód i to, czego potrzeba od człowieka, jednym kanałem
   wybranym przez człowieka. Najpierw sprawdzić, co dziś wysyła `run_state.py`.
