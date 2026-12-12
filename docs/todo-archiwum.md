@@ -2642,10 +2642,11 @@ Brak:
   - katalog wyników wybiera człowiek albo konfiguracja, nigdy nazwa z audytowanego repo (w skillu Cloudflare otwarte
     zgłoszenie: wrogie repo steruje miejscem zapisu przez własną nazwę).
   **Stan 2026-12-11:** `eng-code-audit` (SKILL.md, sekcja dowodów) wymaga dowodu `plik:linia` i przenosi niedowiedzione do „Hipotez”; brakuje świeżego podagenta obalającego, trzech werdyktów, progu notatki o wzmocnieniu, liczby przejść, uruchamiania tylko w piaskownicy i zasady wyboru katalogu wyjścia.
-- [ ] **`sec-llm-security`: reguła granicy przy ocenie ustaleń.** Samo wstrzyknięcie promptu to nie ustalenie;
+- [x] **`sec-llm-security`: reguła granicy przy ocenie ustaleń.** Samo wstrzyknięcie promptu to nie ustalenie;
   ustaleniem jest dopiero przekroczenie realnej granicy w kodzie (wyciek danych, do których atakujący nie ma dostępu,
   albo użycie uprawnienia, którego nie ma). Do tego wprost: prompt ochronny nie jest granicą bezpieczeństwa. Skill
   mówi już, że granicę wyznacza kod wokół modelu; brakuje zastosowania tego przy klasyfikacji ustaleń.
+  **Zrobione 2026-12-12:** sekcja „Classifying a finding” (scenariusze `ocena-ustalenia-*`).
 - [ ] **`spec-review.md`: krok „rozstrzygnij” po panelu** (Google EGM, polecenie resolve):
   - ustalenia recenzentów sprawdzone z kodem, zanim zobaczy je człowiek (w EGM recenzent uznał plik za nieużywany,
     a usunięcie zepsułoby logowanie); błędne oznaczone, nie usunięte;
