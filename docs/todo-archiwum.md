@@ -2743,12 +2743,15 @@ Brak:
   rubryki są tylko dla artefaktów (`core/tests/flow_evals/rubrics/`), a retro nie liczy powtórzeń tego samego błędu.
   Płatne: tylko za zgodą i na próbce.
   **Stan 2026-12-11:** rubryki są tylko dla artefaktów (`core/tests/flow_evals/`), `core-agent-retro` łapie powtórki przez pamięć; brakuje rubryk i sędziego dla przebiegów z `.tf/logs` oraz liczenia nazwanych błędów między przebiegami.
-- [ ] **`metrics.py`: interwencje człowieka na zadanie** (Warp, Factory). Obok cofnięć, kosztu i czasu: ile razy
+- [x] **`metrics.py`: interwencje człowieka na zadanie** (Warp, Factory). Obok cofnięć, kosztu i czasu: ile razy
   człowiek wszedł w zadanie (STOP, poprawki planu, odpowiedzi na pytania, rewizje z `run_state.py`). Tani wskaźnik
   autonomii; liczony z danych, które fabryka już zapisuje.
   Do tego (Tessl, czwarta paczka): komentarze ludzi w PR, przejęcia zadania przez człowieka (dokończone ręcznie)
   i odsetek PR otwartych bez udziału człowieka.
   **Stan 2026-12-11:** `metrics.py` liczy rewizje planu, czekanie na człowieka i udział zatwierdzeń; brakuje liczby STOP i odpowiedzi, przejęć przez człowieka, komentarzy człowieka w PR i udziału PR otwartych bez człowieka.
+  Zrobione 2026-12-12: sekcja „Human interventions per task” w `tf metrics` (STOP-y według kodu — `waits` zapisuje kod —
+  odpowiedzi człowieka, rewizje, zgody obszarów, zadania bez interwencji, osobno Auto). Komentarze w PR, PR bez
+  człowieka i przejęcia — nowa pozycja 1 w `docs/todo.md`.
 - [ ] **Odrzucone uwagi recenzenta AI jako sygnał dla jego skilla** (Warp, „skill loop”). Gdy człowiek odrzuca albo
   poprawia komentarze przeglądu AI, retro zbiera to jako kandydata do zmiany skilla recenzenta (przez scenariusze
   ewaluacji i bramkę, jak każdą zmianę skilla).

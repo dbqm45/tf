@@ -12,8 +12,9 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-1. **`metrics.py`: interwencje człowieka na zadanie** — liczba STOP i odpowiedzi, przejęcia, komentarze ludzi w PR,
-    odsetek PR bez udziału człowieka.
+1. **`metrics.py`: udział człowieka w PR** — komentarze ludzi w PR i odsetek PR bez udziału człowieka (GitHub API przez
+    `gh`, jak `pr_history`); przejęcia zadania przez człowieka wymagają najpierw zapisu (np. `run_state.py` przy
+    przejęciu).
 2. **Zawieszona praca w `tf status`** — wiek i bezczynność zadania (znaczniki czasu już są), raport zawieszonych.
 3. **Powiadomienie o STOP z treścią** przy `--drain` (klucz, powód, czego potrzeba od człowieka).
 4. **Wznowienie kolejki po resecie limitu** (`tf work`: zapis godziny resetu, `--resume-after-reset`).
@@ -55,7 +56,7 @@ Zasady (porządki 2026-12-12):
 | OpenSpec: scalanie specyfikacji zmiany do głównej przy zamknięciu CHG | decyzja o kontrakcie dziennika zmiany w mode-pdi |
 | Recenzent innego dostawcy przy wysokim ryzyku | projekt ma model innego dostawcy |
 | `tf stress` ze scenariuszem z prawdziwego zadania; jakość kodu w czasie (SlopCodeBench) | po sesji pomiarowej |
-| Wzorce bazowe projektu i tryb kodu w `core-sweep`; granice architektury przy `tf onboard` | po pozycjach 1–17 |
+| Wzorce bazowe projektu i tryb kodu w `core-sweep`; granice architektury przy `tf onboard` | lista „Do zrobienia” jest pusta |
 | Usterka, która wraca po naprawie | decyzja: fabryka czy suita (zgłoszenia w pdi) |
 
 ## Skreślone 2026-12-12 (rekomendacja; do przywrócenia słowem właściciela)

@@ -282,9 +282,13 @@ def fail(msg: str) -> int:
 
 
 def close_wait(meta: dict) -> None:
-    """The run stops waiting for the human: the span since `needs_at` goes to `waits` (the report's time breakdown)."""
+    """The run stops waiting for the human: the span since `needs_at` goes to `waits` (the report's time breakdown), with
+    the STOP's code (`tf metrics` counts the STOPs by code)."""
     if meta.get("stage") == "needs" and meta.get("needs_at"):
-        meta.setdefault("waits", []).append({"from": meta["needs_at"], "to": now_iso(), "needs": meta.get("needs")})
+        wait = {"from": meta["needs_at"], "to": now_iso(), "needs": meta.get("needs")}
+        if meta.get("needs") == "stop" and meta.get("stop_code"):
+            wait["code"] = meta["stop_code"]
+        meta.setdefault("waits", []).append(wait)
 
 
 TIMELINE_MAX = 400   # stamps kept in run.json `timeline` (a run has a few dozen; the oldest go first)

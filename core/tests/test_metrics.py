@@ -6,7 +6,7 @@ python3 tests/test_metrics.py
 The revert rate, accepted changes (merged and not reverted for N days), changes in progress, causes of rework
 (the `Rework-Cause:` trailer), the cost of an accepted change from `.tf/logs/usage.jsonl`, the cycle time from the PR history (`gh`, a stub)
 and the baseline window; the plan review, the cost by phase and the lines changed again within 14 days (plan points
-9, 11, 16). No network and no model.
+9, 11, 16); human interventions per task (STOPs by code, answers, revisions, area consents). No network and no model.
 """
 import importlib.util
 import json
@@ -74,7 +74,7 @@ def build(repo: Path) -> None:
     commit(repo, "feat: fresh change", d(2))
 
 
-CASES = 19
+CASES = 23
 H = lambda when: when.isoformat(timespec="seconds")
 
 
@@ -209,6 +209,59 @@ def churn_cases(m, repo: Path) -> list[str]:
     return fails
 
 
+def interventions_cases(m, repo: Path) -> list[str]:
+    """M-12: human interventions per task from run.json and the task's events.jsonl (the window by the run's start)."""
+    fails = []
+    d = lambda days, hours=0.0: NOW - timedelta(days=days) + timedelta(hours=hours)
+
+    def put(key: str, started: datetime, waits: list, events: list, **extra) -> None:
+        run = repo / ".tf" / "runs" / key
+        run.mkdir(parents=True, exist_ok=True)
+        meta = {"key": key, "task_dir": f"docs/project/changes/{key}", "started_at": H(started), "stage": "done",
+                "waits": waits, **extra}
+        (run / "run.json").write_text(json.dumps(meta), encoding="utf-8")
+        task = repo / "docs" / "project" / "changes" / key
+        task.mkdir(parents=True, exist_ok=True)
+        (task / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events) + "not json\n",
+                                           encoding="utf-8")
+
+    stop = lambda at, code=None: dict({"from": H(at), "to": H(at + timedelta(hours=1)), "needs": "stop"},
+                                      **({"code": code} if code else {}))
+    # B-1 (Auto): a STOP with a code, an old STOP without one, an area consent, a human answer; the process's
+    # question and answer-like entries of a process are not a human's
+    put("B-1", d(12), [stop(d(12, 1), "permissions"), stop(d(12, 3))],
+        [{"type": "question", "by": "process:tf"}, {"type": "answer", "by": "human:ala"},
+         {"type": "answer", "by": "process:tf"}, {"type": "revise", "by": "human:ala"}],
+        auto=True, area_approvals=[{"fingerprint": "x", "by": "human:ala"}])
+    # B-2: a plan wait (not an intervention), a revision, an open STOP (question)
+    put("B-2", d(10), [{"from": H(d(10, 1)), "to": H(d(10, 2)), "needs": "plan"}], [],
+        revisions=[{"target": "plan", "by": "human:ala", "at": H(d(10, 2))}],
+        stage="needs", needs="stop", stop_code="question", needs_at=H(d(10, 5)))
+    # B-3 (Auto): no intervention; B-4: the baseline window, one STOP
+    put("B-3", d(8), [], [], auto=True)
+    put("B-4", d(40), [stop(d(40, 1), "push")], [])
+    runs = m.task_runs(repo)
+    cur = m.interventions(runs, NOW - timedelta(weeks=4), NOW)
+    base = m.interventions(runs, NOW - timedelta(weeks=8), NOW - timedelta(weeks=4))
+    want = {"tasks": 3, "stops": 3, "answers": 1, "revisions": 1, "area_approvals": 1, "total": 6, "per_task": 2.0,
+            "untouched": 1, "auto_tasks": 2, "auto_untouched": 1}
+    if any(cur.get(k) != v for k, v in want.items()) or abs((cur.get("untouched_rate") or 0) - 1 / 3) > 1e-9 \
+            or cur.get("stop_codes") != {"permissions": 1, "question": 1, "unknown": 1}:
+        fails.append(f"M-12: interventions in the current window {want}, codes permissions/question/unknown: {cur}")
+    if (base.get("tasks"), base.get("stops"), base.get("untouched"), base.get("stop_codes")) != (1, 1, 0, {"push": 1}):
+        fails.append(f"M-12: the baseline window — one task, one STOP (push): {base}")
+    empty = m.interventions([], NOW - timedelta(weeks=4), NOW)
+    if empty.get("tasks") != 0 or empty.get("per_task") is not None or empty.get("untouched_rate") is not None:
+        fails.append(f"M-12: no runs → no data (None), not zero: {empty}")
+    res = m.compute(repo, now=NOW, weeks=4, revert_days=7, prices={}, prs=None)
+    m.write_report(repo, res)
+    md = (repo / ".tf" / "reports" / "metrics.md").read_text(encoding="utf-8")
+    if res["current"].get("interventions", {}).get("tasks") != 3 or "## Human interventions per task" not in md \
+            or "permissions 1" not in md or "33%" not in md:
+        fails.append(f"M-12: compute() and the report section: {res['current'].get('interventions')} {md[-900:]}")
+    return fails
+
+
 def main() -> int:
     fails = []
     m = load()
@@ -293,6 +346,8 @@ def main() -> int:
         fails += plan_and_phases(m, Path(t))
     with tempfile.TemporaryDirectory() as t:
         fails += churn_cases(m, Path(t))
+    with tempfile.TemporaryDirectory() as t:
+        fails += interventions_cases(m, Path(t))
 
     # M-8: `tf metrics` in the launcher starts the engine (help without an error)
     tf = (ENGINE / "tf.py").read_text(encoding="utf-8")
