@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.31.1] — 2026-12-13
+### Fixed
+- **tf-task:** plan names the final review mode to the loop (#543)
+
 ## [25.31.0] — 2026-12-13
 ### Added
 - **tf-task:** loop.review final — one scope review of the whole branch before the PR (#542)
