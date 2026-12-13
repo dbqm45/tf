@@ -10,6 +10,12 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
   zostaje (poprawki w `docs/todo.md`); na `h2-*` Sonnet bez skilli 95% wobec 92% ze skillami (do przeglądu skilli);
   `loop.review` domyślnie `per-slice`, próg `context_guard` 100k — oba nierozstrzygnięte na zadaniach S/M, wraca
   `tf stress` ze scenariuszem z prawdziwego zadania. Benchmark z Maister 3.0 — osobna pozycja na zgodę.
+- [x] **`qrm-task-check`: poprawki po ewaluacji** (2026-12-13): przegląd odpowiedzi z bloku D pokazał, że 3 z 5 usterek
+  to fałszywe alarmy scenariuszy (przeczenie „nigdy nie wybieram za Ciebie” w warunku `none`; poprawne wywołanie
+  skryptu `check --key` / `check --title` bez nazwy narzędzia), więc warunki przyjmują teraz też wywołanie skryptu;
+  bez skilli nadal 0 zaliczeń. Opis skilla obejmuje sesję bez serwera („none without the server”). Uruchomienie na
+  pytanie o zapis decyzji wynikało ze złożenia bez sąsiada `pdi-decisions`; granica jest w `metadata.catalog`.
+  Powtórka na modelu (ok. 0,50 USD) — za zgodą.
 
 ## Przepisanie historii repo i usunięcie atrybucji — zapisane 2026-11-20
 Prośba człowieka (2026-11-20). Pliki repo są już czyste (bez nazw kursu, szkolenia i przepisanych materiałów),

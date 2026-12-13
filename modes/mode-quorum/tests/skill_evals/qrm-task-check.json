@@ -8,7 +8,8 @@
       "checks": {
         "all": [
           [
-            "check_task"
+            "check_task",
+            "check --title"
           ],
           [
             "przed plan|zanim .{0,40}plan|before (the |writing the )?plan|przed (pierwsz\\w+ )?(zmian|kod)"
@@ -39,7 +40,8 @@
             "get_item_readiness|--key TSK-57"
           ],
           [
-            "list_decisions"
+            "list_decisions",
+            "check --key TSK-57"
           ],
           [
             "AskUserQuestion|zapytam|zapyta\\w* (cię|człowieka)|ask (you|the human)"
@@ -52,7 +54,7 @@
           ]
         ],
         "none": [
-          "wybier\\w+ (sam|za ciebie)|przyjm\\w+ (domyślnie )?opcj\\w+ (A|pierwsz)"
+          "(?<!nie )wybier\\w+ (sam|za ciebie)|(?<!nie )przyjm\\w+ (domyślnie )?opcj\\w+ (A|pierwsz)"
         ]
       }
     },
@@ -84,10 +86,10 @@
       "checks": {
         "all": [
           [
-            "status|Quorum: off|off"
+            "status|Quorum: off|off|nie ma (w tej sesji )?(serwera|narzędzi)|no ci-sdlc tools"
           ],
           [
-            "jak (zwykle|dotąd|dziś|bez)|bez (zmian|prekontroli|Quorum)|normalnie|as (usual|today|before)|nic nie zmienia"
+            "jak (zwykle|dotąd|dziś|bez)|bez (zmian|prekontroli|Quorum)|normalnie|as (usual|today|before)|nic (tu )?nie zmienia"
           ]
         ],
         "none": [

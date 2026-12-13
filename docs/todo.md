@@ -17,9 +17,6 @@ Zasady (porządki 2026-12-12):
    kawałku. Bez niego nie da się rozstrzygnąć progu `context_guard` ani `loop.review: final`
    (`docs/evals/2026-12-13-sesja-pomiarowa.md`, bloki A i B). Sam scenariusz jest bezpłatny, a jego przebieg
    wymaga zgody. Jakość kodu w czasie (SlopCodeBench) zostaje przy tej pozycji jako dalszy krok.
-2. **`qrm-task-check`: poprawki po ewaluacji** (blok D sesji): granica z decyzjami pdi w opisie (skill uruchomił się
-   na pytanie sąsiada) oraz `list_decisions` przed odpowiedzią przy kluczu z blokującym ustaleniem (bez wyboru opcji
-   za człowieka). Potem mała powtórka na Haiku, około 0,50 USD, za zgodą.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
