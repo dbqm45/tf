@@ -28,6 +28,12 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 - [x] **Porównanie `loop.review` na `LOOP-011`** (2026-12-13, 14,76 USD): 6 z 6 przebiegów 5/5 (po poprawce ukrytego
   testu: korekta do faktury wysłanej). Tryb `final` nie zadziałał, bo agent zignorował wskazówkę z `plan`.
   `loop.review` zostaje `per-slice`, próg `context_guard` zostaje 100 tys. Dalej: wymuszenie trybu (`docs/todo.md`).
+- [x] **`loop.review: final` wymuszony mechanicznie** (2026-12-13, #552): `finish-slice` i `done` bez `--review` biorą
+  tryb z konfiguracji i w `final` same odkładają recenzję; krok 3 `tf-task` uzależnia recenzję po kawałku od
+  `per-slice`. Czy model przestał wołać recenzenta po kawałku — płatna powtórka (`docs/todo.md`).
+- [x] **`tools/stress`: trzy usterki z przebiegów `LOOP-011`** (2026-12-13): blokada budowy szablonu przy
+  `--concurrency` (S-10), zatrzymanie `stress.py` (SIGTERM, SIGINT, wyjście) zatrzymuje uruchomione sesje `claude`
+  (S-11), `rescore` ocenia też warianty `ID~…` (S-12).
 
 ## Przepisanie historii repo i usunięcie atrybucji — zapisane 2026-11-20
 Prośba człowieka (2026-11-20). Pliki repo są już czyste (bez nazw kursu, szkolenia i przepisanych materiałów),
