@@ -197,6 +197,15 @@ def note_files(root: Path, files: list[Path]) -> list[Path]:
     return sorted(set(out))
 
 
+def ignored_dirs(root: Path, repo: bool) -> list[str]:
+    """Git-ignored folders (build output, scratch copies): their notes are not the project's. A single ignored file
+    (a personal CLAUDE.local.md) is not a folder and stays."""
+    if not repo:
+        return []
+    out = git(root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory") or ""
+    return [x for x in out.split("\0") if x.endswith("/")]
+
+
 def tracked(root: Path, repo: bool, files: list[Path]) -> list[str]:
     if repo:
         out = git(root, "ls-files", "-z") or ""
@@ -387,7 +396,9 @@ def scan(root: Path, since_months: int, now: datetime | None = None) -> dict:
     names: dict[str, list[str]] = {}
     for p in files:
         names.setdefault(p.name, []).append(rel_of(root, p))
-    notes = note_files(root, files)
+    skip = ignored_dirs(root, repo)
+    notes = [p for p in note_files(root, files) if not rel_of(root, p).startswith(tuple(skip))] if skip \
+        else note_files(root, files)
     note_rels = [rel_of(root, p) for p in notes]
     cands: list[dict] = []
 
