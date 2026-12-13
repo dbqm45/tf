@@ -228,7 +228,7 @@ def main() -> int:
             r = subprocess.run(["node", "--test"] + sorted(str(f) for f in (proj9 / "test").glob("*.test.js")),
                                cwd=proj9, capture_output=True, text=True, timeout=120)
             check(r.returncode == 0, f"S-9 fixture tests green: {r.stdout[-400:]}")
-            r = subprocess.run(["node", "--test", str(common.CHECKS / "corrections.test.mjs")], cwd=common.CHECKS,
+            r = subprocess.run(["node", "--test", "--test-reporter=tap", str(common.CHECKS / "corrections.test.mjs")], cwd=common.CHECKS,
                                capture_output=True, text=True, timeout=120, env={**common.clean_env(), "PROJ": str(proj9)})
             check(r.returncode != 0 and "not ok" in r.stdout, "S-9 the hidden check fails on the unchanged fixture")
             r = subprocess.run(["node", "--input-type=module", "-e",
