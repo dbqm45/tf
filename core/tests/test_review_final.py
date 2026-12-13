@@ -71,8 +71,9 @@ def main() -> int:
         cfg = p / ".tf" / "config" / "config.yaml"
         cfg.parent.mkdir(parents=True, exist_ok=True)
         cfg.write_text("loop:\n  implementer: sonnet\n")
-        run(STATE, "plan", rel, "--weight", "normal", "--rationale", "a.py:1, b.py:1", "--slices", "2",
-            "--flag", "none", "--flag-reason", "small", "--no-visual", "--auto")
+        r = run(STATE, "plan", rel, "--weight", "normal", "--rationale", "a.py:1, b.py:1", "--slices", "2",
+                "--flag", "none", "--flag-reason", "small", "--no-visual", "--auto")
+        check("loop.review final" not in r.stdout, f"RF-0: per-slice → plan says nothing about the final review: {r.stdout[-300:]}")
         (p / "test_a.py").write_text("from a import total\n\n\ndef test_ac1():  # AC-1\n    assert total(100) == 90\n")
         (p / "a.py").write_text("def total(x):\n    return x * 9 // 10\n")
 
@@ -84,6 +85,11 @@ def main() -> int:
               f"RF-1: the default per-slice refuses --review final and names loop.review: {r.returncode} {r.stdout[-400:]}")
 
         cfg.write_text("loop:\n  implementer: sonnet\n  review: final\n")
+        r = run(STATE, "plan", rel, "--weight", "normal", "--rationale", "a.py:1, b.py:1", "--slices", "2",
+                "--flag", "none", "--flag-reason", "small", "--no-visual", "--auto")
+        check("loop.review final" in r.stdout and "--review final" in r.stdout and "review-final" in r.stdout,
+              f"RF-1b: loop.review final → plan tells the loop how the slices end (the loop does not read the config): "
+              f"{r.stdout[-500:]}")
         r = finish("S1", "a.py,test_a.py", "feat(rabat): 10% off", "--review", "final")
         meta = json.loads((d / "run.json").read_text())
         check(r.returncode == 0 and meta.get("review_deferred") == ["S1"] and "review-final" in r.stdout,
