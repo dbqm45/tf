@@ -19,6 +19,12 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
   ramię ze skillem, złożenie z `mode-pdi` (sąsiad `pdi-decisions` obecny) — 6/6, 0,55 USD; dane:
   `docs/evals/2026-12-13-sesja-pomiarowa/D2-qrm-task-check-po-poprawkach.jsonl`. Jeden przebieg na scenariusz — sygnał,
   nie dowód.
+- [x] **`tf stress` ze scenariuszem z prawdziwego zadania** (2026-12-13): `LOOP-011` „L korekta faktury” na
+  fixture'ze `node-invoices` (#547) i jego poprawki (#548). Płatny przebieg (zgoda 2026-12-13, limit 30 USD): jeden
+  pełny przebieg, 4 kawałki, szczyt kontekstu około 137 tys. tokenów, raport `docs/evals/2026-12-13-loop011.md`.
+- [x] **Koszt w `tools/stress` liczony podwójnie** (2026-12-13): wyniki `task-notification` po subagentach w tle niosą
+  narastający koszt procesu, a profiler je sumował (19,86 USD zamiast 2,79 USD). Pozycja „twardy limit budżetu”
+  wynikała z tego błędu, a nie z przecieku `--max-budget-usd`. Test S-5i.
 
 ## Przepisanie historii repo i usunięcie atrybucji — zapisane 2026-11-20
 Prośba człowieka (2026-11-20). Pliki repo są już czyste (bez nazw kursu, szkolenia i przepisanych materiałów),

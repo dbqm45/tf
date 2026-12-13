@@ -149,6 +149,24 @@ def main() -> int:
         check(pr["cost_usd"] == 1.75 and pr["turns"] == 10 and pr["models"] == {"m": 1.75} and pr["wall_s"] == 30.0,
               f"S-5c two sessions summed: {pr['cost_usd']} {pr['turns']} {pr['models']} {pr['wall_s']}")
 
+        # S-5i: background subagents end with extra results (origin task-notification) in the same process; their
+        # cost is the process's cumulative total, not a new amount (LOOP-011 2026-12-13: 0.35 + 8 x 2.44 read as 19.86)
+        st = work / "notifications.jsonl"
+        tn = {"origin": {"kind": "task-notification"}}
+        st.write_text("\n".join(json.dumps(e) for e in (
+            {"type": "result", "_t": 70.0, "total_cost_usd": 0.35, "num_turns": 31, "duration_api_ms": 60000,
+             "modelUsage": {"s": {"costUSD": 0.35}}},
+            {"type": "result", "_t": 500.0, "total_cost_usd": 2.0, "num_turns": 36, "duration_api_ms": 400000,
+             "modelUsage": {"s": {"costUSD": 1.5}, "o": {"costUSD": 0.5}}},
+            {"type": "result", "_t": 520.0, "total_cost_usd": 2.25, "num_turns": 15, "duration_api_ms": 420000,
+             "modelUsage": {"s": {"costUSD": 1.6}, "o": {"costUSD": 0.65}}, **tn},
+            {"type": "result", "_t": 530.0, "total_cost_usd": 2.25, "num_turns": 4, "duration_api_ms": 420000,
+             "modelUsage": {"s": {"costUSD": 1.6}, "o": {"costUSD": 0.65}}, **tn})))
+        pr = model.profile(st)
+        check(pr["cost_usd"] == 2.6 and pr["turns"] == 86 and pr["models"] == {"s": 1.95, "o": 0.65}
+              and pr["api_s"] == 480.0,
+              f"S-5i notification results not summed: {pr['cost_usd']} {pr['turns']} {pr['models']} {pr['api_s']}")
+
         # S-5d: --max-total-usd skips model runs that would pass the campaign limit (the estimate comes first)
         out = work / "capped"
         r = subprocess.run([sys.executable, str(ROOT / "tools" / "stress.py"), "run", "--scenario", "LOOP-001",

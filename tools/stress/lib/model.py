@@ -163,7 +163,7 @@ def profile(stream: Path, hooks_log: Path | None = None) -> dict:
     msg_end, msg_first, spans, models, ttft = {}, {}, [], [], []
     uses = {}
     cursor, phase, phase_marks = 0.0, "startup", [(0.0, "startup")]
-    result = {}
+    result, procs, turns_sum = {}, [], 0
     sub_turns = 0
     first_tool_t = None
     denials = []
@@ -175,15 +175,20 @@ def profile(stream: Path, hooks_log: Path | None = None) -> dict:
             if not parent and e.get("ttft_ms") is not None:
                 ttft.append(e["ttft_ms"] / 1000)
             continue
-        if typ == "result":                         # a resumed run has one result per session: sum them
-            if result:
-                e = {**e, "total_cost_usd": (result.get("total_cost_usd") or 0) + (e.get("total_cost_usd") or 0),
-                     "num_turns": (result.get("num_turns") or 0) + (e.get("num_turns") or 0),
-                     "duration_api_ms": (result.get("duration_api_ms") or 0) + (e.get("duration_api_ms") or 0),
-                     "modelUsage": {k: {"costUSD": (result.get("modelUsage") or {}).get(k, {}).get("costUSD", 0)
-                                        + (e.get("modelUsage") or {}).get(k, {}).get("costUSD", 0)}
-                                    for k in {*(result.get("modelUsage") or {}), *(e.get("modelUsage") or {})}}}
-            result = e
+        if typ == "result":
+            # cost, API time and model costs are cumulative per process: a result that a background subagent's end
+            # brings (origin task-notification) replaces its process's totals; a new prompt (a resumed run) adds
+            same_process = (e.get("origin") or {}).get("kind") == "task-notification" and procs
+            if same_process:
+                procs[-1] = e
+            else:
+                procs.append(e)
+            turns_sum += e.get("num_turns") or 0
+            result = {**e, "total_cost_usd": sum(r.get("total_cost_usd") or 0 for r in procs), "num_turns": turns_sum,
+                      "duration_api_ms": sum(r.get("duration_api_ms") or 0 for r in procs),
+                      "modelUsage": {k: {"costUSD": sum((r.get("modelUsage") or {}).get(k, {}).get("costUSD", 0)
+                                                        for r in procs)}
+                                     for r0 in procs for k in (r0.get("modelUsage") or {})}}
             continue
         if typ == "system" and e.get("subtype") == "permission_denied":
             denials.append({"t": t, "text": str(e.get("message") or "")[:160]})

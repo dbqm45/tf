@@ -220,20 +220,20 @@
    },
    {
     "name": "cost",
-    "ok": false,
-    "actual": "19.86$",
+    "ok": true,
+    "actual": "2.79$",
     "expected": "≤ 10$"
    }
   ],
   "profile": {
    "wall_s": 538.9,
-   "cost_usd": 19.857815300000002,
+   "cost_usd": 2.7855678,
    "turns": 135,
    "tool_calls": 126,
    "tool_errors": 6,
    "models": {
-    "claude-sonnet-5-5": 12.789,
-    "claude-opus-5-5": 7.069
+    "claude-sonnet-5-5": 1.902,
+    "claude-opus-5-5": 0.884
    },
    "by_phase": {
     "startup": 7.3,

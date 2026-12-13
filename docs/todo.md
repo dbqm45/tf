@@ -12,21 +12,17 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-1. **Twardy limit budżetu przebiegu** (`docs/evals/2026-12-13-loop011.md`): przy `--max-budget-usd 10` sesja wydała
-   19,86 USD (recenzenci na Opusie 7,07 USD). Zbadać, gdzie limit przecieka (subagenci, sprawdzanie dopiero między
-   turami), i dodać w `tools/stress` przerwanie przebiegu po przekroczeniu budżetu. Ten sam problem dotyczy
-   `tf work --budget` w projektach.
-2. **`tools/stress`: wyścig szablonów i osierocone sesje.** `--concurrency 2` buduje ten sam szablon dwa razy naraz
+1. **`tools/stress`: wyścig szablonów i osierocone sesje.** `--concurrency 2` buduje ten sam szablon dwa razy naraz
    (`template()` w `tools/stress/lib/common.py`). Przerwanie `stress.py` zostawia działający `claude -p`.
-3. **Recenzent bezpieczeństwa bez `git diff` i testów** w przebiegu `LOOP-011` (według raportu agenta). Odtworzyć,
+2. **Recenzent bezpieczeństwa bez `git diff` i testów** w przebiegu `LOOP-011` (według raportu agenta). Odtworzyć,
    ustalić, która reguła blokuje, i poprawić uprawnienia recenzentów.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
-- **Porównanie `loop.review` i progu `context_guard` na `LOOP-011`** (`docs/evals/2026-12-13-loop011.md`): jeden
-  przebieg kosztuje około 20 USD, więc 3 powtórzenia dwóch wariantów to około 120 USD. Wcześniej, bez kosztu:
-  błąd, którego kryterium nie zdradza (do pomiaru recenzji). Jakość kodu w czasie (SlopCodeBench) zostaje dalszym
-  krokiem.
+- **Porównanie `loop.review` i progu `context_guard` na `LOOP-011`** (`docs/evals/2026-12-13-loop011.md`): przebieg
+  kosztuje około 2,8 USD (po korekcie profilera), więc 3 powtórzenia dwóch wariantów to około 17 USD. Mieści się w
+  pozostałej części zgody z 2026-12-13 (około 25 USD z 30 USD). Wcześniej, bez kosztu: błąd, którego kryterium nie
+  zdradza (do pomiaru recenzji). Jakość kodu w czasie (SlopCodeBench) zostaje dalszym krokiem.
 - **Oceny sędziego** w `core/tests/skill_evals/labels/2026-12-11-sedzia.md` (40 odpowiedzi), potem płatny pomiar
   sędziego (razem z nim: prompty sędziego po angielsku, te same scenariusze przed i po); po nim przegląd skilli
   na nowym modelu i scenariusze recenzenta (`docs/plans/2026-12-11-przeglad-skilli-i-reprodukcja-bledu.md`).
