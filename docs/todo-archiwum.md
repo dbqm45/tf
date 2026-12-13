@@ -4,6 +4,11 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Powtórka porównania `loop.review` po wymuszeniu trybu `final`** (zgoda właściciela 2026-12-13, limit 15 USD;
+  koszt 13,44 USD, 5 przebiegów, wszystkie 5/5): w trybie `final` żaden `finish-slice` nie miał flagi `--review`,
+  recenzja gałęzi przeszła przez `review-final` i w obu przebiegach złapała regresję zaokrąglenia dodatnich kwot.
+  Koszt średnio 2,96 USD (`final`) wobec 2,51 USD (`per-slice`). `loop.review` zostaje `per-slice`. Raport
+  `docs/evals/2026-12-13-loop011.md`, dane `docs/evals/2026-12-13-loop011/powtorka-review.json`.
 - [x] **Recenzenci bez `git diff` i testów w sesji bez nadzoru** (2026-12-13): w przebiegach `LOOP-011` każdy przebieg
   miał 4–6 odmów. `security-reviewer`, `scope-reviewer` i `spec-reviewer` łączyli polecenia (`&&`, `;`, potok) i
   używali `git -C <ścieżka>`, czego sesja bez nadzoru nie zatwierdza. Ich prompty wymagają teraz jednego polecenia na
