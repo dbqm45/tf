@@ -226,6 +226,23 @@ def main() -> int:
            f"no git: {r.stdout[:300]}{r.stderr}")
         ok(run("apply", plain / "nope.md", "--approve", "S-01", "--root", plain).returncode == 2, "apply without a report")
 
+        # 8b. a git-ignored folder (build output, scratch copies) is not read for notes; a root CLAUDE.local.md that is
+        # itself ignored still is (it is a personal note by design)
+        ign = Path(d) / "ignored"
+        ign.mkdir()
+        git(ign, "init", "-q")
+        write(ign, ".gitignore", ".work/\nCLAUDE.local.md\n")
+        write(ign, "src/app.py", "x = 1\n")
+        commit(ign, "initial")
+        write(ign, ".work/copy/CLAUDE.local.md", "- Code lives in `src/gone/copy.py`.\n")
+        write(ign, "CLAUDE.local.md", "- My notes are in `src/gone/mine.py`.\n")
+        r = run("scan", "--root", ign, "--json")
+        res = json.loads(r.stdout) if r.returncode == 0 else {}
+        claims = [x["claim"] for x in res.get("candidates", [])]
+        ok("src/gone/mine.py" in claims and "src/gone/copy.py" not in claims
+           and ".work/copy/CLAUDE.local.md" not in res.get("notes_scanned", []),
+           f"ignored folders are skipped, the root CLAUDE.local.md is read: {claims} {res.get('notes_scanned')}")
+
         # 9. the code mode (plan 2026-12-12-tryb-kodu-core-sweep): files changed since the last sweep in a concern's
         # paths (`patterns`) are `off-pattern` candidates to compare with the baseline; the baseline itself, older
         # changes and other paths are not

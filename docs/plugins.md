@@ -7,6 +7,14 @@ I mark [unverified]. This document supports a human decision; there is no code y
 **Human decision (2026-10-21): we are not building a plugin export.** The factory is installed by `tf` as before. The
 analysis stays as the rationale for the decision.
 
+**Current state (checked against the code on 2026-12-12).** Since then the factory itself ships as a plugin: `tf`
+still installs it, but by default into `.tf/plugin/` and registers it with the Claude Code CLI for the project folder
+(`install.py`, `plugin_register.py`; the classic `.claude/` layout is `--layout default`). The limits listed below are
+worked around, not removed: the rules come in through a SessionStart hook (`factory_rules.py`), permissions and
+environment through `session-settings.json` (`claude --settings`). What this document decided still holds for the
+overlays: no overlay is exported as a separate plugin, and `tools/plugin_export.py` does not exist. Where the text below
+says "no code yet" or "the core: no", read it as the state of 2026-10-21. Current layout: `core/guide/GUIDE.md`.
+
 ## Conclusion
 - **Overlays: not as a whole, for now.** Personas and roles are built in the project from the core and all overlays at
   once (`build.py`). A plugin is static files, so that assembly would fall apart. What is feasible is exporting just an
