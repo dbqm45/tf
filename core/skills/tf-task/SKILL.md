@@ -10,7 +10,7 @@ argument-hint: "[issue numbers | address | TSK-n [--change CHG-n] | file | text]
 
 # /tf-task: task → PR
 
-The "task → PR" automaton, started by `/tf-task …` or a sentence commissioning a task.
+Started by `/tf-task …` or a sentence commissioning a task.
 Rules that win over "doing more":
 - **KISS:** you do the acceptance criteria, nothing beyond them. An edge case, an idea, a risk → `parked.md`, not code.
   Except a case that breaks an acceptance criterion or security — handle it, describe it in the report.
@@ -88,14 +88,14 @@ The intake stage is recorded by `--begin`; follow its `Mode:` line. Can it be do
   The check: `run_state.py spec <katalog>`, until it is `✓`.
 
 ## 2. A plan of slices
-`plan.md` — one line per slice, ticked (resume state):
+`plan.md` — one line per slice, ticked:
 `- [ ] S<n> — <wartość> · criteria: <AC-n i testy> · files: <ścieżki> · verify: \`<polecenie>\` · tier: <tier>`
 Every `AC-n` goes into a slice. `spec.md` changed after the plan → repeat `stage <katalog> plan`.
 - **A vertical slice** (INVEST): visible value, passes tests and build by itself; the first
   is the thinnest working path. A slice = one commit, a story = one PR. More than 5 slices → propose a split and STOP.
 - **A feature flag:** in `auto` mode a decision is needed (`--flag <klucz>` or `--flag none --flag-reason "…"` of `plan`),
   without it the `pr` stage is rejected (`references/feature-flag.md`).
-- **Conditional phases** only with a reason: docs (a public API or documented behaviour changes), `security-reviewer`
+- **Conditional phases** only with a reason: docs (public or documented behaviour changes), `security-reviewer`
   (auth, secrets, permissions, IaC, CI), `architect` (a decision that is hard to reverse).
 - Edge cases → `--park "<sprawa>"` of `plan` (repeat it; later ones: `run_state.py park <katalog> "<sprawa>"`).
 - **After writing `plan.md` (and `spec.md`) — one call:** `run_state.py plan <katalog> --weight <w> --rationale "<evidence>"
@@ -112,8 +112,9 @@ after a failed gate the next one.
    The test carries the criterion's id from the start (`test_ac1_…`, `# AC-1`); added later = an extra commit.
 2. **The smallest code** that turns it green, after the minimalism ladder (eng-design-principles, pack-it: repo, stdlib,
    platform, a dependency we have, one line); a mechanical change → `quick-fixer`.
-3. **The scope review:** always `scope-reviewer` (not you, also with a small diff) gets the plan's slice and the
-   `git diff`; `loop.review: final` → one review of the branch before the PR (`--review final`, `review-final`). An **important** finding → `run_state.py finding <katalog> S<n> "<ustalenie>"`, `step <katalog> S<n>
+3. **The scope review:** in `per-slice` (default) always `scope-reviewer` (not you, also with a small diff)
+   gets the plan's slice and the `git diff`; `loop.review: final` → none per slice (`finish-slice` defers it),
+   one branch review before stage pr (`review-final`). An **important** finding → `run_state.py finding <katalog> S<n> "<ustalenie>"`, `step <katalog> S<n>
    R<k> scope fail`, you revert, a new round; **minor** and **pre-existing** ones → `parked.md`.
 4. **No important ones — one call ends the slice:** `run_state.py finish-slice <katalog> S<n> --files <pliki kawałka po
    przecinku, z plikiem testu> --message "<typ>(<zakres>): <opis>"`: verification with evidence (`.claude/quality-gate.json`:

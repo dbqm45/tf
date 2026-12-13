@@ -1125,9 +1125,10 @@ def commit_message(message: str, slice_id: str, value: str, footers: list[str]) 
     return text + "\n\n" + "\n".join(missing) + "\n"
 
 
-def cmd_done(run_dir: Path, slice_id: str, message: str, project: Path, review: str = "pass") -> int:
+def cmd_done(run_dir: Path, slice_id: str, message: str, project: Path, review: str | None = None) -> int:
     """The end of a slice in one command: a passed scope review of the current round, a commit of the evidence files with the body
     and footers, ticking off and the next slice. A refusal before writing when there is no evidence or the title is bad."""
+    review = default_review(project, review)
     meta = load(run_dir)
     if meta is None:
         return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
@@ -1241,6 +1242,14 @@ def review_mode(project: Path) -> str:
     return value if value in REVIEW_MODES else "per-slice"
 
 
+def default_review(project: Path, review: str | None) -> str:
+    """The slice's scope review result when the call names none: `final` under `loop.review: final` (the loop does not
+    have to remember the flag — LOOP-011 2026-12-13: 3 of 3 runs left it out), else `pass`."""
+    if review:
+        return review
+    return "final" if review_mode(project) == "final" else "pass"
+
+
 def final_refusal(slice_id: str) -> str:
     return (f"{slice_id}: --review final needs `loop.review: final` in the configuration; here the scope review runs "
             "after every slice (loop.review: per-slice) — ask scope-reviewer and give --review pass")
@@ -1296,10 +1305,11 @@ FIX = re.compile(r"^fix(\([^()\s]+\))?!?: ")
 
 
 def cmd_finish_slice(run_dir: Path, slice_id: str, files: str, message: str, project: Path, command: str | None = None,
-                     timeout: float | None = None, full: bool = False, force: bool = False, review: str = "pass",
+                     timeout: float | None = None, full: bool = False, force: bool = False, review: str | None = None,
                      no_repro: str | None = None) -> int:
     """The end of a slice in one call: verify (reusing current evidence), the security scan, the step states, the scope
     review's result, the commit and the tick (`done`). It stops at the first red gate, with the state recorded."""
+    review = default_review(project, review)
     meta = load(run_dir)
     if meta is None:
         return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
@@ -1393,7 +1403,7 @@ def cmd_finish_slice(run_dir: Path, slice_id: str, files: str, message: str, pro
     if code:
         return code
     summary.append("scope review " + {"incomplete": "not completed (recorded for the PR)",
-                                      "final": "deferred to the review of the whole branch"}.get(review, "pass"))
+                                      "final": "deferred to the review of the whole branch (loop.review: final)"}.get(review, "pass"))
     print(f"✓ {slice_id} finished (R{rnd}): " + " · ".join(summary))
     if review == "final":
         print(f"Before stage pr: scope-reviewer reviews the whole branch (git diff <base>...HEAD) against plan.md, then "
@@ -3441,8 +3451,8 @@ def cmd_plan(run_dir: Path, project: Path, weight: str | None, rationale: str, f
     if hint:
         print(hint)
     if review_mode(project) == "final":
-        print(f"Scope review: loop.review final — end each slice with `finish-slice … --review final` (no scope-reviewer "
-              f"per slice); before stage pr one scope-reviewer review of the whole branch against plan.md, then "
+        print(f"Scope review: loop.review final — do not ask scope-reviewer after a slice: `finish-slice` defers its review "
+              f"by itself (= `--review final`); before stage pr one scope-reviewer review of the whole branch against plan.md, then "
               f"run_state.py review-final {run_dir} pass")
     key = (load(run_dir) or {}).get("key")
     plan_md = checkpoint.read(run_report.docs_dir(run_dir, load(run_dir) or {}) / "plan.md")
@@ -4047,7 +4057,7 @@ def main(argv: list[str]) -> int:
     dn.add_argument("run_dir")
     dn.add_argument("slice_id")
     dn.add_argument("--message", required=True)
-    dn.add_argument("--review", default="pass", choices=["pass", "incomplete", "final"])
+    dn.add_argument("--review", default=None, choices=["pass", "incomplete", "final"])
     rf = sub.add_parser("review-final", help="loop.review: final — the result of one scope review of the whole branch")
     rf.add_argument("run_dir")
     rf.add_argument("result")
@@ -4074,7 +4084,7 @@ def main(argv: list[str]) -> int:
     fs.add_argument("--timeout", type=float, default=None)
     fs.add_argument("--full", action="store_true")
     fs.add_argument("--force", action="store_true")
-    fs.add_argument("--review", default="pass", choices=["pass", "incomplete", "final"])
+    fs.add_argument("--review", default=None, choices=["pass", "incomplete", "final"])
     fs.add_argument("--no-repro", default=None, help="a fix slice: why the bug cannot be reproduced by a test")
     k = sub.add_parser("tick")
     k.add_argument("run_dir")
