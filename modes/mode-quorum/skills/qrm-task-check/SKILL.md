@@ -1,6 +1,6 @@
 ---
 name: qrm-task-check
-description: Use at the start of a task when the session has the ci-sdlc (Quorum) MCP server — one pre-check before the plan; blocking findings asked first, answers recorded.
+description: Use at the start of a task in a project with the Quorum (ci-sdlc) pre-check — one check before the plan, none without the server; blocking findings first.
 metadata:
   review: "2027-05-30"
   catalog: "Use in a project with the mode-quorum mode at the start of a task (a key like PAY-12, CHG-12, TSK-57, or a task given as text), before the plan and before any code, when the ci-sdlc MCP server of ci_for_sdlc (Quorum) is configured — one call per task (`get_item_readiness` + `list_decisions` for a key, `check_task` for text; `ai` only on the human's request), blocking findings stop the work and go to the human as questions with Quorum's options, questions and conflicts with decisions are shown before the plan with a recommendation, every answer or conscious skip is recorded (with mode-pdi as a `--finding` decision of the change, in a /tf-task run in its events.jsonl); without the server nothing changes. Not for recording a decision about a change on its own (pdi-decisions), interviewing the human about a plan or idea (core-plan-interview) or the task loop itself (tf-task)."
