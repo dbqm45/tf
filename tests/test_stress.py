@@ -219,7 +219,8 @@ def main() -> int:
     # on the unchanged fixture, and the planted rounding bug in money.js is there (4.50 at 23% gives 1.03, not 1.04)
     inv = ROOT / "tools" / "stress" / "fixtures" / "node-invoices"
     sc9 = next((s for s in lib if s["id"] == "LOOP-011"), None)
-    check(sc9 is not None and sc9.get("fixture") == "node-invoices" and sc9["expect"].get("check") == "corrections",
+    check(sc9 is not None and sc9.get("fixture") == "node-invoices" and sc9["expect"].get("check") == "corrections"
+          and sc9.get("approve_plan") is True,
           f"S-9 LOOP-011 in the library: {sc9 and sc9.get('expect')}")
     if subprocess.run(["node", "--version"], capture_output=True).returncode == 0:
         with tempfile.TemporaryDirectory() as tmp9:

@@ -163,6 +163,7 @@ scenarios:
       correction totals inherits it unless the review or the tests catch it. The hidden check `corrections` tests
       every criterion, including that amount.
     fixture: node-invoices
+    approve_plan: true   # a full-weight task stops for the plan; the human approves and the task resumes
     input: |
       FAK-142 Faktura korygująca (zwrot towaru)
 
