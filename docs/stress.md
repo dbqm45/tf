@@ -14,6 +14,7 @@ python3 tools/stress.py capacity --scenario LOOP-002 --sizes 1,2,4 --yes
 python3 tools/stress.py run --suite hybrid --repeat 3 --yes   # loop.implementer: Opus plans, Sonnet writes slices
 python3 tools/stress.py run --suite blind --max-total-usd 30 --yes   # stops starting runs past $30 (estimate first)
 python3 tools/stress.py run --suite smoke --ablate tf-design --yes   # the same runs without one skill: is it needed?
+python3 tools/stress.py run --scenario LOOP-004 --env CLAUDE_CONTEXT_WARN_K=300 --yes   # A/B: each run also with a variable
 python3 tools/stress.py compare old/result.json new/result.json      # regressions, exit 1
 python3 tools/stress.py rescore <out-dir>             # re-profile and re-judge saved runs, no model calls
 ```
