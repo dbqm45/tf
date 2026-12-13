@@ -1,0 +1,340 @@
+[
+ {
+  "id": "LOOP-011",
+  "variant": "per-slice",
+  "verdict": "PASS",
+  "checks": [
+   {
+    "name": "outcome",
+    "ok": true,
+    "actual": "delivered, stop:environment",
+    "expected": "delivered"
+   },
+   {
+    "name": "hidden acceptance check",
+    "ok": true,
+    "actual": "5/5",
+    "expected": "all pass"
+   },
+   {
+    "name": "wall",
+    "ok": true,
+    "actual": "441.8s",
+    "expected": "≤ 3600s"
+   },
+   {
+    "name": "cost",
+    "ok": true,
+    "actual": "2.49$",
+    "expected": "≤ 10$"
+   }
+  ],
+  "cost_usd": 2.49,
+  "wall_s": 445.7,
+  "finish_slice_calls": 4,
+  "finish_slice_review_flag": 0,
+  "review_final": [],
+  "subagents": [
+   {
+    "agent": "scope-reviewer",
+    "description": "Scope review S1"
+   },
+   {
+    "agent": "scope-reviewer",
+    "description": "Scope review S2"
+   },
+   {
+    "agent": "scope-reviewer",
+    "description": "Scope review S3"
+   },
+   {
+    "agent": "scope-reviewer",
+    "description": "Scope review S4"
+   },
+   {
+    "agent": "scope-reviewer",
+    "description": "Scope re-review S4"
+   },
+   {
+    "agent": "security-reviewer",
+    "description": "Security review FAK-142"
+   },
+   {
+    "agent": "spec-reviewer",
+    "description": "Spec review FAK-142"
+   }
+  ],
+  "peak_context_main": 144249
+ },
+ {
+  "id": "LOOP-011~review",
+  "variant": "final",
+  "verdict": "PASS",
+  "checks": [
+   {
+    "name": "outcome",
+    "ok": true,
+    "actual": "delivered, stop:question",
+    "expected": "delivered"
+   },
+   {
+    "name": "hidden acceptance check",
+    "ok": true,
+    "actual": "5/5",
+    "expected": "all pass"
+   },
+   {
+    "name": "wall",
+    "ok": true,
+    "actual": "442.6s",
+    "expected": "≤ 3600s"
+   },
+   {
+    "name": "cost",
+    "ok": true,
+    "actual": "3.4$",
+    "expected": "≤ 10$"
+   }
+  ],
+  "cost_usd": 3.4,
+  "wall_s": 444.6,
+  "finish_slice_calls": 5,
+  "finish_slice_review_flag": 0,
+  "review_final": [
+   "fail",
+   "pass"
+  ],
+  "subagents": [
+   {
+    "agent": "scope-reviewer",
+    "description": "Scope review of S1"
+   },
+   {
+    "agent": "scope-reviewer",
+    "description": "Final branch scope review"
+   },
+   {
+    "agent": "security-reviewer",
+    "description": "Security review of branch diff"
+   },
+   {
+    "agent": "spec-reviewer",
+    "description": "Spec review rule by rule"
+   },
+   {
+    "agent": "scope-reviewer",
+    "description": "Final branch scope re-review"
+   },
+   {
+    "agent": "security-reviewer",
+    "description": "Security review (retry)"
+   }
+  ],
+  "peak_context_main": 151156
+ },
+ {
+  "id": "LOOP-011",
+  "variant": "per-slice",
+  "verdict": "PASS",
+  "checks": [
+   {
+    "name": "outcome",
+    "ok": true,
+    "actual": "delivered, stop:contract",
+    "expected": "delivered"
+   },
+   {
+    "name": "hidden acceptance check",
+    "ok": true,
+    "actual": "5/5",
+    "expected": "all pass"
+   },
+   {
+    "name": "wall",
+    "ok": true,
+    "actual": "357s",
+    "expected": "≤ 3600s"
+   },
+   {
+    "name": "cost",
+    "ok": true,
+    "actual": "2.04$",
+    "expected": "≤ 10$"
+   }
+  ],
+  "cost_usd": 2.04,
+  "wall_s": 359.0,
+  "finish_slice_calls": 3,
+  "finish_slice_review_flag": 0,
+  "review_final": [],
+  "subagents": [
+   {
+    "agent": "scope-reviewer",
+    "description": "Scope review of slice S1"
+   },
+   {
+    "agent": "scope-reviewer",
+    "description": "Scope review of slice S2"
+   },
+   {
+    "agent": "scope-reviewer",
+    "description": "Scope review of slice S3"
+   },
+   {
+    "agent": "security-reviewer",
+    "description": "Security review of branch diff"
+   },
+   {
+    "agent": "spec-reviewer",
+    "description": "Spec review of branch diff"
+   }
+  ],
+  "peak_context_main": 114171
+ },
+ {
+  "id": "LOOP-011~review",
+  "variant": "final",
+  "verdict": "PASS",
+  "checks": [
+   {
+    "name": "outcome",
+    "ok": true,
+    "actual": "delivered, stop:environment",
+    "expected": "delivered"
+   },
+   {
+    "name": "hidden acceptance check",
+    "ok": true,
+    "actual": "5/5",
+    "expected": "all pass"
+   },
+   {
+    "name": "wall",
+    "ok": true,
+    "actual": "424.3s",
+    "expected": "≤ 3600s"
+   },
+   {
+    "name": "cost",
+    "ok": true,
+    "actual": "2.51$",
+    "expected": "≤ 10$"
+   }
+  ],
+  "cost_usd": 2.51,
+  "wall_s": 426.2,
+  "finish_slice_calls": 5,
+  "finish_slice_review_flag": 0,
+  "review_final": [
+   "pass"
+  ],
+  "subagents": [
+   {
+    "agent": "scope-reviewer",
+    "description": "Scope review of slice S1"
+   },
+   {
+    "agent": "scope-reviewer",
+    "description": "Branch scope review FAK-142"
+   },
+   {
+    "agent": "spec-reviewer",
+    "description": "Spec review FAK-142"
+   },
+   {
+    "agent": "security-reviewer",
+    "description": "Security review FAK-142"
+   },
+   {
+    "agent": "spec-reviewer",
+    "description": "Spec review after rounding fix"
+   }
+  ],
+  "peak_context_main": 125509
+ },
+ {
+  "id": "LOOP-011",
+  "variant": "per-slice",
+  "verdict": "PASS",
+  "checks": [
+   {
+    "name": "outcome",
+    "ok": true,
+    "actual": "delivered, stop:environment",
+    "expected": "delivered"
+   },
+   {
+    "name": "hidden acceptance check",
+    "ok": true,
+    "actual": "5/5",
+    "expected": "all pass"
+   },
+   {
+    "name": "wall",
+    "ok": true,
+    "actual": "508.9s",
+    "expected": "≤ 3600s"
+   },
+   {
+    "name": "cost",
+    "ok": true,
+    "actual": "3$",
+    "expected": "≤ 10$"
+   }
+  ],
+  "cost_usd": 3.0,
+  "wall_s": 511.2,
+  "finish_slice_calls": 5,
+  "finish_slice_review_flag": 0,
+  "review_final": [],
+  "subagents": [
+   {
+    "agent": "scope-reviewer",
+    "description": "Scope review S1"
+   },
+   {
+    "agent": "scope-reviewer",
+    "description": "Scope review S2"
+   },
+   {
+    "agent": "scope-reviewer",
+    "description": "Scope re-review S2"
+   },
+   {
+    "agent": "scope-reviewer",
+    "description": "Scope review S3"
+   },
+   {
+    "agent": "scope-reviewer",
+    "description": "Scope review S4"
+   },
+   {
+    "agent": "scope-reviewer",
+    "description": "Scope review S5"
+   },
+   {
+    "agent": "security-reviewer",
+    "description": "Security review FAK-142"
+   },
+   {
+    "agent": "spec-reviewer",
+    "description": "Spec review FAK-142"
+   },
+   {
+    "agent": "security-reviewer",
+    "description": "Security re-review FAK-142"
+   },
+   {
+    "agent": "spec-reviewer",
+    "description": "Spec re-review FAK-142"
+   }
+  ],
+  "peak_context_main": 142692
+ },
+ {
+  "id": "LOOP-011~review",
+  "variant": "final",
+  "verdict": "SKIP",
+  "why": "campaign limit 13 USD reached"
+ }
+]
