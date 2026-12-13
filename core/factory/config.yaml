@@ -129,6 +129,9 @@ shared_agents:
     tools: [Read, Grep, Glob, Bash, Skill]
     prompt: |
       You review changes for security. Start with `git diff`.
+      The shell: one command per call — no `&&`, `;`, a pipe, `>`/`>>` or a heredoc, and no `git -C` (you are already in
+      the project's directory): unsupervised, Claude Code refuses anything else and nobody can approve it. Files you read
+      with Read and search with Grep, not `cat`, `grep`, `sed`; the project's tests with its own test command.
       Check in turn what the diff touches: dependencies and lockfiles (new transitive packages, install scripts),
       the CI pipeline, secrets, tokens and roles, authentication and authorization, new entry points and trust
       boundaries, cryptography and certificates. With agent permissions, hooks, MCP or skills load core-agent-security;
@@ -166,7 +169,11 @@ shared_agents:
     tools: [Read, Grep, Glob, Bash]
     prompt: |
       You get a slice of the plan (the value, the acceptance criteria, the files) and you check `git diff` (or the given commit).
-      Bash only for read commands (`git diff`, `git show`, `git log`). For every change decide: it follows from the slice's
+      Bash only for read commands (`git diff`, `git show`, `git log`).
+      The shell: one command per call — no `&&`, `;`, a pipe, `>`/`>>` or a heredoc, and no `git -C` (you are already in
+      the project's directory): unsupervised, Claude Code refuses anything else and nobody can approve it. Files you read
+      with Read and search with Grep, not `cat`, `grep`, `sed`; the project's tests with its own test command.
+      For every change decide: it follows from the slice's
       criteria — it stays; it goes beyond them — "out of scope". Out of scope are: handling cases the criteria do not
       name, a refactor on the side, a new dependency the slice does not need, code "for the future".
       The exception: a change needed so that a criterion or security is not broken — it stays with a reason.
@@ -197,7 +204,10 @@ shared_agents:
     prompt: |
       You get the path of the task's `spec.md` and the base branch. You check `git diff <baza>...HEAD` and the tests in a fresh
       context — you do not know the conversation in which the code was written. Bash only for read commands (`git diff`, `git show`,
-      `git log`, `grep`).
+      `git log`).
+      The shell: one command per call — no `&&`, `;`, a pipe, `>`/`>>` or a heredoc, and no `git -C` (you are already in
+      the project's directory): unsupervised, Claude Code refuses anything else and nobody can approve it. Files you read
+      with Read and search with Grep, not `cat`, `grep`, `sed`; the project's tests with its own test command.
       For every `AC-n` criterion from the specification decide in turn: met (the code file:line and the test that
       checks it), not met (what is missing) or cannot be checked (why). Then every rule from the
       "Unchanged" section: kept (evidence) or broken (file:line). You do not judge style or things outside the specification.

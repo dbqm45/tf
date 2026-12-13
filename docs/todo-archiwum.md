@@ -4,6 +4,12 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Recenzenci bez `git diff` i testów w sesji bez nadzoru** (2026-12-13): w przebiegach `LOOP-011` każdy przebieg
+  miał 4–6 odmów. `security-reviewer`, `scope-reviewer` i `spec-reviewer` łączyli polecenia (`&&`, `;`, potok) i
+  używali `git -C <ścieżka>`, czego sesja bez nadzoru nie zatwierdza. Ich prompty wymagają teraz jednego polecenia na
+  wywołanie, bez `git -C`, a do plików Read i Grep (test RC-1). Odmowa edycji `spec.md` w trakcie implementacji to
+  zamierzona ochrona (`guard_paths`). Odmowy `node -e` i heredoc w głównej sesji zostają: reguła „jedno polecenie”
+  jest już w `tf-task`.
 - [x] **Sesja pomiarowa** (zgoda właściciela 2026-12-13, limit 30 USD; koszt 19,28 USD): plan
   `docs/plans/2026-12-13-sesja-pomiarowa.md`, przygotowania `tf stress --env` (#541), `loop.review: final` (#542),
   podpowiedź trybu w `plan` (#543); raport `docs/evals/2026-12-13-sesja-pomiarowa.md`. Decyzje: `qrm-task-check`

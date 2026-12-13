@@ -12,8 +12,7 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-1. **Recenzent bezpieczeństwa bez `git diff` i testów** w przebiegu `LOOP-011` (według raportu agenta). Odtworzyć,
-   ustalić, która reguła blokuje, i poprawić uprawnienia recenzentów.
+Brak. Następne pozycje przychodzą z płatnych pomiarów (niżej).
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
