@@ -5,7 +5,10 @@ const post = (base, path, body) => fetch(base + path, { method: "POST", headers:
 async function invoice(base, items, issueDate = "2026-03-10") {
   const r = await post(base, "/api/invoices", { customerId: 1, issueDate, items });
   assert.equal(r.status, 201);
-  return r.json();
+  const inv = await r.json();
+  // korektę wystawia się do faktury wysłanej (docs/domena.md), więc test najpierw ją wysyła
+  assert.equal((await post(base, `/api/invoices/${inv.id}/send`, {})).status, 200);
+  return inv;
 }
 
 test("AC-1 korekta: ujemne ilości, pozycje z faktury, walidacja", async () => {

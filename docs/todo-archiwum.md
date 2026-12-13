@@ -25,6 +25,9 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 - [x] **Koszt w `tools/stress` liczony podwójnie** (2026-12-13): wyniki `task-notification` po subagentach w tle niosą
   narastający koszt procesu, a profiler je sumował (19,86 USD zamiast 2,79 USD). Pozycja „twardy limit budżetu”
   wynikała z tego błędu, a nie z przecieku `--max-budget-usd`. Test S-5i.
+- [x] **Porównanie `loop.review` na `LOOP-011`** (2026-12-13, 14,76 USD): 6 z 6 przebiegów 5/5 (po poprawce ukrytego
+  testu: korekta do faktury wysłanej). Tryb `final` nie zadziałał, bo agent zignorował wskazówkę z `plan`.
+  `loop.review` zostaje `per-slice`, próg `context_guard` zostaje 100 tys. Dalej: wymuszenie trybu (`docs/todo.md`).
 
 ## Przepisanie historii repo i usunięcie atrybucji — zapisane 2026-11-20
 Prośba człowieka (2026-11-20). Pliki repo są już czyste (bez nazw kursu, szkolenia i przepisanych materiałów),
