@@ -12,14 +12,21 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-Brak — następna pozycja przychodzi z płatnego przebiegu `LOOP-011` (niżej).
+1. **Twardy limit budżetu przebiegu** (`docs/evals/2026-12-13-loop011.md`): przy `--max-budget-usd 10` sesja wydała
+   19,86 USD (recenzenci na Opusie 7,07 USD). Zbadać, gdzie limit przecieka (subagenci, sprawdzanie dopiero między
+   turami), i dodać w `tools/stress` przerwanie przebiegu po przekroczeniu budżetu. Ten sam problem dotyczy
+   `tf work --budget` w projektach.
+2. **`tools/stress`: wyścig szablonów i osierocone sesje.** `--concurrency 2` buduje ten sam szablon dwa razy naraz
+   (`template()` w `tools/stress/lib/common.py`). Przerwanie `stress.py` zostawia działający `claude -p`.
+3. **Recenzent bezpieczeństwa bez `git diff` i testów** w przebiegu `LOOP-011` (według raportu agenta). Odtworzyć,
+   ustalić, która reguła blokuje, i poprawić uprawnienia recenzentów.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
-- **Przebieg `LOOP-011`** („L korekta faktury”, fixture `node-invoices`, `docs/stress.md`): rozstrzyga
-  `loop.review: final` wobec `per-slice` i próg `context_guard` (`docs/evals/2026-12-13-sesja-pomiarowa.md`, bloki A
-  i B). Propozycja: 3 powtórzenia na wariant, Sonnet, limit 30 USD; mierzę liczbę kawałków, szczyt kontekstu i to,
-  czy recenzja łapie podłożony błąd zaokrąglenia. Jakość kodu w czasie (SlopCodeBench) zostaje dalszym krokiem.
+- **Porównanie `loop.review` i progu `context_guard` na `LOOP-011`** (`docs/evals/2026-12-13-loop011.md`): jeden
+  przebieg kosztuje około 20 USD, więc 3 powtórzenia dwóch wariantów to około 120 USD. Wcześniej, bez kosztu:
+  błąd, którego kryterium nie zdradza (do pomiaru recenzji). Jakość kodu w czasie (SlopCodeBench) zostaje dalszym
+  krokiem.
 - **Oceny sędziego** w `core/tests/skill_evals/labels/2026-12-11-sedzia.md` (40 odpowiedzi), potem płatny pomiar
   sędziego (razem z nim: prompty sędziego po angielsku, te same scenariusze przed i po); po nim przegląd skilli
   na nowym modelu i scenariusze recenzenta (`docs/plans/2026-12-11-przeglad-skilli-i-reprodukcja-bledu.md`).
