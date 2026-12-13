@@ -4,10 +4,13 @@ finds a planted edge case, the model engine runs end to end with the fake claude
 its profiler sees phases, categories and wasted calls, the evaluator passes and fails as it should, the comparison
 flags regressions and the JUnit report is well formed. python3 tests/test_stress.py"""
 import json
+import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import xml.dom.minidom
 from argparse import Namespace
 from pathlib import Path
@@ -191,6 +194,73 @@ def main() -> int:
         v = stress_cli.ab_variants([{"id": "X", "engine": "model", "setup": []}], [], ["K=1"], True)
         check(v == [{"id": "X~K", "engine": "model", "setup": [{"fault": "env", "vars": {"K": "1"}}]}],
               f"S-5h --env only: {v}")
+
+        # S-10: --concurrency 2 — two runs of one fixture build its template once, not both at once into the same
+        # directory (LOOP-011 2026-12-13: FileExistsError / Directory not empty before the model started)
+        from concurrent.futures import ThreadPoolExecutor
+        common._TEMPLATES.clear()
+        with ThreadPoolExecutor(2) as ex:
+            futs = [ex.submit(common.template, "node-tasks", work / "race", "default", "none") for _ in range(2)]
+            errs, paths = [], set()
+            for f in futs:
+                try:
+                    paths.add(f.result())
+                except Exception as e:  # noqa: BLE001 — the race shows as any of several OS errors
+                    errs.append(repr(e)[:200])
+        check(not errs and len(paths) == 1, f"S-10 one template for parallel runs: {errs} {paths}")
+
+        # S-11: stopping tf stress (SIGTERM, as pkill does) stops the claude session it started; the session runs in its
+        # own process group, so it outlived the runner and went on spending (LOOP-011 2026-12-13)
+        slow = work / "slow_claude.py"
+        pidf = work / "slow.pid"
+        slow.write_text("import json, os, sys, time\n"
+                        f"open({str(pidf)!r}, 'w').write(str(os.getpid()))\n"
+                        "print(json.dumps({'type': 'system', 'subtype': 'init'}), flush=True)\n"
+                        "time.sleep(120)\n")
+        proc = subprocess.Popen([sys.executable, str(ROOT / "tools" / "stress.py"), "run", "--scenario", "LOOP-001",
+                                 "--claude", f"{sys.executable} {slow}", "--yes", "--out", str(work / "stopped")],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        deadline = time.time() + 300
+        while not pidf.exists() and time.time() < deadline and proc.poll() is None:
+            time.sleep(0.5)
+        alive_after = None
+        if pidf.exists():
+            child = int(pidf.read_text())
+            proc.terminate()
+            try:
+                proc.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            time.sleep(1)
+            try:
+                os.kill(child, 0)
+                alive_after = True
+                os.kill(child, signal.SIGKILL)
+            except ProcessLookupError:
+                alive_after = False
+        else:
+            proc.kill()
+        check(alive_after is False, f"S-11 the claude session stops with tf stress: alive={alive_after}")
+
+        # S-12: rescore also re-judges the A/B variants (ids `ID~…`), which are not in the library under that id
+        out = work / "variant"
+        subprocess.run([sys.executable, str(ROOT / "tools" / "stress.py"), "run", "--scenario", "LOOP-001",
+                        "--set", "loop.review=final", "--set-only", "--claude", f"{sys.executable} {FAKE}", "--yes",
+                        "--out", str(out)], capture_output=True, text=True, timeout=600)
+        resf = out / "result.json"
+        if resf.is_file():
+            data = json.loads(resf.read_text())
+            for x in data["scenarios"]:
+                x["verdict"] = "STALE"
+            resf.write_text(json.dumps(data))
+            subprocess.run([sys.executable, str(ROOT / "tools" / "stress.py"), "rescore", str(out)],
+                           capture_output=True, text=True, timeout=300)
+            data = json.loads(resf.read_text())
+        else:
+            data = {"scenarios": []}
+        check([x["id"] for x in data["scenarios"]] == ["LOOP-001~review"]
+              and all(x["verdict"] != "STALE" for x in data["scenarios"]),
+              f"S-12 rescore re-judges a variant: {[(x['id'], x['verdict']) for x in data['scenarios']]}")
 
         # S-6: the model engine end to end with the fake claude (node fixture): PASS, profile, probe log
         sc = {"id": "T-MODEL", "name": "fake typo", "category": "Loop speed", "engine": "model", "fixture": "node-tasks",

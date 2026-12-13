@@ -8,6 +8,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -169,11 +170,18 @@ def stats(values: list[float]) -> dict:
 # --- projects -------------------------------------------------------------------------------------------------
 
 _TEMPLATES: dict[tuple, Path] = {}
+_TEMPLATE_LOCK = threading.Lock()
 
 
 def template(fixture: str, work: Path, layout: str = "default", packs: str = "none") -> Path:
     """The fixture committed in a fresh git repository with the factory installed and tf init run, built once per
-    (fixture, layout, packs) and copied for each scenario — the install is not what most scenarios measure."""
+    (fixture, layout, packs) and copied for each scenario — the install is not what most scenarios measure. Runs in
+    parallel threads (--concurrency) wait for one build instead of building into the same directory at once."""
+    with _TEMPLATE_LOCK:
+        return _template(fixture, work, layout, packs)
+
+
+def _template(fixture: str, work: Path, layout: str, packs: str) -> Path:
     key = (fixture, layout, packs)
     if key in _TEMPLATES:
         return _TEMPLATES[key]

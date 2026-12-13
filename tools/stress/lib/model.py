@@ -12,6 +12,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -72,12 +73,51 @@ def prompt_for(sc: dict, layout: str) -> str:
     return f"{pfx} {text} --auto --budget {budget}"
 
 
+LIVE: set = set()          # the claude sessions running now; each has its own process group
+_LIVE_LOCK = threading.Lock()
+STOPPING = threading.Event()   # set when tf stress is stopping: no new session starts
+
+
+def stop_live() -> int:
+    """Stops every running claude session (SIGTERM to its process group, SIGKILL after 5 s): a session lives in its own
+    group, so stopping tf stress does not reach it and it would go on spending (LOOP-011 2026-12-13)."""
+    STOPPING.set()
+    with _LIVE_LOCK:
+        procs = list(LIVE)
+    for p in procs:
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            pass
+    for p in procs:
+        try:
+            p.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+    return len(procs)
+
+
 def run_claude(argv: list[str], cwd: Path, env: dict, timeout_s: float, out: Path, offset: float = 0.0) -> dict:
     """Runs claude with stream-json; every line gets its arrival time (seconds since start) as `_t`. With `offset` the
     session continues an earlier one in the same stream file (appended, times shifted)."""
     t0 = time.monotonic() - offset
-    p = subprocess.Popen(argv, cwd=str(cwd), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                         stdin=subprocess.DEVNULL, start_new_session=True)
+    with _LIVE_LOCK:
+        if STOPPING.is_set():
+            raise RuntimeError("tf stress is stopping: the session was not started")
+        p = subprocess.Popen(argv, cwd=str(cwd), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                             stdin=subprocess.DEVNULL, start_new_session=True)
+        LIVE.add(p)
+    try:
+        return _stream(p, t0, timeout_s, out, offset)
+    finally:
+        with _LIVE_LOCK:
+            LIVE.discard(p)
+
+
+def _stream(p: subprocess.Popen, t0: float, timeout_s: float, out: Path, offset: float) -> dict:
     killed = False
     with open(out, "a" if offset else "w", encoding="utf-8") as fh:
         while True:
