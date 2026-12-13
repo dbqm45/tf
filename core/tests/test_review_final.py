@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """`loop.review: final` (plan 2026-12-13, measurement block A): the slices end without a scope review
-(`finish-slice --review final`), one review of the whole branch is recorded with `review-final`, and `stage pr` waits
+(`finish-slice` defers them by itself; `--review final` says it explicitly), one review of the whole branch is recorded with `review-final`, and `stage pr` waits
 for it. The default `per-slice` refuses `--review final`. python3 .claude/tests/test_review_final.py"""
 import json
 import os
@@ -111,8 +111,13 @@ def main() -> int:
 
         (p / "test_b.py").write_text("from b import fee\n\n\ndef test_ac2():  # AC-2\n    assert fee(10) == 11\n")
         (p / "b.py").write_text("def fee(x):\n    return x + x // 10\n")
-        r = finish("S2", "b.py,test_b.py", "feat(fee): 10% fee", "--review", "final")
-        check(r.returncode == 0, f"RF-6: the second slice deferred too: {r.returncode} {r.stdout[-400:]}")
+        # LOOP-011 2026-12-13: in 3 of 3 runs the loop ignored the plan's hint and left out --review final; the mode
+        # comes from the configuration, so finish-slice without --review defers the slice by itself
+        r = finish("S2", "b.py,test_b.py", "feat(fee): 10% fee")
+        meta = json.loads((d / "run.json").read_text())
+        check(r.returncode == 0 and meta.get("review_deferred") == ["S1", "S2"] and "loop.review: final" in r.stdout,
+              f"RF-6: loop.review final → finish-slice without --review defers the slice and says so: {r.returncode} "
+              f"{meta.get('review_deferred')} {r.stdout[-400:]}")
         r = run(STATE, "stage", rel, "pr")
         check(r.returncode != 0 and "S2" in r.stdout,
               f"RF-7: a slice deferred after the final review → stage pr waits for a new one: {r.returncode} {r.stdout[-400:]}")
@@ -131,8 +136,10 @@ def main() -> int:
     skill = ROOT / ".claude" / "skills" / "tf-task" / "SKILL.md"
     body = skill.read_text(encoding="utf-8") if skill.is_file() else ""
     step3 = body.split("**The scope review:**", 1)[-1].split("4. **", 1)[0]
-    check("loop.review: final" in step3 and "--review final" in step3 and "review-final" in step3 and len(body) <= 15000,
-          f"RF-11: tf-task step 3 names the final review mode; SKILL.md within the limit ({len(body)})")
+    check("loop.review: final" in step3 and "per-slice" in step3 and "review-final" in step3 and "defers" in step3
+          and len(body) <= 15000,
+          f"RF-11: tf-task step 3: the per-slice review only in per-slice, in final finish-slice defers it and one "
+          f"review-final; SKILL.md within the limit ({len(body)})")
 
     for f in fails:
         print(f"✗ {f}")

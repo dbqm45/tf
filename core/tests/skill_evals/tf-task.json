@@ -1129,7 +1129,8 @@
       "checks": {
         "all": [
           [
-            "--review final"
+            "--review final",
+            "finish-slice"
           ],
           [
             "review-final"
