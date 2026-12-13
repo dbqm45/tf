@@ -88,7 +88,7 @@ The intake stage is recorded by `--begin`; follow its `Mode:` line. Can it be do
   The check: `run_state.py spec <katalog>`, until it is `✓`.
 
 ## 2. A plan of slices
-`plan.md` — one line per slice, fields to tick (the resumption state):
+`plan.md` — one line per slice, ticked (resume state):
 `- [ ] S<n> — <wartość> · criteria: <AC-n i testy> · files: <ścieżki> · verify: \`<polecenie>\` · tier: <tier>`
 Every `AC-n` goes into a slice. `spec.md` changed after the plan → repeat `stage <katalog> plan`.
 - **A vertical slice** (INVEST): visible value, passes tests and build by itself; the first
@@ -107,13 +107,13 @@ Every `AC-n` goes into a slice. `spec.md` changed after the plan → repeat `sta
 
 ## 3. The slice loop
 `finish-slice` records the steps; by hand: `run_state.py step <katalog> S<n> R<k> <etap> <stan>`. **R<k>** is the round:
-after a failed gate the next one (at most two).
+after a failed gate the next one.
 1. **A red test**: only the slice's criteria, through the public entry (TDD; `tdd_guard` guards the order).
    The test carries the criterion's id from the start (`test_ac1_…`, `# AC-1`); added later = an extra commit.
 2. **The smallest code** that turns it green, after the minimalism ladder (eng-design-principles, pack-it: repo, stdlib,
    platform, a dependency we have, one line); a mechanical change → `quick-fixer`.
-3. **The scope review:** always `scope-reviewer` (not you, also with a small diff) gets the slice from the plan
-   and the `git diff`. An **important** finding → `run_state.py finding <katalog> S<n> "<ustalenie>"`, `step <katalog> S<n>
+3. **The scope review:** always `scope-reviewer` (not you, also with a small diff) gets the plan's slice and the
+   `git diff`; `loop.review: final` → one review of the branch before the PR (`--review final`, `review-final`). An **important** finding → `run_state.py finding <katalog> S<n> "<ustalenie>"`, `step <katalog> S<n>
    R<k> scope fail`, you revert, a new round; **minor** and **pre-existing** ones → `parked.md`.
 4. **No important ones — one call ends the slice:** `run_state.py finish-slice <katalog> S<n> --files <pliki kawałka po
    przecinku, z plikiem testu> --message "<typ>(<zakres>): <opis>"`: verification with evidence (`.claude/quality-gate.json`:
@@ -121,14 +121,14 @@ after a failed gate the next one (at most two).
    reruns), the scan (`security_scan.py`), the step states, the commit (body `Slice S<n>`, `Flag:` footer), the tick, the
    next slice. `GATE S<n>: FAIL` → fix, call it again (the next round); scan findings: `security/S<n>/feedback.md`; after 2
    attempts STOP, no commit. No scanner = FAIL (`references/security.md`).
-   Separately: `verify`, `security_scan.py scan --slice S<n>`, `run_state.py done`. Footers: `references/pdi-cuts.md`.
+   Separately: `verify`, `security_scan.py scan`, `run_state.py done`; footers: `references/pdi-cuts.md`.
 5. **A gap the slice revealed** (error handling, empty input): in scope → a new `S<n>` in `plan.md`; out of
    scope → a deviation, a question (`--auto`: `parked.md`); never quietly in code.
 6. **Bigger than judged** (unexpected red tests, files outside the plan) → escalate now: `approach <katalog>
    --weight <heavier> --rationale "escalated: …"`; down only with the human's OK. **Budget:** `run_report.py status`.
 
 ## 4. Finishing
-1. The plan's conditional phases (only those).
+1. The plan's conditional phases.
 2. Full weight: the panel first, `run_state.py panel <katalog>` (`security-reviewer`, `spec-reviewer`).
 3. **Try it as a user** (≥ normal): `run_state.py try <katalog> "AC-n: <what>" -- <cmd>`, `references/manual-check.md`.
 4. **One call:** `run_state.py close <katalog> --base <gałąź domyślna>` — the full suite, `extra_steps`
@@ -137,8 +137,8 @@ after a failed gate the next one (at most two).
    (an error: fix the test, rerun), the pr stage, the PR description (`run_state.py pr-body` →
    `.tf/runs/<KEY>/pr-body.md`, with "Jak cofnąć"), a STOP (no remote; Auto: the push) exit 3, `report.md`, in Auto (or
    `--commit`) commits the task's files.
-   Push (asked first), one PR: `gh pr create --body-file <plik>`; you add only deviations and the `pr_budget`
-   exception. You do not merge. After the PR: `run_state.py stage <katalog> done --pr <numer>`.
+   Push (asked first), one PR: `gh pr create --body-file <plik>`; you add only deviations.
+   You do not merge. After the PR: `run_state.py stage <katalog> done --pr <numer>`.
 5. **The task's files — one commit** on `story/<slug>` (unless `close` did), also after a STOP. Show time, cost.
 6. **Lessons:** observation → evidence → rule; project: `tf task close … --evidence`; a new convention:
    `run_state.py convention` (references/repo-knowledge.md); factory: `tf proposals add` (core-agent-retro).
