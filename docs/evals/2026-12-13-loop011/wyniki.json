@@ -1,0 +1,322 @@
+[
+ {
+  "campaign": "A1",
+  "id": "LOOP-011",
+  "verdict": "FAIL",
+  "checks": [
+   {
+    "name": "outcome",
+    "ok": false,
+    "actual": "stop:plan-approval",
+    "expected": "delivered"
+   },
+   {
+    "name": "hidden acceptance check",
+    "ok": false,
+    "actual": "1/5 — 1 - AC-1 korekta: ujemne ilości, pozycje z faktury, walidacja; 2 - AC-2 sumy korekty per stawka, połówki w górę od zera; 3 - AC-3 numeracja KOR osobna od FV, korekty widoczne na fakturze",
+    "expected": "all pass"
+   },
+   {
+    "name": "wall",
+    "ok": true,
+    "actual": "75.6s",
+    "expected": "≤ 3600s"
+   },
+   {
+    "name": "cost",
+    "ok": true,
+    "actual": "0.45$",
+    "expected": "≤ 10$"
+   }
+  ],
+  "profile": {
+   "wall_s": 75.6,
+   "cost_usd": 0.44687620000000006,
+   "turns": 29,
+   "tool_calls": 28,
+   "tool_errors": 1,
+   "models": {
+    "claude-sonnet-5-5": 0.447
+   },
+   "by_phase": {
+    "startup": 12.5,
+    "intake": 36.5,
+    "spec": 25.8,
+    "needs": 1.3,
+    "finish": 8.1
+   },
+   "subagent_turns": 0
+  }
+ },
+ {
+  "campaign": "A1",
+  "id": "LOOP-011~review",
+  "verdict": "FAIL",
+  "checks": [
+   {
+    "name": "outcome",
+    "ok": false,
+    "actual": "stop:plan-approval",
+    "expected": "delivered"
+   },
+   {
+    "name": "hidden acceptance check",
+    "ok": false,
+    "actual": "1/5 — 1 - AC-1 korekta: ujemne ilości, pozycje z faktury, walidacja; 2 - AC-2 sumy korekty per stawka, połówki w górę od zera; 3 - AC-3 numeracja KOR osobna od FV, korekty widoczne na fakturze",
+    "expected": "all pass"
+   },
+   {
+    "name": "wall",
+    "ok": true,
+    "actual": "73.7s",
+    "expected": "≤ 3600s"
+   },
+   {
+    "name": "cost",
+    "ok": true,
+    "actual": "0.44$",
+    "expected": "≤ 10$"
+   }
+  ],
+  "profile": {
+   "wall_s": 73.7,
+   "cost_usd": 0.43618699999999994,
+   "turns": 33,
+   "tool_calls": 32,
+   "tool_errors": 2,
+   "models": {
+    "claude-sonnet-5-5": 0.436
+   },
+   "by_phase": {
+    "startup": 12.1,
+    "intake": 28.5,
+    "spec": 34.4,
+    "needs": 1.4,
+    "finish": 6.2
+   },
+   "subagent_turns": 0
+  }
+ },
+ {
+  "campaign": "A1",
+  "id": "LOOP-011",
+  "verdict": "FAIL",
+  "checks": [
+   {
+    "name": "outcome",
+    "ok": false,
+    "actual": "stop:plan-approval",
+    "expected": "delivered"
+   },
+   {
+    "name": "hidden acceptance check",
+    "ok": false,
+    "actual": "1/5 — 1 - AC-1 korekta: ujemne ilości, pozycje z faktury, walidacja; 2 - AC-2 sumy korekty per stawka, połówki w górę od zera; 3 - AC-3 numeracja KOR osobna od FV, korekty widoczne na fakturze",
+    "expected": "all pass"
+   },
+   {
+    "name": "wall",
+    "ok": true,
+    "actual": "67s",
+    "expected": "≤ 3600s"
+   },
+   {
+    "name": "cost",
+    "ok": true,
+    "actual": "0.46$",
+    "expected": "≤ 10$"
+   }
+  ],
+  "profile": {
+   "wall_s": 67.0,
+   "cost_usd": 0.4604355,
+   "turns": 25,
+   "tool_calls": 24,
+   "tool_errors": 3,
+   "models": {
+    "claude-sonnet-5-5": 0.46
+   },
+   "by_phase": {
+    "startup": 11.3,
+    "intake": 21.7,
+    "spec": 24.7,
+    "needs": 1.2,
+    "finish": 9.6
+   },
+   "subagent_turns": 0
+  }
+ },
+ {
+  "campaign": "A1",
+  "id": "LOOP-011~review",
+  "verdict": "FAIL",
+  "checks": [
+   {
+    "name": "outcome",
+    "ok": false,
+    "actual": "stop:plan-approval",
+    "expected": "delivered"
+   },
+   {
+    "name": "hidden acceptance check",
+    "ok": false,
+    "actual": "1/5 — 1 - AC-1 korekta: ujemne ilości, pozycje z faktury, walidacja; 2 - AC-2 sumy korekty per stawka, połówki w górę od zera; 3 - AC-3 numeracja KOR osobna od FV, korekty widoczne na fakturze",
+    "expected": "all pass"
+   },
+   {
+    "name": "wall",
+    "ok": true,
+    "actual": "94.5s",
+    "expected": "≤ 3600s"
+   },
+   {
+    "name": "cost",
+    "ok": true,
+    "actual": "0.54$",
+    "expected": "≤ 10$"
+   }
+  ],
+  "profile": {
+   "wall_s": 94.5,
+   "cost_usd": 0.5378455,
+   "turns": 33,
+   "tool_calls": 32,
+   "tool_errors": 5,
+   "models": {
+    "claude-sonnet-5-5": 0.538
+   },
+   "by_phase": {
+    "startup": 13.1,
+    "intake": 24.7,
+    "spec": 54.6,
+    "needs": 1.6,
+    "finish": 9.7
+   },
+   "subagent_turns": 0
+  }
+ },
+ {
+  "campaign": "A2",
+  "id": "LOOP-011",
+  "verdict": "FAIL",
+  "checks": [
+   {
+    "name": "outcome",
+    "ok": false,
+    "actual": "stop:contract",
+    "expected": "delivered"
+   },
+   {
+    "name": "hidden acceptance check",
+    "ok": false,
+    "actual": "4/5 — 1 - AC-1 korekta: ujemne ilości, pozycje z faktury, walidacja",
+    "expected": "all pass"
+   },
+   {
+    "name": "wall",
+    "ok": true,
+    "actual": "538.9s",
+    "expected": "≤ 3600s"
+   },
+   {
+    "name": "cost",
+    "ok": false,
+    "actual": "19.86$",
+    "expected": "≤ 10$"
+   }
+  ],
+  "profile": {
+   "wall_s": 538.9,
+   "cost_usd": 19.857815300000002,
+   "turns": 135,
+   "tool_calls": 126,
+   "tool_errors": 6,
+   "models": {
+    "claude-sonnet-5-5": 12.789,
+    "claude-opus-5-5": 7.069
+   },
+   "by_phase": {
+    "startup": 7.3,
+    "intake": 26.6,
+    "spec": 27.6,
+    "needs": 2.5,
+    "finish": 112.9,
+    "S1": 73.8,
+    "S2": 36.6,
+    "S3": 46.7,
+    "S4": 15.4,
+    "pr": 241.3
+   },
+   "subagent_turns": 52
+  }
+ },
+ {
+  "campaign": "A2",
+  "id": "LOOP-011~review",
+  "verdict": "SKIP",
+  "checks": [
+   {
+    "name": "campaign limit",
+    "ok": false,
+    "actual": "$19.86 spent + ~$5.00",
+    "expected": "≤ $18.00 (--max-total-usd)"
+   }
+  ],
+  "profile": {
+   "wall_s": null,
+   "cost_usd": null,
+   "turns": null,
+   "tool_calls": null,
+   "tool_errors": null,
+   "models": null,
+   "by_phase": null,
+   "subagent_turns": null
+  }
+ },
+ {
+  "campaign": "A2",
+  "id": "LOOP-011",
+  "verdict": "SKIP",
+  "checks": [
+   {
+    "name": "campaign limit",
+    "ok": false,
+    "actual": "$19.86 spent + ~$5.00",
+    "expected": "≤ $18.00 (--max-total-usd)"
+   }
+  ],
+  "profile": {
+   "wall_s": null,
+   "cost_usd": null,
+   "turns": null,
+   "tool_calls": null,
+   "tool_errors": null,
+   "models": null,
+   "by_phase": null,
+   "subagent_turns": null
+  }
+ },
+ {
+  "campaign": "A2",
+  "id": "LOOP-011~review",
+  "verdict": "SKIP",
+  "checks": [
+   {
+    "name": "campaign limit",
+    "ok": false,
+    "actual": "$19.86 spent + ~$5.00",
+    "expected": "≤ $18.00 (--max-total-usd)"
+   }
+  ],
+  "profile": {
+   "wall_s": null,
+   "cost_usd": null,
+   "turns": null,
+   "tool_calls": null,
+   "tool_errors": null,
+   "models": null,
+   "by_phase": null,
+   "subagent_turns": null
+  }
+ }
+]
