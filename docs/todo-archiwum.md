@@ -3,6 +3,14 @@
 Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.claude.com i platform.claude.com pobrana
 2026-10-20.
 
+## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Sesja pomiarowa** (zgoda właściciela 2026-12-13, limit 30 USD; koszt 19,28 USD): plan
+  `docs/plans/2026-12-13-sesja-pomiarowa.md`, przygotowania `tf stress --env` (#541), `loop.review: final` (#542),
+  podpowiedź trybu w `plan` (#543); raport `docs/evals/2026-12-13-sesja-pomiarowa.md`. Decyzje: `qrm-task-check`
+  zostaje (poprawki w `docs/todo.md`); na `h2-*` Sonnet bez skilli 95% wobec 92% ze skillami (do przeglądu skilli);
+  `loop.review` domyślnie `per-slice`, próg `context_guard` 100k — oba nierozstrzygnięte na zadaniach S/M, wraca
+  `tf stress` ze scenariuszem z prawdziwego zadania. Benchmark z Maister 3.0 — osobna pozycja na zgodę.
+
 ## Przepisanie historii repo i usunięcie atrybucji — zapisane 2026-11-20
 Prośba człowieka (2026-11-20). Pliki repo są już czyste (bez nazw kursu, szkolenia i przepisanych materiałów),
 ale stare commity, tagi i PR-y nadal je zawierają. Kolejność: po scaleniu wszystkich partii czyszczenia i licencji,

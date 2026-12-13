@@ -12,16 +12,24 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-(pusto — kolejne pozycje wracają z „Odłożonych”, gdy spełni się ich warunek, albo od właściciela)
+1. **`tf stress` ze scenariuszem z prawdziwego zadania** (wróciło z „Odłożonych” po sesji pomiarowej 2026-12-13):
+   scenariusz dłuższy niż 100 tys. tokenów kontekstu i z co najmniej 3 kawałkami, z podłożonym błędem w jednym
+   kawałku. Bez niego nie da się rozstrzygnąć progu `context_guard` ani `loop.review: final`
+   (`docs/evals/2026-12-13-sesja-pomiarowa.md`, bloki A i B). Sam scenariusz jest bezpłatny, a jego przebieg
+   wymaga zgody. Jakość kodu w czasie (SlopCodeBench) zostaje przy tej pozycji jako dalszy krok.
+2. **`qrm-task-check`: poprawki po ewaluacji** (blok D sesji): granica z decyzjami pdi w opisie (skill uruchomił się
+   na pytanie sąsiada) oraz `list_decisions` przed odpowiedzią przy kluczu z blokującym ustaleniem (bez wyboru opcji
+   za człowieka). Potem mała powtórka na Haiku, około 0,50 USD, za zgodą.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
 - **Oceny sędziego** w `core/tests/skill_evals/labels/2026-12-11-sedzia.md` (40 odpowiedzi), potem płatny pomiar
   sędziego (razem z nim: prompty sędziego po angielsku, te same scenariusze przed i po); po nim przegląd skilli
   na nowym modelu i scenariusze recenzenta (`docs/plans/2026-12-11-przeglad-skilli-i-reprodukcja-bledu.md`).
-- **Sesja pomiarowa z budżetem** (propozycja: 20–30 USD, jedna lista): flow-evals w dwóch wariantach (punkt 4 planu
-  z 2026-12-11; razem ze zmienionymi promptami recenzentów), „wynik czy koszt” na pytaniach `h2-*`, ewaluacja
-  mode-quorum (`qrm-task-check`), ponowny benchmark z Maister 3.0.
+  Dane wejściowe do przeglądu z sesji 2026-12-13 (blok C): na pytaniach `h2-*` Sonnet bez skilli 95%, ze skillami
+  92% przy 2,5 razy wyższym koszcie; `core-grounding` nie uruchomił się ani razu.
+- **Ponowny benchmark z Maister 3.0** (od zgłoszenia do PR, protokół `docs/evals/protokol-porownania-przeplywow.md`,
+  szacunek 8–15 USD) — osobna zgoda; wymaga hosta Maister w ustawieniach sieci środowiska.
 - **Bezpieczeństwo skilli SA4–SA6** (dynamic, semantic, zakres włączania na modelu) — płatne.
 - **Pomiary zależne od danych lub kluczy:** generator ustawień firmy na prawdziwych dokumentach firmy; ocena
   klasyfikatora decyzji (`jev_calibration.py`, potrzebny `TYPESAFE_API_KEY`); ocena zapisów przebiegów sędzią na próbce.
@@ -43,7 +51,6 @@ Zasady (porządki 2026-12-12):
 | Rekonstrukcja: F6, F7, konektory; rekonstrukcja bez kodu źródłowego | projekt bez źródeł albo prośba o konektor |
 | OpenSpec: scalanie specyfikacji zmiany do głównej przy zamknięciu CHG | decyzja o kontrakcie dziennika zmiany w mode-pdi |
 | Recenzent innego dostawcy przy wysokim ryzyku | projekt ma model innego dostawcy |
-| `tf stress` ze scenariuszem z prawdziwego zadania; jakość kodu w czasie (SlopCodeBench) | po sesji pomiarowej |
 | Usterka, która wraca po naprawie | decyzja: fabryka czy suita (zgłoszenia w pdi) |
 
 ## Skreślone 2026-12-12 (rekomendacja; do przywrócenia słowem właściciela)
