@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.31.2] — 2026-12-13
+### Fixed
+- **qrm-task-check:** scenario checks accept the script call; description covers no server (#545)
+
 ## [25.31.1] — 2026-12-13
 ### Fixed
 - **tf-task:** plan names the final review mode to the loop (#543)

@@ -15,7 +15,10 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
   skryptu `check --key` / `check --title` bez nazwy narzędzia), więc warunki przyjmują teraz też wywołanie skryptu;
   bez skilli nadal 0 zaliczeń. Opis skilla obejmuje sesję bez serwera („none without the server”). Uruchomienie na
   pytanie o zapis decyzji wynikało ze złożenia bez sąsiada `pdi-decisions`; granica jest w `metadata.catalog`.
-  Powtórka na modelu (ok. 0,50 USD) — za zgodą.
+  Powtórka na modelu po scaleniu (#545, zgoda właściciela 2026-12-13): Haiku, 6 scenariuszy × 1 przebieg, tylko
+  ramię ze skillem, złożenie z `mode-pdi` (sąsiad `pdi-decisions` obecny) — 6/6, 0,55 USD; dane:
+  `docs/evals/2026-12-13-sesja-pomiarowa/D2-qrm-task-check-po-poprawkach.jsonl`. Jeden przebieg na scenariusz — sygnał,
+  nie dowód.
 
 ## Przepisanie historii repo i usunięcie atrybucji — zapisane 2026-11-20
 Prośba człowieka (2026-11-20). Pliki repo są już czyste (bez nazw kursu, szkolenia i przepisanych materiałów),

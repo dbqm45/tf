@@ -24,6 +24,9 @@ Pliki: `docs/evals/2026-12-13-sesja-pomiarowa/` (`D-qrm-task-check.jsonl`, `C-h2
   - pobranie listy decyzji przed odpowiedzią przy kluczu z blokującym ustaleniem.
 
   Potem mała powtórka, około 0,50 USD.
+- **Po poprawkach (#545):** powtórka na Haiku, 6 scenariuszy × 1 przebieg, tylko ze skillem, w złożeniu z `mode-pdi`:
+  6/6, 0,55 USD (`2026-12-13-sesja-pomiarowa/D2-qrm-task-check-po-poprawkach.jsonl`). 3 z 5 wcześniejszych usterek
+  były fałszywymi alarmami warunków scenariusza (przeczenie, wywołanie skryptu bez nazwy narzędzia).
 
 ## C. Wynik czy koszt na pytaniach `h2-*`, Sonnet, 20 pytań (10 skilli) × 2 ramiona × 2 powtórzenia
 | Ramię | Zaliczone w całości | Uruchomienie | Średnia kryteriów | Koszt | Koszt na rozwiązane |
