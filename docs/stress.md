@@ -22,7 +22,8 @@ python3 tools/stress.py rescore <out-dir>             # re-profile and re-judge 
 Before a paid campaign the tool prints an estimate: the median cost of each scenario in earlier results
 (`.work/stress/*/result.json` and `--history <dir>…`), half the session budget for a scenario without history.
 `--max-total-usd` stops starting runs once the spend so far plus the next run's estimate would pass the limit (they
-are reported as SKIP); runs already going finish.
+are reported as SKIP); runs already going finish. Stopping `tools/stress.py` (Ctrl-C, SIGTERM) stops the `claude`
+sessions it started; with `--concurrency` the runs of one fixture build its template once.
 
 Results go to `.work/stress/<date-time>/` (or `--out`): `result.json`, `report.md`, `junit.xml`, and for every model
 scenario the project copy with `.stress/stream.jsonl` (the session, every event with its arrival time) and

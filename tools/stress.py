@@ -35,12 +35,14 @@ Standard library only (plus the factory's vendored PyYAML).
 from __future__ import annotations
 
 import argparse
-import statistics
-import threading
+import atexit
 import json
 import os
+import signal
+import statistics
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -321,12 +323,13 @@ def cmd_rescore(o) -> int:
     data = json.loads((out / "result.json").read_text())
     lib = {s["id"]: s for s in load_library()}
     for r in data["scenarios"]:
-        if r["engine"] != "model" or r["id"] not in lib:
+        sc = lib.get(r["id"]) or lib.get(r["id"].split("~", 1)[0])   # an A/B variant: its base scenario
+        if r["engine"] != "model" or sc is None:
             continue
         proj = Path(r.get("project") or out / "work" / "model" / r["id"] / f"r{r.get('repeat', 0)}")
         if not (proj / ".stress" / "stream.jsonl").exists():
             continue
-        r.update(model.score(lib[r["id"]], proj, r.get("proc"), r.get("faults"), r.get("model")))
+        r.update(model.score(sc, proj, r.get("proc"), r.get("faults"), r.get("model")))
         r["why"] = report.why(r)
     data["hotspots"] = report.hotspots(data["scenarios"], data.get("capacity"))
     report.write_all(out, data)
@@ -343,7 +346,17 @@ def cmd_report(o) -> int:
     return 0
 
 
+def _on_stop(signum, _frame) -> None:
+    """SIGTERM or SIGINT: stop the running claude sessions (they live in their own process groups), then exit."""
+    n = model.stop_live()
+    print(f"\n✗ tf stress stopped (signal {signum}): {n} running session(s) stopped", file=sys.stderr, flush=True)
+    os._exit(128 + signum)
+
+
 def main(argv: list[str]) -> int:
+    signal.signal(signal.SIGTERM, _on_stop)
+    signal.signal(signal.SIGINT, _on_stop)
+    atexit.register(model.stop_live)
     ap = argparse.ArgumentParser(prog="tools/stress.py", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     l = sub.add_parser("list")
