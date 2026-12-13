@@ -158,6 +158,22 @@ def main() -> int:
         check("estimated $" in r.stdout and [x["verdict"] for x in res["scenarios"]] == ["SKIP", "SKIP"],
               f"S-5d campaign limit: {r.stdout[-400:]} {[x['verdict'] for x in res['scenarios']]}")
 
+        # S-5h: --env runs each model scenario also with an environment variable (A/B of a threshold that lives in the
+        # environment, not in the configuration); with --set the variant carries both; ids get ~KEY
+        out = work / "env-ab"
+        r = subprocess.run([sys.executable, str(ROOT / "tools" / "stress.py"), "run", "--scenario", "LOOP-001",
+                            "--env", "CLAUDE_CONTEXT_WARN_K=300", "--set", "loop.review=final",
+                            "--claude", f"{sys.executable} {FAKE}", "--max-total-usd", "0.01", "--yes",
+                            "--out", str(out)], capture_output=True, text=True, timeout=600)
+        res = json.loads((out / "result.json").read_text()) if (out / "result.json").is_file() else {"scenarios": []}
+        check([x["id"] for x in res["scenarios"]] == ["LOOP-001", "LOOP-001~review+CLAUDE_CONTEXT_WARN_K"],
+              f"S-5h --env variant ids: {[x['id'] for x in res['scenarios']]} {r.stdout[-300:]} {r.stderr[-300:]}")
+        sys.path.insert(0, str(ROOT / "tools"))
+        import stress as stress_cli
+        v = stress_cli.ab_variants([{"id": "X", "engine": "model", "setup": []}], [], ["K=1"], True)
+        check(v == [{"id": "X~K", "engine": "model", "setup": [{"fault": "env", "vars": {"K": "1"}}]}],
+              f"S-5h --env only: {v}")
+
         # S-6: the model engine end to end with the fake claude (node fixture): PASS, profile, probe log
         sc = {"id": "T-MODEL", "name": "fake typo", "category": "Loop speed", "engine": "model", "fixture": "node-tasks",
               "input": "typo", "budget": 1, "tags": [],

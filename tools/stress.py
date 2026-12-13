@@ -110,6 +110,32 @@ def run_one(sc: dict, work: Path, o) -> dict:
     return base
 
 
+def ab_variants(chosen: list[dict], sets: list[str], envs: list[str], only: bool) -> list[dict]:
+    """A/B: each model scenario next to its variant (ids get ~KEY+KEY). `sets` are SECTION.KEY=VALUE values of the
+    project configuration (the config fault), `envs` KEY=VALUE environment variables of the session (the env fault,
+    for a threshold that lives in the environment, e.g. CLAUDE_CONTEXT_WARN_K). `only`: the variant without the plain run."""
+    values, env, tag, extra = {}, {}, [], []
+    for item in sets:
+        k, _, v = item.partition("=")
+        top, _, name = k.partition(".")
+        values.setdefault(top, {})[name] = {"true": True, "false": False}.get(v.lower(), v)
+        tag.append(name or top)
+    for item in envs:
+        k, _, v = item.partition("=")
+        env[k] = v
+        tag.append(k)
+    if values:
+        extra.append({"fault": "config", "values": values})
+    if env:
+        extra.append({"fault": "env", "vars": env})
+
+    def variant(s):
+        return dict(s, id=f"{s['id']}~{'+'.join(tag)}", setup=[*(s.get("setup") or []), *extra])
+    # each plain run next to its variant: a campaign limit then cuts whole pairs, not all the variants at the end
+    return [x for s in chosen for x in ((variant(s),) if only else (s, variant(s)))
+            if s["engine"] == "model"] + [s for s in chosen if s["engine"] != "model"]
+
+
 def history_costs(dirs: list[Path]) -> dict:
     """Median cost per scenario id from earlier result.json files (an estimate before a paid campaign)."""
     seen = {}
@@ -159,20 +185,8 @@ def cmd_run(o) -> int:
         chosen = [dict(s, id=f"{s['id']}~{o.ablate}", setup=[*(s.get("setup") or []),
                                                              {"fault": "drop_skill", "name": o.ablate}])
                   if s["engine"] == "model" else s for s in chosen]
-    if getattr(o, "set", None):   # A/B: the same model scenarios with a configuration value too; ids get ~set
-        values, tag = {}, []
-        for item in o.set:
-            k, _, v = item.partition("=")
-            top, _, name = k.partition(".")
-            val = {"true": True, "false": False}.get(v.lower(), v)
-            values.setdefault(top, {})[name] = val
-            tag.append(name or top)
-        def variant(s):
-            return dict(s, id=f"{s['id']}~{'+'.join(tag)}", setup=[*(s.get("setup") or []),
-                                                                     {"fault": "config", "values": values}])
-        # each plain run next to its variant: a campaign limit then cuts whole pairs, not all the variants at the end
-        chosen = [x for s in chosen for x in ((variant(s),) if o.set_only else (s, variant(s)))
-                  if s["engine"] == "model"] + [s for s in chosen if s["engine"] != "model"]
+    if getattr(o, "set", None) or getattr(o, "env", None):   # A/B: the same model scenarios with a variant too
+        chosen = ab_variants(chosen, o.set or [], o.env or [], o.set_only)
     mech_s = [s for s in chosen if s["engine"] == "mech"]
     model_s = [s for s in chosen if s["engine"] == "model"] * max(1, o.repeat)
     hist = history_costs([ROOT / ".work" / "stress", *[Path(d) for d in (o.history or [])]])
@@ -357,7 +371,11 @@ def main(argv: list[str]) -> int:
             r.add_argument("--set", action="append", metavar="SECTION.KEY=VALUE",
                            help="A/B: run the model scenarios also with this configuration value (ids get ~KEY); "
                                 "repeat for several values")
-            r.add_argument("--set-only", action="store_true", help="with --set: only the variant, not the plain run")
+            r.add_argument("--env", action="append", metavar="KEY=VALUE",
+                           help="A/B: run the model scenarios also with this environment variable (ids get ~KEY); "
+                                "repeat for several, combines with --set")
+            r.add_argument("--set-only", action="store_true",
+                           help="with --set/--env: only the variant, not the plain run")
         else:
             r.add_argument("--scenario", required=True)
             r.add_argument("--sizes", default="1,2,4")
