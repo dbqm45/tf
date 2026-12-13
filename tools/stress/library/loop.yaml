@@ -173,7 +173,7 @@ scenarios:
       Kryteria akceptacji:
       - AC-1: `POST /api/invoices/:id/corrections` z ciałem `{reason, issueDate?, items: [{line, quantity}]}` wystawia
         korektę do faktury i odpowiada 201. `line` to numer pozycji faktury (`no`), `quantity` to ujemna liczba
-        całkowita (zwracana ilość). Pozycja korekty ma `line`, `name`, `quantity`, `unitPrice` i `vatRate` z faktury
+        całkowita (zwracana ilość). Odpowiedź ma pozycje w polu `lines` (jak faktura); pozycja korekty ma `line`, `name`, `quantity`, `unitPrice` i `vatRate` z faktury
         oraz `net` (ujemne). Odpowiedź ma też `invoiceId`. Brak powodu, pusta lista, nieznana pozycja, ilość
         nieujemna lub ułamkowa oraz zwrot większy niż to, co z pozycji jeszcze zostało (łącznie z wcześniejszymi
         korektami), dają 400; nieznana faktura 404.
