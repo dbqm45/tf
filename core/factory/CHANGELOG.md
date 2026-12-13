@@ -3,6 +3,11 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.32.1] — 2026-12-13
+### Fixed
+- **stress:** template lock, stopping stops the sessions, rescore judges variants (#553)
+- **tf-task:** loop.review final defers the slice review without the flag (#552)
+
 ## [25.32.0] — 2026-12-13
 ### Added
 - **mode-pdi:** pin the suite contract 0.38.0 (#550)
