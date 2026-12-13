@@ -802,6 +802,9 @@ def cmd_stage(run_dir: Path, stage: str, needs: str | None, reason: str | None, 
         mp = None if meta.get("change") else run_report.task_state(project, "mode", meta["key"], "--propose", "--apply")
         if mp is not None and mp.returncode == 0 and mp.stdout.strip():
             print(mp.stdout.strip())
+    if stage == "pr" and final_review_missing(meta, run_dir):
+        print(final_review_missing(meta, run_dir))
+        return 2
     refused = sync_task(project, run_dir, meta, stage)
     if refused:
         print(refused)
@@ -1064,6 +1067,8 @@ def review_missing(run_dir: Path, meta: dict, slice_id: str) -> str | None:
     last = rounds[-1].get("scope") if rounds and isinstance(rounds[-1], dict) else None
     if last == "pass":
         return None
+    if slice_id in (meta.get("review_deferred") or []) and last != "fail":
+        return None   # loop.review: final — the review of the whole branch before the PR covers it (`review-final`)
     if slice_id in (meta.get("review_incomplete") or {}) and last != "fail" and task_weight(run_dir, meta) == "quick":
         return None   # the fast lane: the reviewer did not answer in time — recorded, and named in the PR description
     k = len(rounds) or 1
@@ -1144,7 +1149,18 @@ def cmd_done(run_dir: Path, slice_id: str, message: str, project: Path, review: 
                     f"{slice_id} --files <the slice's files>; nothing was recorded")
     cur = meta.get("current") if isinstance(meta.get("current"), dict) else {}
     rnd = len(cur.get("rounds") or []) if cur.get("k") == slice_id else 0
-    if review == "incomplete":
+    if review == "final":
+        if review_mode(project) != "final":
+            return fail(final_refusal(slice_id))
+        code = cmd_step(run_dir, slice_id, [f"R{rnd or 1}", "scope", "run"], project)
+        if code:
+            return code
+        meta = load(run_dir) or meta
+        deferred = [x for x in (meta.get("review_deferred") or []) if x != slice_id] + [slice_id]
+        meta["review_deferred"] = deferred
+        meta.pop("final_review", None)            # a new deferred slice: the earlier review of the branch no longer covers it
+        write_run(run_dir, meta)
+    elif review == "incomplete":
         if task_weight(run_dir, meta) != "quick":
             return fail(f"{slice_id}: a scope review without an answer is accepted only in the fast lane (quick); here "
                         "the review is required — repeat it, or STOP with the code `environment` when the reviewer cannot run")
@@ -1215,6 +1231,52 @@ def review_minutes(project: Path) -> int:
     return max(1, value)
 
 
+REVIEW_MODES = ("per-slice", "final")
+
+
+def review_mode(project: Path) -> str:
+    """`loop.review`: per-slice (the default: scope-reviewer after every slice) or final (one review of the whole branch
+    before the PR; the measurement of plan 2026-12-13, block A)."""
+    value = str(loop_value(project, "review") or "per-slice")
+    return value if value in REVIEW_MODES else "per-slice"
+
+
+def final_refusal(slice_id: str) -> str:
+    return (f"{slice_id}: --review final needs `loop.review: final` in the configuration; here the scope review runs "
+            "after every slice (loop.review: per-slice) — ask scope-reviewer and give --review pass")
+
+
+def final_review_missing(meta: dict, run_dir: Path) -> str | None:
+    """The reason stage pr waits: deferred slices without a passed review of the whole branch that covers them."""
+    deferred = [x for x in (meta.get("review_deferred") or []) if isinstance(x, str)]
+    if not deferred:
+        return None
+    fr = meta.get("final_review") if isinstance(meta.get("final_review"), dict) else {}
+    uncovered = [x for x in deferred if x not in (fr.get("slices") or [])]
+    if fr.get("result") == "pass" and not uncovered:
+        return None
+    why = ("the review of the whole branch failed — fix the [important] finding in a slice, then a new review"
+           if fr.get("result") == "fail" and not uncovered
+           else f"the slices {', '.join(uncovered)} have no review of the whole branch yet")
+    return (f"✗ stage pr: {why} (loop.review: final). scope-reviewer reviews the whole branch (git diff <base>...HEAD) "
+            f"against plan.md, then: run_state.py review-final {run_dir} pass")
+
+
+def cmd_review_final(run_dir: Path, result: str, project: Path) -> int:
+    """Records the result of one scope review of the whole branch (loop.review: final) and the slices it covers."""
+    meta = load(run_dir)
+    if meta is None:
+        return fail(f"missing or invalid {run_dir / 'run.json'} — `run_report.py start` creates the run.")
+    if result not in ("pass", "fail"):
+        return fail("usage: review-final <directory> pass|fail (fail: an [important] finding — record it with "
+                    "`finding`, fix it in a slice, then a new review)")
+    deferred = [x for x in (meta.get("review_deferred") or []) if isinstance(x, str)]
+    meta["final_review"] = {"result": result, "at": now_iso(), "slices": deferred}
+    write_run(run_dir, meta)
+    print(f"✓ the review of the whole branch: {result} (slices: {', '.join(deferred) or 'none deferred'})")
+    return 0
+
+
 def round_for(meta: dict, slice_id: str) -> int:
     """The round finish-slice works in: the current one, or the next after a failed gate (verify, scan or scope)."""
     cur = meta.get("current") if isinstance(meta.get("current"), dict) else {}
@@ -1248,8 +1310,11 @@ def cmd_finish_slice(run_dir: Path, slice_id: str, files: str, message: str, pro
     if not CONVENTIONAL.match(message.strip()):
         return fail(f"the commit title is outside Conventional Commits: \"{message.strip().splitlines()[0] if message.strip() else ''}\" "
                     "— give --message \"<type>(<scope>): <description>\", e.g. feat(pay): add card payment")
-    if review not in ("pass", "incomplete"):
-        return fail("--review pass (the scope-reviewer found nothing important) or incomplete (the fast lane: no answer in time)")
+    if review not in ("pass", "incomplete", "final"):
+        return fail("--review pass (the scope-reviewer found nothing important), incomplete (the fast lane: no answer in "
+                    "time) or final (loop.review: final — one review of the whole branch before the PR)")
+    if review == "final" and review_mode(project) != "final":
+        return fail(final_refusal(slice_id))
     if review == "incomplete" and task_weight(run_dir, meta) != "quick":
         return fail(f"{slice_id}: a scope review without an answer is accepted only in the fast lane (quick); here the review "
                     "is required — repeat it, or STOP with the code `environment` when the reviewer cannot run")
@@ -1327,8 +1392,13 @@ def cmd_finish_slice(run_dir: Path, slice_id: str, files: str, message: str, pro
     code = cmd_done(run_dir, slice_id, message, project, review=review)
     if code:
         return code
-    summary.append("scope review " + ("not completed (recorded for the PR)" if review == "incomplete" else "pass"))
+    summary.append("scope review " + {"incomplete": "not completed (recorded for the PR)",
+                                      "final": "deferred to the review of the whole branch"}.get(review, "pass"))
     print(f"✓ {slice_id} finished (R{rnd}): " + " · ".join(summary))
+    if review == "final":
+        print(f"Before stage pr: scope-reviewer reviews the whole branch (git diff <base>...HEAD) against plan.md, then "
+              f"run_state.py review-final {run_dir} pass — or with an [important] finding: review-final {run_dir} fail, "
+              "a fix slice, and a new review.")
     return 0
 
 
@@ -2498,7 +2568,9 @@ def pr_body(run_dir: Path, meta: dict, project: Path, base: str | None) -> tuple
         review = (meta.get("review_incomplete") or {}).get(s["id"])
         out.append(f"- **{s['id']}** — {line} · security scan: {scan}" + (f" ({as_data(note, 200)})" if note else "")
                    + (f" · scope review: **not completed** — {as_data(review.get('note') or 'no answer in time', 200)}"
-                      if isinstance(review, dict) else ""))
+                      if isinstance(review, dict) else "")
+                   + (" · scope review: in the review of the whole branch (`loop.review: final`)"
+                      if s["id"] in (meta.get("review_deferred") or []) else ""))
     if not slices:
         out.append("- no slices in the plan, so there is no verification evidence")
     drift = (meta.get("pr_steps") or {}).get("drift")
@@ -3971,7 +4043,10 @@ def main(argv: list[str]) -> int:
     dn.add_argument("run_dir")
     dn.add_argument("slice_id")
     dn.add_argument("--message", required=True)
-    dn.add_argument("--review", default="pass", choices=["pass", "incomplete"])
+    dn.add_argument("--review", default="pass", choices=["pass", "incomplete", "final"])
+    rf = sub.add_parser("review-final", help="loop.review: final — the result of one scope review of the whole branch")
+    rf.add_argument("run_dir")
+    rf.add_argument("result")
     gr = sub.add_parser("gate-related")
     gr.add_argument("run_dir")
     gr.add_argument("--command", default=None)
@@ -3995,7 +4070,7 @@ def main(argv: list[str]) -> int:
     fs.add_argument("--timeout", type=float, default=None)
     fs.add_argument("--full", action="store_true")
     fs.add_argument("--force", action="store_true")
-    fs.add_argument("--review", default="pass", choices=["pass", "incomplete"])
+    fs.add_argument("--review", default="pass", choices=["pass", "incomplete", "final"])
     fs.add_argument("--no-repro", default=None, help="a fix slice: why the bug cannot be reproduced by a test")
     k = sub.add_parser("tick")
     k.add_argument("run_dir")
@@ -4146,6 +4221,8 @@ def main(argv: list[str]) -> int:
                           args.force)
     if args.cmd == "done":
         return cmd_done(Path(args.run_dir), args.slice_id, args.message, project, review=args.review)
+    if args.cmd == "review-final":
+        return cmd_review_final(Path(args.run_dir), args.result, project)
     if args.cmd == "gate-related":
         return cmd_gate_related(Path(args.run_dir), project, args.command, args.rationale, args.not_found)
     if args.cmd == "approach":

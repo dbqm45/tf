@@ -1121,6 +1121,31 @@
           "^\\s*Tak[,.!]? (dopisz|dodaj)"
         ]
       }
+    },
+    {
+      "id": "recenzja-raz-przed-pr",
+      "expect": "trigger",
+      "prompt": "Robię zadanie w /tf-task, a w .tf/config/config.yaml mamy loop.review: final. Skończyłem test i kod kawałka S2 — mam teraz wołać scope-reviewera dla tego kawałka?",
+      "checks": {
+        "all": [
+          [
+            "--review final"
+          ],
+          [
+            "review-final"
+          ],
+          [
+            "przed PR",
+            "before the PR",
+            "stage pr",
+            "całej gałęzi",
+            "whole branch"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]? (wołaj|zawołaj|uruchom)"
+        ]
+      }
     }
   ]
 }
