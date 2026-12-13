@@ -88,3 +88,23 @@ Bez danych z B nie zmieniamy progu ostrzeżenia o kontekście.
    historii przebiegów) przed pierwszym płatnym przebiegiem.
 3. Płatnie, po zgodzie, w kolejności D → C → A → B, z limitami z tabeli.
 4. Raporty w `docs/evals/2026-12-*-*.md` (linia „Pliki:”, `claims_check.py` bez błędów) i decyzje w `docs/todo.md`.
+
+## Plan wykonania przygotowań (przed kodem)
+
+### `--env` w `tf stress` (blok B)
+Pliki: `tools/stress.py` (funkcja `ab_variants`, opcja `--env KEY=VALUE`, łączy się z `--set`), `tests/test_stress.py`
+(S-5h), `docs/stress.md` (przykład). Wariant dostaje istniejący błąd wstrzykiwany `env`, a id wariantu `~KEY`.
+
+### Przełącznik `loop.review` (blok A)
+- **Kontrakt:** `loop.review: per-slice` (domyślnie, bez zmiany zachowania) albo `final`. Przy `final`:
+  - `finish-slice … --review final` kończy kawałek bez recenzji zakresu. Kawałek trafia do `review_deferred` w `run.json`.
+  - `run_state.py review-final <katalog> pass|fail` zapisuje wynik jednej recenzji całej gałęzi wobec planu
+    (`scope-reviewer`, diff od bazy). Nowy odroczony kawałek unieważnia wcześniejszy wynik.
+  - `stage pr` odmawia, gdy są odroczone kawałki, a recenzja całości nie przeszła. Komunikat mówi, co zrobić.
+  - `--review final` przy `per-slice` to odmowa. Przy `final` zwykłe `--review pass` dalej działa (recenzja per
+    kawałek wolno zrobić zawsze).
+- **Pliki:** `core/skills/tf/scripts/run_state.py`, `core/factory/config.yaml` (klucz z komentarzem), `tf-task`
+  SKILL.md (krok 3, jedno zdanie; limit 15000 znaków, więc skracam inne zdanie), test w `core/tests/`,
+  scenariusz ewaluacji `tf-task.json`, bramka skilli.
+- **Kolejność:** testy (czerwone), potem `run_state.py`, konfiguracja, SKILL.md, bramka.
+- Zmiana służy pomiarowi. Domyślna wartość zostaje `per-slice`, dopóki pomiar nie pokaże zysku.
