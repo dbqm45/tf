@@ -552,7 +552,7 @@ loop:
   # scope_review_minutes: the fast lane (weight quick) waits this long for scope-reviewer's answer; then the loop goes on
   # (`run_state.py finish-slice … --review incomplete`) and the PR description says the review was not completed.
   scope_review_minutes: 5
-  # review: per-slice (scope-reviewer after every slice) | final (the slices end with `finish-slice --review final`,
+  # review: per-slice (scope-reviewer after every slice) | final (no review per slice: `finish-slice` defers it,
   # one review of the whole branch before the PR: `run_state.py review-final`, and `stage pr` waits for it). final is
   # for the measurement of plan 2026-12-13 (block A); the default stays per-slice until it shows a gain.
   review: per-slice

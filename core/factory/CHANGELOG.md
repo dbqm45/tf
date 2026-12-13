@@ -3,6 +3,12 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.32.0] — 2026-12-13
+### Added
+- **mode-pdi:** pin the suite contract 0.38.0 (#550)
+### Fixed
+- **stress:** do not sum the cumulative cost of task-notification results (#549)
+
 ## [25.31.2] — 2026-12-13
 ### Fixed
 - **qrm-task-check:** scenario checks accept the script call; description covers no server (#545)
