@@ -3440,6 +3440,10 @@ def cmd_plan(run_dir: Path, project: Path, weight: str | None, rationale: str, f
     hint = implementer_hint(project, task_weight(run_dir, load(run_dir) or {}) or weight)
     if hint:
         print(hint)
+    if review_mode(project) == "final":
+        print(f"Scope review: loop.review final — end each slice with `finish-slice … --review final` (no scope-reviewer "
+              f"per slice); before stage pr one scope-reviewer review of the whole branch against plan.md, then "
+              f"run_state.py review-final {run_dir} pass")
     key = (load(run_dir) or {}).get("key")
     plan_md = checkpoint.read(run_report.docs_dir(run_dir, load(run_dir) or {}) / "plan.md")
     plan_files = plan_slice_files(plan_md)
