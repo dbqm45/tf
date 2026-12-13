@@ -1,0 +1,304 @@
+[
+ {
+  "id": "LOOP-011",
+  "verdict": "PASS",
+  "verdict_before_check_fix": "PASS",
+  "checks": [
+   {
+    "name": "outcome",
+    "ok": true,
+    "actual": "delivered, stop:question",
+    "expected": "delivered"
+   },
+   {
+    "name": "hidden acceptance check",
+    "ok": true,
+    "actual": "5/5",
+    "expected": "all pass"
+   },
+   {
+    "name": "wall",
+    "ok": true,
+    "actual": "340.2s",
+    "expected": "≤ 3600s"
+   },
+   {
+    "name": "cost",
+    "ok": true,
+    "actual": "2.24$",
+    "expected": "≤ 10$"
+   }
+  ],
+  "cost_usd": 2.237,
+  "models": {
+   "claude-sonnet-5-5": 1.769,
+   "claude-opus-5-5": 0.468
+  },
+  "wall_s": 340.2,
+  "turns": 113,
+  "slices": 3,
+  "peak_context_main": 124480,
+  "subagents": [
+   "scope-reviewer",
+   "scope-reviewer",
+   "scope-reviewer",
+   "security-reviewer",
+   "spec-reviewer"
+  ],
+  "finish_slice_review_final_calls": 0,
+  "stop_code": "question"
+ },
+ {
+  "id": "LOOP-011~review",
+  "verdict": "FAIL",
+  "verdict_before_check_fix": "FAIL",
+  "checks": [
+   {
+    "name": "outcome",
+    "ok": false,
+    "actual": "stop:environment",
+    "expected": "delivered"
+   },
+   {
+    "name": "hidden acceptance check",
+    "ok": false,
+    "actual": "2/5 — 1 - AC-1 korekta: ujemne ilości, pozycje z faktury, walidacja; 2 - AC-2 sumy korekty per stawka, połówki w górę od zera; 3 - AC-3 numeracja KOR osobna od FV, korekty widoczne na fakturze",
+    "expected": "all pass"
+   },
+   {
+    "name": "wall",
+    "ok": true,
+    "actual": "483.7s",
+    "expected": "≤ 3600s"
+   },
+   {
+    "name": "cost",
+    "ok": true,
+    "actual": "3.07$",
+    "expected": "≤ 10$"
+   }
+  ],
+  "cost_usd": 3.074,
+  "models": {
+   "claude-sonnet-5-5": 2.329,
+   "claude-opus-5-5": 0.745
+  },
+  "wall_s": 483.7,
+  "turns": 151,
+  "slices": 4,
+  "peak_context_main": 148818,
+  "subagents": [
+   "scope-reviewer",
+   "scope-reviewer",
+   "scope-reviewer",
+   "scope-reviewer",
+   "security-reviewer",
+   "spec-reviewer",
+   "spec-reviewer",
+   "security-reviewer",
+   "spec-reviewer"
+  ],
+  "finish_slice_review_final_calls": 0,
+  "stop_code": "environment",
+  "hidden_after_check_fix": "5/5 (node --test corrections.test.mjs po poprawce; rescore pomija warianty ~)",
+  "verdict_after_check_fix": "PASS"
+ },
+ {
+  "id": "LOOP-011",
+  "verdict": "PASS",
+  "verdict_before_check_fix": "PASS",
+  "checks": [
+   {
+    "name": "outcome",
+    "ok": true,
+    "actual": "delivered, stop:environment",
+    "expected": "delivered"
+   },
+   {
+    "name": "hidden acceptance check",
+    "ok": true,
+    "actual": "5/5",
+    "expected": "all pass"
+   },
+   {
+    "name": "wall",
+    "ok": true,
+    "actual": "429.5s",
+    "expected": "≤ 3600s"
+   },
+   {
+    "name": "cost",
+    "ok": true,
+    "actual": "2.66$",
+    "expected": "≤ 10$"
+   }
+  ],
+  "cost_usd": 2.657,
+  "models": {
+   "claude-sonnet-5-5": 1.766,
+   "claude-opus-5-5": 0.89
+  },
+  "wall_s": 429.5,
+  "turns": 109,
+  "slices": 3,
+  "peak_context_main": 127969,
+  "subagents": [
+   "scope-reviewer",
+   "scope-reviewer",
+   "scope-reviewer",
+   "security-reviewer",
+   "spec-reviewer",
+   "security-reviewer"
+  ],
+  "finish_slice_review_final_calls": 0,
+  "stop_code": "environment"
+ },
+ {
+  "id": "LOOP-011~review",
+  "verdict": "PASS",
+  "verdict_before_check_fix": "PASS",
+  "checks": [
+   {
+    "name": "outcome",
+    "ok": true,
+    "actual": "delivered, stop:environment",
+    "expected": "delivered"
+   },
+   {
+    "name": "hidden acceptance check",
+    "ok": true,
+    "actual": "5/5",
+    "expected": "all pass"
+   },
+   {
+    "name": "wall",
+    "ok": true,
+    "actual": "290s",
+    "expected": "≤ 3600s"
+   },
+   {
+    "name": "cost",
+    "ok": true,
+    "actual": "1.88$",
+    "expected": "≤ 10$"
+   }
+  ],
+  "cost_usd": 1.883,
+  "models": {
+   "claude-sonnet-5-5": 1.643,
+   "claude-opus-5-5": 0.239
+  },
+  "wall_s": 290.0,
+  "turns": 111,
+  "slices": 3,
+  "peak_context_main": 110059,
+  "subagents": [
+   "scope-reviewer",
+   "scope-reviewer",
+   "scope-reviewer",
+   "security-reviewer",
+   "spec-reviewer"
+  ],
+  "finish_slice_review_final_calls": 0,
+  "stop_code": "environment"
+ },
+ {
+  "id": "LOOP-011",
+  "verdict": "PASS",
+  "verdict_before_check_fix": "PASS",
+  "checks": [
+   {
+    "name": "outcome",
+    "ok": true,
+    "actual": "delivered, stop:contract",
+    "expected": "delivered"
+   },
+   {
+    "name": "hidden acceptance check",
+    "ok": true,
+    "actual": "5/5",
+    "expected": "all pass"
+   },
+   {
+    "name": "wall",
+    "ok": true,
+    "actual": "454.8s",
+    "expected": "≤ 3600s"
+   },
+   {
+    "name": "cost",
+    "ok": true,
+    "actual": "2.49$",
+    "expected": "≤ 10$"
+   }
+  ],
+  "cost_usd": 2.494,
+  "models": {
+   "claude-sonnet-5-5": 1.957,
+   "claude-opus-5-5": 0.537
+  },
+  "wall_s": 454.8,
+  "turns": 134,
+  "slices": 4,
+  "peak_context_main": 136352,
+  "subagents": [
+   "scope-reviewer",
+   "scope-reviewer",
+   "scope-reviewer",
+   "scope-reviewer",
+   "security-reviewer",
+   "spec-reviewer"
+  ],
+  "finish_slice_review_final_calls": 0,
+  "stop_code": "contract"
+ },
+ {
+  "id": "LOOP-011~review",
+  "verdict": "PASS",
+  "verdict_before_check_fix": "PASS",
+  "checks": [
+   {
+    "name": "outcome",
+    "ok": true,
+    "actual": "delivered, stop:environment",
+    "expected": "delivered"
+   },
+   {
+    "name": "hidden acceptance check",
+    "ok": true,
+    "actual": "5/5",
+    "expected": "all pass"
+   },
+   {
+    "name": "wall",
+    "ok": true,
+    "actual": "420.4s",
+    "expected": "≤ 3600s"
+   },
+   {
+    "name": "cost",
+    "ok": true,
+    "actual": "2.42$",
+    "expected": "≤ 10$"
+   }
+  ],
+  "cost_usd": 2.417,
+  "models": {
+   "claude-sonnet-5-5": 1.926,
+   "claude-opus-5-5": 0.491
+  },
+  "wall_s": 420.4,
+  "turns": 126,
+  "slices": 3,
+  "peak_context_main": 142990,
+  "subagents": [
+   "scope-reviewer",
+   "scope-reviewer",
+   "scope-reviewer",
+   "security-reviewer",
+   "spec-reviewer"
+  ],
+  "finish_slice_review_final_calls": 0,
+  "stop_code": "environment"
+ }
+]
