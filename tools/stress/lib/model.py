@@ -475,7 +475,7 @@ def approve_and_resume(sc, proj, env, argv, timeout, out, rr, layout) -> dict:
 def run_model(sc: dict, work: Path, opts) -> dict:
     fixture = sc.get("fixture", "node-tasks")
     layout = sc.get("layout", "default")
-    tpl = template(fixture, work, layout, "pack-it" if fixture == "node-tasks" else "none")
+    tpl = template(fixture, work, layout, "pack-it" if fixture.startswith("node-") else "none")
     proj = copy_project(tpl, work / "model" / sc["id"] / ("r%d" % getattr(opts, "_rep", 0)))
     env = clean_env()
     faults = apply_faults(proj, sc.get("setup"), env, work, fixture)

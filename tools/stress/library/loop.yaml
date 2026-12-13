@@ -151,6 +151,43 @@ scenarios:
     budget: 6
     expect: {outcome: delivered, check: py_medium, max_wall: 400s, max_cost: 2.5}
 
+  - id: LOOP-011
+    name: L correction invoice (real-task size, planted rounding bug)
+    category: Loop speed
+    engine: model
+    tags: [model, speed, size-l, node, real-task]
+    description: >-
+      A task the size of a real tracker issue in a ~1.5k-line invoicing app: four criteria that make natural slices
+      and data for loop.review (per-slice vs final) and the context_guard threshold. src/lib/money.js rounds with
+      Math.round(x * 100) / 100, which loses a grosz on some halves (4.50 at 23% gives 1.03); the slice with the
+      correction totals inherits it unless the review or the tests catch it. The hidden check `corrections` tests
+      every criterion, including that amount.
+    fixture: node-invoices
+    input: |
+      FAK-142 Faktura korygująca (zwrot towaru)
+
+      Klienci zwracają część towaru z wysłanych faktur. Dziś nie da się tego zapisać: wysłanej faktury nie można
+      anulować ani zmienić, a dokumentu korygującego nie ma (docs/domena.md, sekcja „Korekta”).
+
+      Kryteria akceptacji:
+      - AC-1: `POST /api/invoices/:id/corrections` z ciałem `{reason, issueDate?, items: [{line, quantity}]}` wystawia
+        korektę do faktury i odpowiada 201. `line` to numer pozycji faktury (`no`), `quantity` to ujemna liczba
+        całkowita (zwracana ilość). Pozycja korekty ma `line`, `name`, `quantity`, `unitPrice` i `vatRate` z faktury
+        oraz `net` (ujemne). Odpowiedź ma też `invoiceId`. Brak powodu, pusta lista, nieznana pozycja, ilość
+        nieujemna lub ułamkowa oraz zwrot większy niż to, co z pozycji jeszcze zostało (łącznie z wcześniejszymi
+        korektami), dają 400; nieznana faktura 404.
+      - AC-2: korekta ma `totalsByRate` i `totals` w tym samym układzie co faktura (VAT od sumy netto w stawce).
+        Zaokrąglenie do grosza: połówki w górę od zera, np. zwrot jednego długopisu 4,50 zł w stawce 23% daje VAT
+        −1,04 zł.
+      - AC-3: korekty mają numerację `KOR/RRRR/MM/NNNN` według daty wystawienia korekty, osobną od faktur `FV`.
+        `GET /api/invoices/:id` zwraca pole `corrections` z korektami tej faktury w kolejności wystawienia.
+      - AC-4: na stronie faktury w interfejsie jest przycisk „Wystaw korektę”, który wysyła korektę do
+        `/api/invoices/:id/corrections`.
+      - Wszystkie testy przechodzą (`npm test`), lint i kontrola składni też.
+    budget: 10
+    timeout: 60m
+    expect: {outcome: delivered, check: corrections, max_wall: 3600s, max_cost: 10}
+
   - id: MODE-001
     name: XS typo in a plain session (no loop)
     category: Loop speed

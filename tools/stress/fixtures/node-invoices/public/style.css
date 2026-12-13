@@ -1,0 +1,14 @@
+body { font-family: system-ui, sans-serif; margin: 0; color: #1d2430; }
+header { background: #23395d; color: #fff; padding: 0.75rem 1.5rem; display: flex; gap: 2rem; align-items: center; }
+header h1 { font-size: 1.2rem; margin: 0; }
+nav a { color: #dfe7f5; margin-right: 1rem; text-decoration: none; }
+main { padding: 1.5rem; max-width: 1100px; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+th, td { border-bottom: 1px solid #d5dbe5; padding: 0.4rem 0.6rem; text-align: left; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.status { padding: 0.1rem 0.5rem; border-radius: 0.6rem; background: #eef1f6; font-size: 0.85rem; }
+.status.paid { background: #d9f2e1; }
+.status.cancelled { background: #f6dede; }
+.error { color: #a12020; }
+button { padding: 0.4rem 0.9rem; margin-right: 0.5rem; }
+form label { display: block; margin: 0.5rem 0; }

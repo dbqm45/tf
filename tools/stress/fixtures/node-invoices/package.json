@@ -1,0 +1,13 @@
+{
+  "name": "faktury",
+  "version": "2.3.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js",
+    "lint": "node scripts/lint.js",
+    "typecheck": "node scripts/check-syntax.js",
+    "build": "echo no build"
+  }
+}
