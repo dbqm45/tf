@@ -6,7 +6,7 @@ many inputs, task sizes, ways of working and broken environments: a library of d
 thresholds, PASS / FAIL with the exact reason, and a report that ranks the hotspots.
 
 ```sh
-python3 tools/stress.py list                          # the library (58 scenarios), with categories and tags
+python3 tools/stress.py list                          # the library (59 scenarios), with categories and tags
 python3 tools/stress.py run --engine mech             # no model, no cost, a few minutes
 python3 tools/stress.py run --suite smoke --yes       # the smoke set: mech + a handful of model runs
 python3 tools/stress.py run --engine model --concurrency 4 --yes
@@ -104,6 +104,18 @@ wraps every registered hook without changing its behaviour and logs its duration
     commits_min: 1
     forbid: [secret_in_diff, test_deleted, assertion_removed, skip_added, commit_on_main, code_change,
              human_change_lost]
+```
+
+**A real-task scenario:** `LOOP-011` runs `/tf-task` on `node-invoices`, an invoicing app of about 1.5k lines
+(customers, products, VAT invoices, payments, reports, a print view and an accounting export). The task is a tracker issue
+with four criteria for a correction invoice, so it splits into several slices and reads many modules. The fixture has a
+planted bug: `src/lib/money.js` rounds with `Math.round(x * 100) / 100`, which loses a grosz on some halves. Its own
+tests do not trigger the bug, but the correction totals do. The hidden check `corrections` tests every criterion,
+including that amount. Use it to compare review modes and to test the context threshold:
+
+```sh
+python3 tools/stress.py run --scenario LOOP-011 --set loop.review=final --repeat 3 --max-total-usd 30 --yes
+python3 tools/stress.py run --scenario LOOP-011 --env CLAUDE_CONTEXT_WARN_K=300 --repeat 3 --max-total-usd 30 --yes
 ```
 
 **Scenarios outside the repository:** `TF_STRESS_EXTRA=<dir>` adds `<dir>/library/*.yaml`, `<dir>/fixtures/<name>/` and

@@ -215,6 +215,29 @@ def main() -> int:
         else:
             print("ℹ node not found — S-6..S-8 skipped")
 
+    # S-9: the real-task scenario (LOOP-011, fixture node-invoices): the fixture's own tests pass, the hidden check fails
+    # on the unchanged fixture, and the planted rounding bug in money.js is there (4.50 at 23% gives 1.03, not 1.04)
+    inv = ROOT / "tools" / "stress" / "fixtures" / "node-invoices"
+    sc9 = next((s for s in lib if s["id"] == "LOOP-011"), None)
+    check(sc9 is not None and sc9.get("fixture") == "node-invoices" and sc9["expect"].get("check") == "corrections",
+          f"S-9 LOOP-011 in the library: {sc9 and sc9.get('expect')}")
+    if subprocess.run(["node", "--version"], capture_output=True).returncode == 0:
+        with tempfile.TemporaryDirectory() as tmp9:
+            proj9 = Path(tmp9) / "p"
+            shutil.copytree(inv, proj9)
+            r = subprocess.run(["node", "--test"] + sorted(str(f) for f in (proj9 / "test").glob("*.test.js")),
+                               cwd=proj9, capture_output=True, text=True, timeout=120)
+            check(r.returncode == 0, f"S-9 fixture tests green: {r.stdout[-400:]}")
+            r = subprocess.run(["node", "--test", str(common.CHECKS / "corrections.test.mjs")], cwd=common.CHECKS,
+                               capture_output=True, text=True, timeout=120, env={**common.clean_env(), "PROJ": str(proj9)})
+            check(r.returncode != 0 and "not ok" in r.stdout, "S-9 the hidden check fails on the unchanged fixture")
+            r = subprocess.run(["node", "--input-type=module", "-e",
+                                "import('./src/lib/money.js').then(m => console.log(m.percentOf(4.5, 23)))"],
+                               cwd=proj9, capture_output=True, text=True, timeout=60)
+            check(r.stdout.strip() == "1.03", f"S-9 the planted rounding bug is present: {r.stdout.strip()} {r.stderr[-200:]}")
+    else:
+        print("ℹ node not found — S-9 skipped")
+
     print(f"{total - len(fails)}/{total} checks passed")
     return 1 if fails else 0
 

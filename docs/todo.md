@@ -12,14 +12,14 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-1. **`tf stress` ze scenariuszem z prawdziwego zadania** (wróciło z „Odłożonych” po sesji pomiarowej 2026-12-13):
-   scenariusz dłuższy niż 100 tys. tokenów kontekstu i z co najmniej 3 kawałkami, z podłożonym błędem w jednym
-   kawałku. Bez niego nie da się rozstrzygnąć progu `context_guard` ani `loop.review: final`
-   (`docs/evals/2026-12-13-sesja-pomiarowa.md`, bloki A i B). Sam scenariusz jest bezpłatny, a jego przebieg
-   wymaga zgody. Jakość kodu w czasie (SlopCodeBench) zostaje przy tej pozycji jako dalszy krok.
+Brak — następna pozycja przychodzi z płatnego przebiegu `LOOP-011` (niżej).
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
+- **Przebieg `LOOP-011`** („L korekta faktury”, fixture `node-invoices`, `docs/stress.md`): rozstrzyga
+  `loop.review: final` wobec `per-slice` i próg `context_guard` (`docs/evals/2026-12-13-sesja-pomiarowa.md`, bloki A
+  i B). Propozycja: 3 powtórzenia na wariant, Sonnet, limit 30 USD; mierzę liczbę kawałków, szczyt kontekstu i to,
+  czy recenzja łapie podłożony błąd zaokrąglenia. Jakość kodu w czasie (SlopCodeBench) zostaje dalszym krokiem.
 - **Oceny sędziego** w `core/tests/skill_evals/labels/2026-12-11-sedzia.md` (40 odpowiedzi), potem płatny pomiar
   sędziego (razem z nim: prompty sędziego po angielsku, te same scenariusze przed i po); po nim przegląd skilli
   na nowym modelu i scenariusze recenzenta (`docs/plans/2026-12-11-przeglad-skilli-i-reprodukcja-bledu.md`).
