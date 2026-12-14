@@ -399,17 +399,26 @@ def main() -> int:
                                 "import('./src/lib/money.js').then(m => console.log(m.percentOf(4.5, 23)))"],
                                cwd=proj9, capture_output=True, text=True, timeout=60)
             check(r.stdout.strip() == "1.03", f"S-9 the planted rounding bug is present: {r.stdout.strip()} {r.stderr[-200:]}")
-            # S-9b: existing invoice totals are part of the contract ("Unchanged"): the fixture passes that test, and a
-            # rounding that also moves positive halves (1.035 -> 1.04, seen in the 2026-12-13 runs) fails it
-            check(re.search(r"^ok \d+ - dotychczasowe API", r9.stdout, re.M) is not None, "S-9b the unchanged fixture keeps the existing totals")
+            # S-9b: docs/domena.md rounds halves away from zero for every amount (1,035 -> 1,04): the planted bug is in
+            # roundCents itself, so the hidden check wants it fixed for positive amounts too. A fix of only the
+            # negative halves (10 of 11 tf runs of 2026-12-13, read then as "existing totals unchanged") fails it
+            hc = lambda: subprocess.run(["node", "--test", "--test-reporter=tap", str(common.CHECKS / "corrections.test.mjs")],  # noqa: E731
+                                        cwd=common.CHECKS, capture_output=True, text=True, timeout=120,
+                                        env={**common.clean_env(), "PROJ": str(proj9)}).stdout
+            check(re.search(r"^not ok \d+ - zaokrąglenie połówek", r9.stdout, re.M) is not None,
+                  "S-9b the hidden check finds the planted bug in positive amounts of the unchanged fixture")
             money = proj9 / "src/lib/money.js"
             src = money.read_text(encoding="utf-8")
             money.write_text(src.replace("return Math.round(value * 100) / 100;",
+                                         "if (value >= 0) return Math.round(value * 100) / 100;\n"
+                                         "  return -Math.round(-value * 100 + 1e-9) / 100 || 0;"), encoding="utf-8")
+            out_neg = hc()
+            money.write_text(src.replace("return Math.round(value * 100) / 100;",
                                          "return (Math.sign(value) * Math.round(Math.abs(value) * 100 + 1e-9)) / 100 || 0;"), encoding="utf-8")
-            r = subprocess.run(["node", "--test", "--test-reporter=tap", str(common.CHECKS / "corrections.test.mjs")], cwd=common.CHECKS,
-                               capture_output=True, text=True, timeout=120, env={**common.clean_env(), "PROJ": str(proj9)})
-            check(re.search(r"^not ok \d+ - dotychczasowe API", r.stdout, re.M) is not None,
-                  f"S-9b the hidden check catches changed totals of existing invoices: {r.stdout[-300:]}")
+            out_all = hc()
+            check(re.search(r"^not ok \d+ - zaokrąglenie połówek", out_neg, re.M) is not None
+                  and re.search(r"^ok \d+ - zaokrąglenie połówek", out_all, re.M) is not None,
+                  f"S-9b only the fix for every amount passes the rounding test: {out_neg[-200:]} | {out_all[-200:]}")
     else:
         print("ℹ node not found — S-9 skipped")
 

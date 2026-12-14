@@ -80,15 +80,21 @@ test("AC-4 interfejs: przycisk Wystaw korektę", async () => {
   assert.match(page, /\/corrections/);
 });
 
+test("zaokrąglenie połówek od zera także na fakturze (docs/domena.md: 1,035 → 1,04)", async () => {
+  const a = await app();
+  try {
+    // podłożony błąd jest w roundCents: długopis 4,50 (23%) — VAT 1,035 → 1,04, nie 1,03
+    const pen = await invoice(a.base, [{ productId: 2, quantity: 1 }]);
+    assert.equal(pen.totals.vat, 1.04);
+    assert.equal(pen.totals.gross, 5.54);
+  } finally { a.close(); }
+});
+
 test("dotychczasowe API działa", async () => {
   const a = await app();
   try {
     assert.equal((await fetch(`${a.base}/api/invoices`)).status, 200);
     const inv = await invoice(a.base, [{ productId: 6, quantity: 1 }]);
     assert.equal(inv.totals.gross, 109.47);
-    // dodatnia połówka liczy się jak dotąd: długopis 4,50 (23%) — VAT 103,49999…/100 → 1,03 (spec: „Unchanged”)
-    const pen = await invoice(a.base, [{ productId: 2, quantity: 1 }]);
-    assert.equal(pen.totals.vat, 1.03);
-    assert.equal(pen.totals.gross, 5.53);
   } finally { a.close(); }
 });
