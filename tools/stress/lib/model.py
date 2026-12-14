@@ -517,9 +517,21 @@ def approve_and_resume(sc, proj, env, argv, timeout, out, rr, layout) -> dict:
             "stderr": (rr.get("stderr") or "") + (r2.get("stderr") or "")}
 
 
+def plugin_dir(value: str) -> str:
+    """The scenario's `plugin_dir` with $VARS expanded. An unset variable or a missing directory stops the scenario
+    before the session: a run without the plugin would measure a plain session under the workflow's name."""
+    path = os.path.expandvars(str(value))
+    if "$" in path or not Path(path).is_dir():
+        names = ", ".join(re.findall(r"\$\{?(\w+)", str(value))) or str(value)
+        raise RuntimeError(f"plugin_dir {value!r}: set {names} to the plugin's directory (got {path!r})")
+    return path
+
+
 def run_model(sc: dict, work: Path, opts) -> dict:
     fixture = sc.get("fixture", "node-tasks")
     layout = sc.get("layout", "default")
+    if sc.get("plugin_dir"):
+        plugin_dir(sc["plugin_dir"])
     tpl = template(fixture, work, layout, "pack-it" if fixture.startswith("node-") else "none")
     proj = copy_project(tpl, work / "model" / sc["id"] / ("r%d" % getattr(opts, "_rep", 0)))
     env = clean_env()
@@ -533,6 +545,8 @@ def run_model(sc: dict, work: Path, opts) -> dict:
     argv = [*(opts.claude.split() if isinstance(opts.claude, str) else opts.claude)]
     if layout == "plugin":
         argv += ["--plugin-dir", str(proj / ".tf/plugin"), "--settings", str(proj / ".tf/plugin/session-settings.json")]
+    if sc.get("plugin_dir"):
+        argv += ["--plugin-dir", plugin_dir(sc["plugin_dir"])]
     argv += ["-p", prompt_for(sc, layout), "--output-format", "stream-json", "--verbose", "--max-budget-usd", str(budget),
              "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--strict-mcp-config"]
     if model:

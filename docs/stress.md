@@ -120,6 +120,17 @@ python3 tools/stress.py run --scenario LOOP-011 --set loop.review=per-slice --re
 python3 tools/stress.py run --scenario LOOP-011 --env CLAUDE_CONTEXT_WARN_K=300 --repeat 3 --max-total-usd 30 --yes
 ```
 
+**Another workflow on the same tickets (benchmark):** `tools/stress/library/bench.yaml` runs the tickets and hidden
+checks of `LOOP-005`, `LOOP-004` and `LOOP-011` with Maister 3 instead of the factory. A scenario there has
+`layout: bare` (the fixture in git, without the factory) and `plugin_dir: $TF_STRESS_MAISTER` (passed to `claude` as
+`--plugin-dir`; an unset variable stops the scenario before the session). Scenarios tagged `bench` run only by id or
+with `--suite bench`, never in another campaign. Paid:
+
+```sh
+git clone --depth 1 --branch v3.1.0 https://github.com/SkillPanel/maister .work/maister
+TF_STRESS_MAISTER=$PWD/.work/maister/plugins/maister python3 tools/stress.py run --suite bench --model sonnet --max-total-usd 15 --yes
+```
+
 **Scenarios outside the repository:** `TF_STRESS_EXTRA=<dir>` adds `<dir>/library/*.yaml`, `<dir>/fixtures/<name>/` and
 `<dir>/checks/<name>.test.mjs` — for a blind set written by an independent author, whose hidden tests and reference
 solutions must not reach the factory's repository (nor its authors). A `config` fault with `tiers` rebuilds the agents.

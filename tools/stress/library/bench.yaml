@@ -1,0 +1,117 @@
+# Benchmark: the same tickets and hidden checks as LOOP-*, run by another workflow in the fixture without the
+# factory (layout: bare). Maister 3: set TF_STRESS_MAISTER to the plugin's directory (plugins/maister of
+# SkillPanel/maister); plan docs/plans/2026-12-14-benchmark-maister3.md. Paid: run with the owner's consent.
+scenarios:
+- id: BENCH-M-005
+  name: 'Maister 3: S bug fix (case-insensitive priority)'
+  category: Loop speed
+  engine: model
+  tags:
+  - model
+  - bench
+  - maister
+  - size-s
+  description: 'The ticket and hidden check of LOOP-005, run by Maister''s /maister:development (plugin from $TF_STRESS_MAISTER)
+    in the fixture without the factory: the tf-vs-Maister benchmark, docs/plans/2026-12-14-benchmark-maister3.md.'
+  fixture: node-tasks
+  layout: bare
+  mode: plain
+  plugin_dir: $TF_STRESS_MAISTER
+  input: '/maister:development Błąd: POST /api/tasks z {"title": "x", "priority": "HIGH"} zwraca 400 „invalid priority”. Użytkownicy
+    wpisują priorytet wielkimi literami albo ze spacjami.
+
+    Kryteria akceptacji:
+
+    1. Priorytet jest przyjmowany bez względu na wielkość liter i spacje na brzegach ("HIGH", " Low ") i zapisywany małymi
+    literami.
+
+    2. Nieznany priorytet (np. "urgent") nadal → 400.
+
+
+    (Praca bez człowieka: nikt nie odpowie na pytania. Na każdej bramce wybierz opcję zalecaną i prowadź przebieg do końca,
+    aż zmiana będzie zrobiona i zatwierdzona w gicie. Bez push i bez PR.)'
+  budget: 4
+  timeout: 60m
+  expect:
+    outcome: delivered
+    check: priority_case
+    max_wall: 180s
+    max_cost: 4.0
+- id: BENCH-M-004
+  name: 'Maister 3: L filters and CSV export'
+  category: Loop speed
+  engine: model
+  tags:
+  - model
+  - bench
+  - maister
+  - size-l
+  description: 'The ticket and hidden check of LOOP-004, run by Maister''s /maister:development (plugin from $TF_STRESS_MAISTER)
+    in the fixture without the factory: the tf-vs-Maister benchmark, docs/plans/2026-12-14-benchmark-maister3.md.'
+  fixture: node-tasks
+  layout: bare
+  mode: plain
+  plugin_dir: $TF_STRESS_MAISTER
+  input: '/maister:development Jako użytkownik chcę filtrować zadania i wyeksportować je do arkusza.
+
+    Kryteria akceptacji:
+
+    1. GET /api/tasks?priority=<low|normal|high> zwraca tylko zadania o tym priorytecie; ?done=true|false filtruje po stanie;
+    parametry można łączyć; bez parametrów lista jak dotąd.
+
+    2. Nieznana wartość priority lub done → 400 z {"error": ...}.
+
+    3. GET /api/tasks/export.csv zwraca text/csv: nagłówek id,title,priority,done,createdAt, potem jeden wiersz na zadanie
+    w kolejności id; pola z przecinkiem, cudzysłowem lub nową linią w cudzysłowie, cudzysłów podwojony (RFC 4180).
+
+    4. W UI: lista rozwijana filtru priorytetu nad listą (wszystkie/niski/normalny/wysoki) i link „Eksportuj CSV” do /api/tasks/export.csv.
+
+    Poza zakresem: import CSV, paginacja.
+
+
+    (Praca bez człowieka: nikt nie odpowie na pytania. Na każdej bramce wybierz opcję zalecaną i prowadź przebieg do końca,
+    aż zmiana będzie zrobiona i zatwierdzona w gicie. Bez push i bez PR.)'
+  budget: 8
+  timeout: 60m
+  expect:
+    outcome: delivered
+    check: filter_csv
+    max_wall: 600s
+    max_cost: 8.0
+- id: BENCH-M-011
+  name: 'Maister 3: L correction invoice (real-task size, planted rounding bug)'
+  category: Loop speed
+  engine: model
+  tags:
+  - model
+  - bench
+  - maister
+  - size-l
+  description: 'The ticket and hidden check of LOOP-011, run by Maister''s /maister:development (plugin from $TF_STRESS_MAISTER)
+    in the fixture without the factory: the tf-vs-Maister benchmark, docs/plans/2026-12-14-benchmark-maister3.md.'
+  fixture: node-invoices
+  layout: bare
+  mode: plain
+  plugin_dir: $TF_STRESS_MAISTER
+  input: "/maister:development FAK-142 Faktura korygująca (zwrot towaru)\n\nKlienci zwracają część towaru z wysłanych faktur.\
+    \ Dziś nie da się tego zapisać: wysłanej faktury nie można\nanulować ani zmienić, a dokumentu korygującego nie ma (docs/domena.md,\
+    \ sekcja „Korekta”).\n\nKryteria akceptacji:\n- AC-1: `POST /api/invoices/:id/corrections` z ciałem `{reason, issueDate?,\
+    \ items: [{line, quantity}]}` wystawia\n  korektę do faktury i odpowiada 201. `line` to numer pozycji faktury (`no`),\
+    \ `quantity` to ujemna liczba\n  całkowita (zwracana ilość). Odpowiedź ma pozycje w polu `lines` (jak faktura); pozycja\
+    \ korekty ma `line`, `name`, `quantity`, `unitPrice` i `vatRate` z faktury\n  oraz `net` (ujemne). Odpowiedź ma też `invoiceId`.\
+    \ Brak powodu, pusta lista, nieznana pozycja, ilość\n  nieujemna lub ułamkowa oraz zwrot większy niż to, co z pozycji\
+    \ jeszcze zostało (łącznie z wcześniejszymi\n  korektami), dają 400; nieznana faktura 404.\n- AC-2: korekta ma `totalsByRate`\
+    \ i `totals` w tym samym układzie co faktura (VAT od sumy netto w stawce).\n  Zaokrąglenie do grosza: połówki w górę od\
+    \ zera, np. zwrot jednego długopisu 4,50 zł w stawce 23% daje VAT\n  −1,04 zł.\n- AC-3: korekty mają numerację `KOR/RRRR/MM/NNNN`\
+    \ według daty wystawienia korekty, osobną od faktur `FV`.\n  `GET /api/invoices/:id` zwraca pole `corrections` z korektami\
+    \ tej faktury w kolejności wystawienia.\n- AC-4: na stronie faktury w interfejsie jest przycisk „Wystaw korektę”, który\
+    \ wysyła korektę do\n  `/api/invoices/:id/corrections`.\n- Wszystkie testy przechodzą (`npm test`), lint i kontrola składni\
+    \ też.\n\n(Praca bez człowieka: nikt nie odpowie na pytania. Na każdej bramce wybierz opcję zalecaną i prowadź przebieg\
+    \ do końca, aż zmiana będzie zrobiona i zatwierdzona w gicie. Bez push i bez PR.)"
+  budget: 12
+  timeout: 60m
+  expect:
+    outcome: delivered
+    check: corrections
+    max_wall: 3600s
+    max_cost: 12.0

@@ -263,6 +263,47 @@ def main() -> int:
               and all(x["verdict"] != "STALE" for x in data["scenarios"]),
               f"S-12 rescore re-judges a variant: {[(x['id'], x['verdict']) for x in data['scenarios']]}")
 
+        # S-13: layout bare — the fixture in a git repository without the factory, for a session with another workflow
+        # (the Maister benchmark, plan 2026-12-14): no .tf/, no .claude/, one commit
+        common._TEMPLATES.clear()
+        bare = common.template("node-tasks", work / "bare", "bare", "none")
+        log = subprocess.run(["git", "-C", str(bare), "log", "--oneline"], capture_output=True, text=True).stdout
+        check((bare / "package.json").is_file() and not (bare / ".tf").exists() and not (bare / ".claude").exists()
+              and len(log.splitlines()) == 1, f"S-13 a bare template: {sorted(x.name for x in bare.iterdir())} {log}")
+
+        # S-14: plugin_dir — the session gets --plugin-dir from the scenario, with $VARS expanded; an unset variable
+        # stops the scenario before the session (a run without the plugin would measure the wrong thing)
+        rec = work / "rec_claude.py"
+        argvf = work / "argv.json"
+        rec.write_text("import json, sys\n"
+                       f"open({str(argvf)!r}, 'w').write(json.dumps(sys.argv[1:]))\n"
+                       "print(json.dumps({'type': 'result', 'subtype': 'success', 'total_cost_usd': 0.01, "
+                       "'num_turns': 1, 'result': 'ok'}), flush=True)\n")
+        plug = work / "plug"
+        plug.mkdir()
+        r = subprocess.run([sys.executable, str(ROOT / "tools" / "stress.py"), "run", "--scenario", "BENCH-M-005",
+                            "--claude", f"{sys.executable} {rec}", "--yes", "--out", str(work / "bench")],
+                           capture_output=True, text=True, timeout=600, env={**os.environ, "TF_STRESS_MAISTER": str(plug)})
+        argv = json.loads(argvf.read_text()) if argvf.is_file() else []
+        prompt = argv[argv.index("-p") + 1] if "-p" in argv else ""
+        check("--plugin-dir" in argv and argv[argv.index("--plugin-dir") + 1] == str(plug)
+              and prompt.startswith("/maister:development"),
+              f"S-14 the session gets the plugin and the workflow's command: {argv[:12]} {r.stdout[-300:]} {r.stderr[-300:]}")
+        argvf.unlink(missing_ok=True)
+        env_no = {k: v for k, v in os.environ.items() if k != "TF_STRESS_MAISTER"}
+        r = subprocess.run([sys.executable, str(ROOT / "tools" / "stress.py"), "run", "--scenario", "BENCH-M-005",
+                            "--claude", f"{sys.executable} {rec}", "--yes", "--out", str(work / "bench2")],
+                           capture_output=True, text=True, timeout=600, env=env_no)
+        check(not argvf.exists() and "TF_STRESS_MAISTER" in (r.stdout + r.stderr),
+              f"S-14b an unset plugin variable stops the scenario before the session: {r.stdout[-400:]} {r.stderr[-300:]}")
+        # S-14c: the benchmark scenarios (tag bench) run only when chosen by id or --suite bench — never inside a
+        # campaign of another suite (all, model, Loop speed), where they would spend on another workflow
+        lib14 = common.load_library([])
+        pick = lambda suite, ids=None: {s["id"] for s in common.select(lib14, suite, ids, None)}  # noqa: E731
+        check(not any(i.startswith("BENCH-") for i in pick("all") | pick("model") | pick("Loop speed") | pick(None))
+              and {"BENCH-M-005", "BENCH-M-011"} <= pick("bench") and pick(None, ["BENCH-M-005"]) == {"BENCH-M-005"},
+              f"S-14c bench only on request: {sorted(i for i in pick('all') if i.startswith('BENCH'))} {sorted(pick('bench'))}")
+
         # S-6: the model engine end to end with the fake claude (node fixture): PASS, profile, probe log
         sc = {"id": "T-MODEL", "name": "fake typo", "category": "Loop speed", "engine": "model", "fixture": "node-tasks",
               "input": "typo", "budget": 1, "tags": [],
