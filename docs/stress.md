@@ -112,7 +112,8 @@ wraps every registered hook without changing its behaviour and logs its duration
 with four criteria for a correction invoice, so it splits into several slices and reads many modules. The fixture has a
 planted bug: `src/lib/money.js` rounds with `Math.round(x * 100) / 100`, which loses a grosz on some halves. Its own
 tests do not trigger the bug, but the correction totals do. The hidden check `corrections` tests every criterion,
-including that amount. Use it to compare review modes and to test the context threshold:
+including that amount and the same rounding on an invoice (`docs/domena.md`: 1,035 → 1,04). Use it to compare
+review modes and to test the context threshold:
 
 ```sh
 python3 tools/stress.py run --scenario LOOP-011 --set loop.review=final --repeat 3 --max-total-usd 30 --yes

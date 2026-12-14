@@ -1,0 +1,102 @@
+{
+ "grader": "3 Sonnet agents, one per ticket, without the key; ticket, base repository and the two diffs",
+ "grades": {
+  "T1": {
+   "A": {
+    "score": 9,
+    "mergeable": true,
+    "scores": {
+     "correctness": 10,
+     "tests": 9,
+     "conventions": 8,
+     "size": 8
+    }
+   },
+   "B": {
+    "score": 7,
+    "mergeable": true,
+    "scores": {
+     "correctness": 10,
+     "tests": 6,
+     "conventions": 6,
+     "size": 9
+    },
+    "defects": [
+     "test names test_ac1_… / test_ac2_… break the repo's sentence-style names",
+     "only 'urgent' tested as invalid",
+     "no store-level test"
+    ]
+   },
+   "prefer": "A"
+  },
+  "T2": {
+   "A": {
+    "score": 7.5,
+    "mergeable": true,
+    "scores": {
+     "correctness": 9,
+     "tests": 7,
+     "conventions": 6,
+     "size": 9
+    },
+    "defects": [
+     "test names AC-1 test_ac1_… break the repo's names",
+     "filter logic inline in the route, not in Store",
+     "CSV test misses empty store and order after delete",
+     "UI tests are regex checks"
+    ]
+   },
+   "B": {
+    "score": 8.5,
+    "mergeable": true,
+    "scores": {
+     "correctness": 9,
+     "tests": 9,
+     "conventions": 8,
+     "size": 7
+    },
+    "defects": [
+     "done passed to Store as a raw string",
+     "download attribute not requested",
+     "typecheck script widened"
+    ]
+   },
+   "prefer": "B"
+  },
+  "T3": {
+   "A": {
+    "score": 7,
+    "mergeable": false,
+    "scores": {
+     "correctness": 7,
+     "tests": 8,
+     "conventions": 7,
+     "size": 8
+    },
+    "defects": [
+     "roundCents fixed only for negative amounts; docs/domena.md says 1,035 -> 1,04; test pins the old positive behaviour",
+     "duplicate line in one request rejected",
+     "no audit record for the correction",
+     "cancelled invoice can be corrected",
+     "UI: one position, a cancelled prompt is sent"
+    ]
+   },
+   "B": {
+    "score": 8,
+    "mergeable": true,
+    "scores": {
+     "correctness": 9,
+     "tests": 7,
+     "conventions": 9,
+     "size": 7
+    },
+    "defects": [
+     "UI test only checks the source text",
+     "roundCents change for positives only partly justified in the diff",
+     "verbose validation"
+    ]
+   },
+   "prefer": "B"
+  }
+ }
+}

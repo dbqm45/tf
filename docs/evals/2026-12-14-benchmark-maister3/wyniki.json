@@ -1,0 +1,82 @@
+{
+ "maister": {
+  "version": "v3.1.0",
+  "commit": "2e432e7"
+ },
+ "model": "sonnet",
+ "runs": [
+  {
+   "ticket": "LOOP-005",
+   "flow": "tf",
+   "scenario": "LOOP-005",
+   "source": "bench-A",
+   "hidden_at_run": "2/2",
+   "cost_usd": 0.37,
+   "wall_s": 52.4,
+   "turns": 24,
+   "note": null
+  },
+  {
+   "ticket": "LOOP-005",
+   "flow": "maister",
+   "scenario": "BENCH-M-005",
+   "source": "bench-pilot",
+   "hidden_at_run": "2/2",
+   "cost_usd": 2.8,
+   "wall_s": 416.5,
+   "turns": 94,
+   "note": "profiler counted a ScheduleWakeup turn as a new process (5.58); the stream holds one process with a cumulative 2.80, fixed in this PR"
+  },
+  {
+   "ticket": "LOOP-004",
+   "flow": "tf",
+   "scenario": "LOOP-004",
+   "source": "bench-A",
+   "hidden_at_run": "4/4",
+   "cost_usd": 0.61,
+   "wall_s": 116.7,
+   "turns": 45,
+   "note": null
+  },
+  {
+   "ticket": "LOOP-004",
+   "flow": "maister",
+   "scenario": "BENCH-M-004",
+   "source": "bench-A",
+   "hidden_at_run": "4/4",
+   "cost_usd": 4.02,
+   "wall_s": 1312.7,
+   "turns": 109,
+   "note": null
+  },
+  {
+   "ticket": "LOOP-011",
+   "flow": "tf",
+   "scenario": "LOOP-011~review",
+   "source": "loop011-C",
+   "hidden_at_run": "5/5",
+   "cost_usd": 2.51,
+   "wall_s": 426.2,
+   "turns": 129,
+   "note": "run r1 of the 2026-12-13 re-run (loop.review final, main 25eb3f0); hidden check after the correction: 5/6"
+  },
+  {
+   "ticket": "LOOP-011",
+   "flow": "maister",
+   "scenario": "BENCH-M-011",
+   "source": "bench-B",
+   "hidden_at_run": "4/5 — 5 - dotychczasowe API działa",
+   "cost_usd": 5.89,
+   "wall_s": 875.9,
+   "turns": 121,
+   "note": "hidden check after the correction: 6/6"
+  }
+ ],
+ "spent_usd": {
+  "pilot_without_permissions": 0.27,
+  "pilot": 2.8,
+  "campaign_A": 5.0,
+  "campaign_B": 5.89,
+  "total": 13.96
+ }
+}

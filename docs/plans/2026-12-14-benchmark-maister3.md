@@ -16,8 +16,9 @@ całości: **15 USD** (`--max-total-usd`). Protokół: `docs/evals/protokol-poro
 - **Jednakowe:** `claude -p`, model Sonnet, `acceptEdits`, bez pytań do człowieka, limit na przebieg jak w scenariuszu.
   tf: `/tf-task … --auto` (akceptacja planu jak w `LOOP-011`). Maister: `/maister:development <zgłoszenie>` w kopii
   fixture'u bez fabryki, z poleceniem pracy bez człowieka (na każdej bramce opcja zalecana, bez push i PR).
-  Maister bez `/maister:init` (koszt i czas inicjalizacji to osobny pomiar) — [do sprawdzenia w pilocie].
-- **Ocena:** ukryty test (obiektywnie) i ślepa ocena diffów (`tools/flow_compare.py`, agent bez klucza).
+  Maister bez `/maister:init` (koszt i czas inicjalizacji to osobny pomiar); pilot pokazał, że przebieg działa bez niej.
+- **Ocena:** ukryty test (obiektywnie) i ślepa ocena diffów (agent bez klucza; diffy bez plików przebiegu, bo
+  przebiegi są w osobnych repozytoriach, a `tools/flow_compare.py` porównuje gałęzie jednego).
 
 ## Zmiany w `tools/stress` (TDD, bez sieci w testach)
 1. Układ `layout: bare` — fixture w repozytorium gita bez instalacji fabryki i bez `tf init` (test S-13).
@@ -26,6 +27,8 @@ całości: **15 USD** (`--max-total-usd`). Protokół: `docs/evals/protokol-poro
 3. Biblioteka `tools/stress/library/bench.yaml`: `BENCH-M-005`, `BENCH-M-004`, `BENCH-M-011` — te same zgłoszenia
    i ukryte testy co `LOOP-*`, `mode: plain`, `layout: bare`.
 4. `docs/stress.md`: jak uruchomić benchmark.
+5. Po pilocie: pole `allow` (projekt `bare` dostaje ogólne reguły poleceń tf i zgodę na silnik wtyczki; bez nich
+   sesja bez człowieka odrzucała `node` i `git`) i jeden koszt na proces `claude` w profilerze (S-5j).
 
 ## Kolejność przebiegów
 1. Pilot: `BENCH-M-005` (najtańszy) — czy Maister kończy bez człowieka, ile kosztuje.

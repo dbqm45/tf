@@ -4,9 +4,10 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
-- [x] **Ukryty test `LOOP-011`: niezmienione sumy faktur** (2026-12-14): `corrections.test.mjs` sprawdza fakturę z
-  dodatnią połówką (VAT 1,03, brutto 5,53), test S-9b. Przeliczenie zapisanych przebiegów: regresja w `final 1`
-  (przed poprawką z recenzji gałęzi) i w `per-slice 3` pierwszego porównania, której recenzja po kawałku nie złapała.
+- [x] **Ukryty test `LOOP-011`: niezmienione sumy faktur** (2026-12-14, #556) — **błędne, poprawione tego samego
+  dnia:** `docs/domena.md` fixture'u zaokrągla połówki od zera dla każdej kwoty, więc test wymuszał podłożony błąd.
+  Teraz test „zaokrąglenie połówek od zera także na fakturze” wymaga VAT 1,04; przeliczenie: 1 z 11 przebiegów tf
+  poprawny. Cofnięte też domyślne `loop.review: final` (#557), oparte na tym błędnym odczycie.
 - [x] **Powtórka porównania `loop.review` po wymuszeniu trybu `final`** (zgoda właściciela 2026-12-13, limit 15 USD;
   koszt 13,44 USD, 5 przebiegów, wszystkie 5/5): w trybie `final` żaden `finish-slice` nie miał flagi `--review`,
   recenzja gałęzi przeszła przez `review-final` i w obu przebiegach złapała regresję zaokrąglenia dodatnich kwot.

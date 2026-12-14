@@ -12,14 +12,17 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-Brak. Następne pozycje przychodzą z płatnych pomiarów (niżej).
+1. **Specyfikacja przeczy dokumentacji domeny** (`docs/evals/2026-12-14-benchmark-maister3.md`): w 10 z 11
+   przebiegów `LOOP-011` tf zapisał w „Unchanged” „sumy kwot dodatnich bez zmian”, choć `docs/domena.md` każe
+   zaokrąglać połówki od zera dla każdej kwoty; recenzja pilnowała specyfikacji, nie domeny. Etap specyfikacji ma
+   sprawdzać „Unchanged” i kryteria z regułami z dokumentacji projektu (np. `docs/domena.md`) i zgłaszać sprzeczność
+   jako pytanie albo poprawkę błędu, a nie utrwalać obecnego zachowania. Najpierw scenariusz ewaluacji.
+2. **Nazwy testów z identyfikatorem kryterium niezgodne z konwencją repo** (ten sam raport): ślepa ocena dwa razy
+   wytknęła `test_ac1_…` w repo, które nazywa testy zdaniami. Identyfikator `AC-n` w nazwie albo komentarzu tak, żeby
+   nazwa szła za konwencją projektu.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
-- **Domyślne `loop.review`: `per-slice` czy `final`** (`docs/evals/2026-12-13-loop011.md`, sekcja powtórki): regresja
-  zaokrąglenia dodatnich kwot wyszła w 3 z 11 przebiegów `LOOP-011`. Recenzja gałęzi (`final`) złapała ją 2 z 2 razy,
-  recenzja po kawałku (`per-slice`) 0 z 1. Koszt średnio 2,96 USD (`final`, 2 przebiegi) wobec 2,51 USD (`per-slice`,
-  3 przebiegi). Decyzja bez dalszego pomiaru albo kolejne porównanie (około 15 USD) z nowym ukrytym testem.
 - **Próg `context_guard` 100 tys. czy 300 tys. na `LOOP-011`** (`docs/evals/2026-12-13-loop011.md`): każdy przebieg
   przekracza 100 tys. (110–149 tys.), a 6 z 6 dowiozło 5/5 mimo ostrzeżenia. Porównanie: około 15 USD (3 × 2
   przebiegi po około 2,5 USD). Ze zgody z 2026-12-13 zostało około 10 USD. Jakość kodu w czasie (SlopCodeBench) zostaje
