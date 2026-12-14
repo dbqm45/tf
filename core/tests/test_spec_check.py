@@ -208,6 +208,56 @@ def main() -> int:
                            timeout=60, env={**os.environ, "CLAUDE_PROJECT_DIR": str(p)})
         check(r.returncode == 1 and "SPEC-002" in r.stdout, f"SP-23: tf spec check: {r.returncode} {r.stdout}{r.stderr}")
 
+    # 2026-12-14 tf rerun: no run checked docs/domena.md's example (1,035 → 1,04) on the code before freezing "Unchanged"
+    with tempfile.TemporaryDirectory() as t:
+        p = Path(t)
+        run(p, TASK, "start", "PROJ-2", "--title", "Korekta")
+        (p / "docs").mkdir(exist_ok=True)
+        (p / "docs" / "domena.md").write_text("# Domena\n\n- Stany: `issued` → `sent`.\n"
+                                              "- Zaokrąglenie: połówki od zera, 1,035 → 1,04 i −1,035 → −1,04.\n", encoding="utf-8")
+        spec = p / CHANGES / "PROJ-2" / "spec.md"
+
+        def verdict2(text: str, *extra: str):
+            spec.write_text(text, encoding="utf-8")
+            return run(p, SCRIPT, "check", "PROJ-2", *extra)
+
+        r = verdict2(GOOD)
+        check(r.returncode == 1 and "SPEC-013" in r.stdout and "docs/domena.md:4" in r.stdout and "1,035" in r.stdout
+              and "domena.md:3" not in r.stdout,
+              f"SP-40: domain docs with a numeric example and no „Domain examples” section → SPEC-013 listing the "
+              f"example (file:line), not the state arrow: {r.stdout}")
+        ex = GOOD + "\n## Domain examples\n\n- docs/domena.md:4 1,035 → 1,04 — holds: `test/money.test.js`\n"
+        r = verdict2(ex)
+        check(r.returncode == 0, f"SP-41: an example with file:line, a verdict and evidence passes: {r.stdout}")
+        r = verdict2(ex.replace(" — holds: `test/money.test.js`", ""))
+        check(r.returncode == 1 and "SPEC-014" in r.stdout, f"SP-42: an example without holds/breaks and evidence → SPEC-014: {r.stdout}")
+        r = verdict2(ex.replace("holds", "breaks"))
+        check(r.returncode == 1 and "SPEC-015" in r.stdout,
+              f"SP-43: „breaks” without a criterion, a fix or a question → SPEC-015: {r.stdout}")
+        r = verdict2(ex.replace("holds: `test/money.test.js`", "breaks: `test/money.test.js` (1,03) → fix in AC-2"))
+        check(r.returncode == 0, f"SP-44: „breaks” fixed by an existing criterion passes: {r.stdout}")
+        r = verdict2(ex.replace("holds: `test/money.test.js`", "breaks: `test/money.test.js` (1,03) → fix in AC-9"))
+        check(r.returncode == 1 and "SPEC-015" in r.stdout and "AC-9" in r.stdout,
+              f"SP-45: „breaks” pointing at a criterion that does not exist → SPEC-015: {r.stdout}")
+        r = verdict2(ex.replace("holds: `test/money.test.js`", "breaks: `test/money.test.js` (1,03) → question")
+                     .replace("- Czy limit", "- Domena: 1,035 → 1,04 a kod daje 1,03 — naprawić?\n- Czy limit"))
+        check(r.returncode == 0, f"SP-46: „breaks” asked as an open question passes: {r.stdout}")
+        r = verdict2(GOOD + "\n## Domain examples\n\n- none, because the task does not touch rounding or numbering\n")
+        check(r.returncode == 0, f"SP-47: „none, because …” passes: {r.stdout}")
+        r = verdict2(GOOD + "\n## Domain examples\n\n- none\n")
+        check(r.returncode == 1 and "SPEC-013" in r.stdout, f"SP-48: a bare „none” → SPEC-013: {r.stdout}")
+        (p / "docs" / "domena.md").write_text("# Domena\n\n- Stany: `issued` → `sent`.\n", encoding="utf-8")
+        r = verdict2(GOOD)
+        check(r.returncode == 0, f"SP-49: domain docs without a numeric example — no section needed: {r.stdout}")
+        (p / "docs" / "domena.md").write_text("# Domena\n\n- Zaokrąglenie: 1,035 → 1,04.\n", encoding="utf-8")
+        run(p, TASK, "start", "PROJ-3", "--title", "Inna")
+        run(p, SCRIPT, "new", "PROJ-3")
+        fresh = (p / CHANGES / "PROJ-3" / "spec.md").read_text(encoding="utf-8")
+        check("## Domain examples" in fresh and "docs/domena.md:3" in fresh and "1,035 → 1,04" in fresh,
+              f"SP-50: `new` lists the domain examples to check on the code: {fresh[-400:]}")
+        r = run(p, SCRIPT, "check", "PROJ-3")
+        check(r.returncode == 1 and "SPEC-007" in r.stdout, f"SP-51: the listed examples are a template to fill: {r.stdout}")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} task spec tests")

@@ -215,7 +215,7 @@ def main() -> int:
 
     # plan 2026-12-14-benchmark-maister3: the spec froze a documented rule the code broke; test names ignored the repo's convention
     spec_part = body.split("## 1.", 1)[-1].split("## 2.", 1)[0]
-    check("domain docs" in spec_part and "Unchanged" in spec_part and "bug" in spec_part,
+    check("domain docs" in spec_part and "Unchanged" in spec_part and "bug" in spec_part and "## Domain examples" in spec_part,
           "T-43: the spec stage checks 'Unchanged' and the criteria against the project's domain docs; a documented rule the "
           "code breaks is a bug to fix (or a question), not 'Unchanged'")
     first = next((ln for ln in loop.splitlines() if "criterion's id" in ln), "")

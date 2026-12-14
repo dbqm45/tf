@@ -13,19 +13,14 @@ Zasady (porządki 2026-12-12):
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
 Cel właściciela (2026-12-14): przy obecnej szybkości i niższych kosztach fabryka daje lepszą jakość niż Maister.
-Źródło pozycji 1–4: `docs/evals/2026-12-14-powtorka-tf.md`.
+Źródło pozycji 1–3: `docs/evals/2026-12-14-powtorka-tf.md`.
 
-1. **Przykłady z dokumentacji domeny sprawdzane na obecnym kodzie przed „Unchanged”**: w `LOOP-011` żaden przebieg
-   nie sprawdził, że `docs/domena.md` (1,035 → 1,04) nie działa dziś dla dodatnich kwot; zasada w SKILL.md (#559)
-   dała 1 z 3. Mechaniczne sprawdzenie zamiast zdania w skillu (np. przykłady z dokumentacji dotyczące zmienianej
-   funkcji uruchomione jako test charakteryzujący przed spisaniem „Unchanged”). Do tego: sprzeczność z dokumentacją
-   znaleziona w trakcie pracy cofa do specyfikacji, a nie trafia do `parked.md` (r1).
-2. **Podział historyjki bez człowieka**: `LOOP-004` 3 z 3 razy STOP `split` bez kodu, Maister dostarczył. Dla małej
+1. **Podział historyjki bez człowieka**: `LOOP-004` 3 z 3 razy STOP `split` bez kodu, Maister dostarczył. Dla małej
    historyjki w `--auto` podział jako **[assumption]** i obie części jako osobne kawałki w jednym PR zamiast STOP.
-3. **Mocniejsze testy kryterium**: przy `LOOP-005` tf testuje tylko przez HTTP i jedną złą wartość; Maister także
+2. **Mocniejsze testy kryterium**: przy `LOOP-005` tf testuje tylko przez HTTP i jedną złą wartość; Maister także
    w warstwie z logiką (magazyn) i kilka klas złych wartości. Reguła w pętli kawałka: test w warstwie, gdzie jest
    logika, i po jednej wartości z każdej klasy niepoprawnych.
-4. **Wiarygodniejsza ślepa ocena**: ten sam diff dostał 8 i 6,5; trzech oceniających na zgłoszenie i średnia,
+3. **Wiarygodniejsza ślepa ocena**: ten sam diff dostał 8 i 6,5; trzech oceniających na zgłoszenie i średnia,
    dokumentacja domeny w kryteriach oceny (`docs/evals/protokol-porownania-przeplywow.md`).
 
 ## Czeka na właściciela (płatne albo praca człowieka)

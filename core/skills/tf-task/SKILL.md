@@ -84,7 +84,7 @@ The intake stage is recorded by `--begin`; follow its `Mode:` line. Can it be do
   `run_state.py spec <katalog> new` creates `spec.md`; fill it in: `- AC-n: Given <stan>, when <jedna akcja>,
   then <wynik sprawdzalny testem>` straight from the story's criteria (you add nothing), "Unchanged", "Out of
   scope", "Open questions" (a question with the `[blocking]` marker → you ask the human; with `--auto` STOP).
-  "Unchanged" and criteria follow the domain docs: a documented rule the code breaks is a bug to fix, or ask.
+  "Unchanged" and criteria follow the domain docs; run `## Domain examples` on the code: breaks = a bug to fix or ask.
   The check: `run_state.py spec <katalog>`, until it is `✓`.
 
 ## 2. A plan of slices
@@ -109,7 +109,7 @@ Every `AC-n` goes into a slice. `spec.md` changed after the plan → repeat `sta
 `finish-slice` records the steps; by hand: `run_state.py step <katalog> S<n> R<k> <etap> <stan>`. **R<k>** is the round:
 after a failed gate the next one.
 1. **A red test**: only the slice's criteria, through the public entry (TDD; `tdd_guard` guards the order).
-   The test carries the criterion's id (`AC-1`) from the start, in the repo's naming (name or comment); later = an extra commit.
+   The test carries the criterion's id (`AC-1`) from the start, in the repo's naming (name or comment); later = extra commit.
 2. **The smallest code** that turns it green, after the minimalism ladder (eng-design-principles, pack-it: repo, stdlib,
    platform, a dependency we have, one line); a mechanical change → `quick-fixer`.
 3. **The scope review:** in `per-slice` (default) always `scope-reviewer` (not you, also with a small diff)

@@ -30,6 +30,13 @@ requirement the task drops goes to `## Removed` as `- EBO-12 AC-3: <why>` (`tf s
 the module file: `close` composes it after a green trace (a criterion without a test does not enter) and commits it
 with the task files, so it is reviewed in the same PR.
 
+## Domain examples in the spec
+When the domain docs (`domain*.md`, `domena*.md`) hold numeric examples (`1,035 → 1,04`), `run_state.py spec <katalog> new`
+lists them under `## Domain examples`. Before "Unchanged", run each relevant one on the current code (a test through
+the public entry) and write `- docs/domena.md:9 1,035 → 1,04 — holds|breaks: `<test>``. A documented rule the code
+breaks is a bug: fix it (an AC-n, or `[assumption]` fix in this task) or ask (`question`), never "Unchanged"; an
+unrelated example → remove it, or "none, because …" (SPEC-013–015). Found only during a slice → back to the spec.
+
 ## Agreed rules win over the code's conventions
 `repo-standards` states what the code must be (lint restrictions, rules quoted from the confirmed standards pages,
 review candidates a human accepted); `repo-recipes` and `repo-ui` state what the code is. A `hard` rule holds always
