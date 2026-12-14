@@ -230,6 +230,18 @@ def main() -> int:
     check("domain" in srt and "Unchanged" in srt,
           "T-45: spec-reviewer checks the 'Unchanged' rules and criteria against the project's documented domain rules")
 
+    # 2026-12-14 tf rerun: Maister won LOOP-005 on tests (store level, several invalid values); tf had one value, HTTP only
+    depth = ref("test-depth.md")
+    red = next((ln for ln in loop.splitlines() if "**A red test**" in ln), "")
+    check("references/test-depth.md" in red and all(w in depth for w in ("class", "invalid", "unchanged", "exported module")),
+          f"T-47: step 1 points to references/test-depth.md: a refusal tested with one value per class of invalid input "
+          f"and the state unchanged; a rule in an exported module tested there too: {red}")
+    sc = next(iter(agents.rglob("scope-reviewer.md")), None)
+    sct = sc.read_text(encoding="utf-8") if sc else ""
+    check("class of invalid input" in sct and "state did not change" in sct and "exported module" in sct,
+          "T-48: scope-reviewer flags a thin criterion test: one invalid value, no unchanged-state check, a module rule "
+          "tested only through the outer entry")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} tf loop tests in the core")

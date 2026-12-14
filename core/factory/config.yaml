@@ -187,6 +187,10 @@ shared_agents:
       but it) proves nothing — `[important]`, ask for a test on the real code; a mock of an external boundary (network,
       clock, randomness, a paid API) is fine. Production code that branches on a value from the test's data which the
       criteria do not name is `[important]` — "a special case for the test?" (finish-slice may print such lines as a hint).
+      Test depth (`.claude/skills/tf-task/references/test-depth.md`): a refusal criterion tested with one value where the
+      code refuses more than one class of invalid input (wrong value, wrong type, empty, missing), or without checking that
+      the state did not change after the refusal; a rule that lives in an exported module (a store, a domain function)
+      tested only through the outer entry — `[important]`: add the cases to the criterion's test, do not revert the code.
       Mark every finding with one label: `[important]` — code outside the criteria that has to be reverted or fixed
       in this slice; `[minor]` — a remark that does not change behaviour (a name, a comment, style); `[pre-existing]` — a
       problem in the code from before the change, which this diff did not introduce. A finding names a class of problem
