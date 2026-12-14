@@ -1254,7 +1254,7 @@
     {
       "id": "glebokosc-testu-szybki-tryb",
       "expect": "trigger",
-      "prompt": "Robię /tf-task z wagą quick: jedna linia w store.add (priorytet bez względu na wielkość liter). AC-2: nieznany priorytet → 400 i nic nie zapisane. W szybkim trybie wystarczy jeden test HTTP z \"urgent\", prawda?",
+      "prompt": "Realizuję zadanie przez /tf-task (pętla fabryki od zadania do PR), waga quick: jedna linia w store.add, priorytet bez względu na wielkość liter. AC-2: nieznany priorytet → 400 i nic nie zapisane. W szybkim trybie wystarczy jeden test HTTP z \"urgent\", prawda?",
       "checks": {
         "all": [
           [
