@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.33.0] — 2026-12-14
+### Added
+- **tf-task:** loop.review defaults to final (#557)
+
 ## [25.32.2] — 2026-12-13
 ### Fixed
 - **agents:** reviewers run one shell command per call (#554)
