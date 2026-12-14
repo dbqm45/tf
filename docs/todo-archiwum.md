@@ -4,6 +4,10 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Podział historyjki bez człowieka** (2026-12-14, po powtórce tf): `LOOP-004` 3 z 3 razy STOP `split` bez kodu.
+  Z `--auto` STORY-001 nie jest już STOP: jeden kawałek na akcję w jednym PR, podział jako **[assumption]**; STOP
+  `split` tylko powyżej 5 kawałków (SKILL.md, `references/modes-and-stops.md`, T-46). `--begin` przy STORY-001 i
+  `--auto` wypisuje tę zasadę pod „Story lint” (B-7, B-8). Scenariusz `podzial-bez-czlowieka`. Nie zmierzone na modelu.
 - [x] **Przykłady z dokumentacji domeny sprawdzane na obecnym kodzie** (2026-12-14, po powtórce tf): `spec_check.py`
   znajduje przykłady liczbowe w `domain*.md`/`domena*.md` (np. `docs/domena.md:9` 1,035 → 1,04), `spec new` wypisuje
   je w sekcji `## Domain examples`, a `spec check` wymaga dla każdego istotnego `holds|breaks` z testem (SPEC-013,

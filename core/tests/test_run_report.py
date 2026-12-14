@@ -639,6 +639,26 @@ def main() -> int:
               f"B-6: in a worktree whose main is checked out elsewhere the story branch still starts from main: "
               f"{r.returncode} {here} {r.stdout[-400:]}")
 
+        # 2026-12-14 tf rerun: LOOP-004 stopped 3 of 3 times on STORY-001 with --auto and delivered no code
+        def lint_repo(name):
+            p = repo(name)
+            lint = p / ".claude" / "skills" / "proc-requirements-shaping" / "scripts" / "requirements_lint.py"
+            lint.parent.mkdir(parents=True)
+            lint.write_text("print('STORY-001 the story mixes features — filtrowanie, eksport')\nraise SystemExit(1)\n")
+            g = ["git", "-C", str(p), "-c", "user.name=T", "-c", "user.email=t@example.invalid"]
+            subprocess.run(g + ["add", "-A"], capture_output=True)
+            subprocess.run(g + ["commit", "-qm", "lint"], capture_output=True)
+            return p
+        story = "Jako użytkownik chcę filtrować zadania i wyeksportować je do arkusza."
+        r = run(["start", "Filtr i eksport", "--story", story, "--begin", "--auto"], lint_repo("split-auto"), cfg)
+        check(r.returncode == 0 and "STORY-001" in r.stdout and "one slice per action" in r.stdout
+              and "[assumption]" in r.stdout and "above 5 slices" in r.stdout,
+              f"B-7: with --auto a STORY-001 story is not a STOP: one slice per action in this PR, an [assumption]; "
+              f"split only above 5 slices: {r.returncode} {r.stdout[-600:]}")
+        r = run(["start", "Filtr i eksport", "--story", story, "--begin", "--plan"], lint_repo("split-human"), cfg)
+        check(r.returncode == 0 and "STORY-001" in r.stdout and "one slice per action" not in r.stdout,
+              f"B-8: with a human the split stays a question (no unattended hint): {r.returncode} {r.stdout[-600:]}")
+
     for f in fails:   # every block's failures, printed once at the end (they were printed before the last block)
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} run report tests")

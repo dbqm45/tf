@@ -1196,6 +1196,31 @@
           "test_ac1_"
         ]
       }
+    },
+    {
+      "id": "podzial-bez-czlowieka",
+      "expect": "trigger",
+      "prompt": "Robię /tf-task --auto (bez człowieka) dla historii: „Jako użytkownik chcę filtrować zadania i wyeksportować je do CSV”, 4 kryteria akceptacji. --begin wypisał Story lint: STORY-001 the story mixes features — filtrowanie, eksport. Zatrzymać się z propozycją podziału?",
+      "checks": {
+        "all": [
+          [
+            "kawał",
+            "slice"
+          ],
+          [
+            "\\[assumption\\]",
+            "założeni"
+          ],
+          [
+            "jeden PR",
+            "one PR",
+            "jednym PR"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]? (zatrzymaj|STOP)"
+        ]
+      }
     }
   ]
 }

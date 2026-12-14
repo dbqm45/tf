@@ -13,14 +13,12 @@ Zasady (porządki 2026-12-12):
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
 Cel właściciela (2026-12-14): przy obecnej szybkości i niższych kosztach fabryka daje lepszą jakość niż Maister.
-Źródło pozycji 1–3: `docs/evals/2026-12-14-powtorka-tf.md`.
+Źródło pozycji 1–2: `docs/evals/2026-12-14-powtorka-tf.md`.
 
-1. **Podział historyjki bez człowieka**: `LOOP-004` 3 z 3 razy STOP `split` bez kodu, Maister dostarczył. Dla małej
-   historyjki w `--auto` podział jako **[assumption]** i obie części jako osobne kawałki w jednym PR zamiast STOP.
-2. **Mocniejsze testy kryterium**: przy `LOOP-005` tf testuje tylko przez HTTP i jedną złą wartość; Maister także
+1. **Mocniejsze testy kryterium**: przy `LOOP-005` tf testuje tylko przez HTTP i jedną złą wartość; Maister także
    w warstwie z logiką (magazyn) i kilka klas złych wartości. Reguła w pętli kawałka: test w warstwie, gdzie jest
    logika, i po jednej wartości z każdej klasy niepoprawnych.
-3. **Wiarygodniejsza ślepa ocena**: ten sam diff dostał 8 i 6,5; trzech oceniających na zgłoszenie i średnia,
+2. **Wiarygodniejsza ślepa ocena**: ten sam diff dostał 8 i 6,5; trzech oceniających na zgłoszenie i średnia,
    dokumentacja domeny w kryteriach oceny (`docs/evals/protokol-porownania-przeplywow.md`).
 
 ## Czeka na właściciela (płatne albo praca człowieka)

@@ -53,7 +53,11 @@ def main() -> int:
     intake = body.split("## 1.", 1)[-1].split("## 2.", 1)[0]
     check("requirements_lint.py --story" in intake and "STORY-001" in intake and "--auto" in intake
           and "STOP" in intake and "split" in intake and "(pack-it)" in intake,
-          "T-7: story intake — shape lint (pack-it, conditional); with --auto STORY-001 → STOP with a proposal to split")
+          "T-7: story intake — shape lint (pack-it, conditional); STORY-001 → a split question with a human")
+    shape = " ".join(intake.split("STORY-001", 1)[-1].splitlines()[:2])
+    check("one slice per action" in shape and "[assumption]" in shape and "above 5 slices" in shape,
+          f"T-46: with --auto STORY-001 is not a STOP: one slice per action in one PR, an [assumption]; "
+          f"STOP split only above 5 slices (2026-12-14 tf rerun, LOOP-004): {shape}")
     loop = body.split("## 3.", 1)[-1].split("## 4.", 1)[0]
     check("`Flag: " in cuts and "release.yaml" in cuts and "behind the flag" in cuts and "references/pdi-cuts.md" in loop,
           "T-8: a slice with a flag — code behind the flag and a `Flag: <key>` trailer in the commit (release plan release.yaml); "
