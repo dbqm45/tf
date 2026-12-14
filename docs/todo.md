@@ -18,9 +18,7 @@ w stylu fabryki, bez kopiowania jego tekstów ani kodu.
 Źródło pozycji: `docs/evals/2026-12-14-powtorka-tf2.md` (po #561–#563 tf 9/9 w ukrytych testach, ślepa ocena
 średnio 0,3–1,3 punktu za Maistrem).
 
-1. **Testy interfejsu przez zachowanie**: test UI sprawdza tekst `public/app.js` wyrażeniem regularnym zamiast kliknąć
-   przycisk i sprawdzić żądanie; Maister uruchamiał kod.
-2. **Logika poza trasą**: `LOOP-004` — filtr i CSV wpisane w trasę; reguła w module, trasa tylko ją woła.
+1. **Logika poza trasą**: `LOOP-004` — filtr i CSV wpisane w trasę; reguła w module, trasa tylko ją woła.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 

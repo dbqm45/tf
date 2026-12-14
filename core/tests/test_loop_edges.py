@@ -572,6 +572,30 @@ def main() -> int:
         r = call(p, STATE, "approach", str(d), "--weight", "normal", "--rationale", "a new field")
         check(r.returncode == 0 and "test-depth.md" not in r.stdout, f"LE-45: no reminder for other weights: {r.stdout}")
 
+        # 2026-12-14 tf rerun 2: UI criteria tested by a regex over the source text of public/app.js, not by running it
+        p = repo(base / "srctext")
+        (p / ".claude").mkdir()
+        (p / ".claude" / "quality-gate.json").write_text(json.dumps({"command": OK}), encoding="utf-8")
+        (p / "public").mkdir()
+        (p / "public" / "app.js").write_text("export const x = 1;\n", encoding="utf-8")
+        (p / "test").mkdir()
+        (p / "test" / "ui.test.js").write_text(
+            'import { readFile } from "node:fs/promises";\n// AC-4\n'
+            'const src = await readFile(new URL("../public/app.js", import.meta.url), "utf8");\n'
+            'if (!/Wystaw korekt/.test(src)) throw new Error("no button");\n', encoding="utf-8")
+        (p / "test" / "run.test.js").write_text(
+            'import { readFileSync } from "node:fs";\nimport vm from "node:vm";\n// AC-4\n'
+            'vm.runInNewContext(readFileSync(new URL("../public/app.js", import.meta.url), "utf8"), {});\n', encoding="utf-8")
+        git(p, "add", "-A")
+        git(p, "commit", "-qm", "ui")
+        call(p, REPORT, "start", "UI button", "--key", "UI-1", "--story", "a story")
+        d = p / ".tf" / "runs" / "UI-1"
+        r = call(p, STATE, "verify", str(d), "S1", "--files", "test/ui.test.js,public/app.js", "--command", OK)
+        check("test/ui.test.js" in r.stdout and "source text" in r.stdout and "references/test-depth.md" in r.stdout,
+              f"LE-46: a test that reads a code file's source text without running it gets a hint: {r.stdout}{r.stderr[-300:]}")
+        r = call(p, STATE, "verify", str(d), "S1", "--files", "test/run.test.js,public/app.js", "--command", OK, "--force")
+        check("source text" not in r.stdout, f"LE-47: a test that reads the source and runs it (vm) gets no hint: {r.stdout}")
+
     if fails:
         print(f"✗ {len(fails)}/{total} loop edge-case tests failed:")
         for f in fails:

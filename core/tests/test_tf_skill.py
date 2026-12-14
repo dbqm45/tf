@@ -246,6 +246,9 @@ def main() -> int:
           f"validation); repo-knowledge.md explains it (2026-12-14 tf rerun 2, LOOP-011 r1 without an audit record): {small}")
     sc = next(iter(agents.rglob("scope-reviewer.md")), None)
     sct = sc.read_text(encoding="utf-8") if sc else ""
+    check("A UI criterion" in depth and "source text" in depth and "source text" in sct,
+          "T-52: a UI criterion is tested by running the code (click, request, DOM), not by a regex over its source text; "
+          "scope-reviewer flags such a test")
     check("every sibling operation" in sct and "audit" in sct,
           "T-51: scope-reviewer flags a new operation that skips what every sibling operation in its module does")
     check("class of invalid input" in sct and "state did not change" in sct and "exported module" in sct,
