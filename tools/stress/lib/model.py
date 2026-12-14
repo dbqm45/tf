@@ -120,6 +120,7 @@ def run_claude(argv: list[str], cwd: Path, env: dict, timeout_s: float, out: Pat
 def _stream(p: subprocess.Popen, t0: float, timeout_s: float, out: Path, offset: float) -> dict:
     killed = False
     with open(out, "a" if offset else "w", encoding="utf-8") as fh:
+        fh.write(json.dumps({"type": "stress_process", "_t": round(time.monotonic() - t0, 3)}) + "\n")
         while True:
             line = p.stdout.readline()
             if not line:
@@ -204,6 +205,8 @@ def profile(stream: Path, hooks_log: Path | None = None) -> dict:
     uses = {}
     cursor, phase, phase_marks = 0.0, "startup", [(0.0, "startup")]
     result, procs, turns_sum = {}, [], 0
+    marked = any(e.get("type") == "stress_process" for e in events)
+    new_proc = True
     sub_turns = 0
     first_tool_t = None
     denials = []
@@ -215,10 +218,18 @@ def profile(stream: Path, hooks_log: Path | None = None) -> dict:
             if not parent and e.get("ttft_ms") is not None:
                 ttft.append(e["ttft_ms"] / 1000)
             continue
+        if typ == "stress_process":         # run_claude starts a claude process here
+            new_proc = True
+            continue
         if typ == "result":
-            # cost, API time and model costs are cumulative per process: a result that a background subagent's end
-            # brings (origin task-notification) replaces its process's totals; a new prompt (a resumed run) adds
-            same_process = (e.get("origin") or {}).get("kind") == "task-notification" and procs
+            # cost, API time and model costs are cumulative per process: every later result of the process (a
+            # background subagent's end, a ScheduleWakeup turn) replaces its totals; a new process (a resumed run)
+            # adds. Streams from before the marker: only origin task-notification counts as the same process
+            if marked:
+                same_process = not new_proc and procs
+                new_proc = False
+            else:
+                same_process = (e.get("origin") or {}).get("kind") == "task-notification" and procs
             if same_process:
                 procs[-1] = e
             else:

@@ -171,6 +171,31 @@ def main() -> int:
               and pr["api_s"] == 480.0,
               f"S-5i notification results not summed: {pr['cost_usd']} {pr['turns']} {pr['models']} {pr['api_s']}")
 
+        # S-5j: every claude process starts with a `stress_process` marker; inside one process each result is the
+        # process's cumulative total, whatever its origin (Maister pilot 2026-12-14: a ScheduleWakeup turn, with no
+        # origin, read as a new process: 2.78 + 2.80 = 5.58 instead of 2.80); separate processes still add up
+        mk = {"type": "stress_process"}
+        st = work / "wakeup.jsonl"
+        st.write_text("\n".join(json.dumps(e) for e in (
+            {**mk, "_t": 0.0},
+            {"type": "result", "_t": 300.0, "total_cost_usd": 2.77, "num_turns": 34, "modelUsage": {"s": {"costUSD": 2.77}}},
+            {"type": "result", "_t": 310.0, "total_cost_usd": 2.77, "num_turns": 4, "modelUsage": {"s": {"costUSD": 2.77}}, **tn},
+            {"type": "result", "_t": 400.0, "total_cost_usd": 2.8, "num_turns": 1, "modelUsage": {"s": {"costUSD": 2.8}}})))
+        pr = model.profile(st)
+        st2 = work / "resumed.jsonl"
+        st2.write_text("\n".join(json.dumps(e) for e in (
+            {**mk, "_t": 0.0}, {"type": "result", "_t": 10.0, "total_cost_usd": 1.0, "num_turns": 3},
+            {**mk, "_t": 11.0}, {"type": "result", "_t": 20.0, "total_cost_usd": 0.5, "num_turns": 2})))
+        pr2 = model.profile(st2)
+        mkout = work / "marker.jsonl"
+        one = work / "one_result.py"
+        one.write_text("import json\nprint(json.dumps({'type': 'result', 'total_cost_usd': 0.1}))\n")
+        model.run_claude([sys.executable, str(one)], work, os.environ.copy(), 60, mkout)
+        first = json.loads(mkout.read_text().splitlines()[0]) if mkout.is_file() else {}
+        check(pr["cost_usd"] == 2.8 and pr2["cost_usd"] == 1.5 and first.get("type") == "stress_process",
+              f"S-5j one process = one total, processes add up, run_claude marks the start: {pr['cost_usd']} "
+              f"{pr2['cost_usd']} {first}")
+
         # S-5d: --max-total-usd skips model runs that would pass the campaign limit (the estimate comes first)
         out = work / "capped"
         r = subprocess.run([sys.executable, str(ROOT / "tools" / "stress.py"), "run", "--scenario", "LOOP-001",
