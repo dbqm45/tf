@@ -15,6 +15,12 @@ and the facts in `.claude/repo/` (`knowledge.json`, `code.json`). The session st
 - **A baseline pattern** chosen by the project (`patterns` in `.tf/config/config.yaml`; `stage plan` prints
   `Baseline pattern for <concern>: follow <file>` when the plan's files match) wins over an exemplar the scout found:
   the slice names it as its exemplar. A pattern that does not fit the slice → say why in the plan, do not drop it quietly.
+- **A new operation does what its siblings do.** Before the code of a new operation (a domain function, an endpoint,
+  a command), read the sibling operations in the same module and list what every one of them does beyond its own
+  logic: an audit record (`record(db, …)`), the shared validation helper, the error shape, a transaction, a permission
+  check. The new one does the same, even when the story does not say so — it is the repo's contract, not an extra.
+  A sibling operation that does it only sometimes is no contract; one the plan deliberately skips → say why in the plan.
+  (2026-12-14 tf rerun 2: one `LOOP-011` run issued corrections without the audit record every other state change writes.)
 - The versions in `repo-stack` beat the model's memory: use the API of the version listed (`tf docs <tech> "<topic>"`).
 - **A standard candidate:** a convention the code clearly follows (seen in the exemplar and the files you read) that no
   standard or agreed rule names → `run_state.py convention <katalog> "<the rule in one sentence>" --evidence <file:line>`.
