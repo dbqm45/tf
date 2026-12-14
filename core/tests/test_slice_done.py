@@ -51,6 +51,9 @@ def prepare(p: Path, with_git: bool = True) -> str:
         git(p, "checkout", "-q", "-b", "story/platnosc-karta")
     call(p, REPORT, "start", "Płatność kartą", "--key", "IMP-1", "--story", "Jako kierowca chcę zapłacić kartą.")
     d = str(p / ".tf" / "runs" / "IMP-1")
+    # these tests cover the review after each slice; the default loop.review final is in test_review_final.py
+    (p / ".tf" / "config").mkdir(parents=True, exist_ok=True)
+    (p / ".tf" / "config" / "config.yaml").write_text("loop:\n  review: per-slice\n", encoding="utf-8")
     doc = p / CHANGES / "IMP-1"
     (doc / "spec.md").write_text(SPEC, encoding="utf-8")
     (doc / "plan.md").write_text(PLAN, encoding="utf-8")
