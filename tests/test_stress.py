@@ -171,6 +171,31 @@ def main() -> int:
               and pr["api_s"] == 480.0,
               f"S-5i notification results not summed: {pr['cost_usd']} {pr['turns']} {pr['models']} {pr['api_s']}")
 
+        # S-5j: every claude process starts with a `stress_process` marker; inside one process each result is the
+        # process's cumulative total, whatever its origin (Maister pilot 2026-12-14: a ScheduleWakeup turn, with no
+        # origin, read as a new process: 2.78 + 2.80 = 5.58 instead of 2.80); separate processes still add up
+        mk = {"type": "stress_process"}
+        st = work / "wakeup.jsonl"
+        st.write_text("\n".join(json.dumps(e) for e in (
+            {**mk, "_t": 0.0},
+            {"type": "result", "_t": 300.0, "total_cost_usd": 2.77, "num_turns": 34, "modelUsage": {"s": {"costUSD": 2.77}}},
+            {"type": "result", "_t": 310.0, "total_cost_usd": 2.77, "num_turns": 4, "modelUsage": {"s": {"costUSD": 2.77}}, **tn},
+            {"type": "result", "_t": 400.0, "total_cost_usd": 2.8, "num_turns": 1, "modelUsage": {"s": {"costUSD": 2.8}}})))
+        pr = model.profile(st)
+        st2 = work / "resumed.jsonl"
+        st2.write_text("\n".join(json.dumps(e) for e in (
+            {**mk, "_t": 0.0}, {"type": "result", "_t": 10.0, "total_cost_usd": 1.0, "num_turns": 3},
+            {**mk, "_t": 11.0}, {"type": "result", "_t": 20.0, "total_cost_usd": 0.5, "num_turns": 2})))
+        pr2 = model.profile(st2)
+        mkout = work / "marker.jsonl"
+        one = work / "one_result.py"
+        one.write_text("import json\nprint(json.dumps({'type': 'result', 'total_cost_usd': 0.1}))\n")
+        model.run_claude([sys.executable, str(one)], work, os.environ.copy(), 60, mkout)
+        first = json.loads(mkout.read_text().splitlines()[0]) if mkout.is_file() else {}
+        check(pr["cost_usd"] == 2.8 and pr2["cost_usd"] == 1.5 and first.get("type") == "stress_process",
+              f"S-5j one process = one total, processes add up, run_claude marks the start: {pr['cost_usd']} "
+              f"{pr2['cost_usd']} {first}")
+
         # S-5d: --max-total-usd skips model runs that would pass the campaign limit (the estimate comes first)
         out = work / "capped"
         r = subprocess.run([sys.executable, str(ROOT / "tools" / "stress.py"), "run", "--scenario", "LOOP-001",
@@ -263,6 +288,54 @@ def main() -> int:
               and all(x["verdict"] != "STALE" for x in data["scenarios"]),
               f"S-12 rescore re-judges a variant: {[(x['id'], x['verdict']) for x in data['scenarios']]}")
 
+        # S-13: layout bare — the fixture in a git repository without the factory, for a session with another workflow
+        # (the Maister benchmark, plan 2026-12-14): no .tf/, no .claude/, one commit
+        common._TEMPLATES.clear()
+        bare = common.template("node-tasks", work / "bare", "bare", "none")
+        log = subprocess.run(["git", "-C", str(bare), "log", "--oneline"], capture_output=True, text=True).stdout
+        check((bare / "package.json").is_file() and not (bare / ".tf").exists() and not (bare / ".claude").exists()
+              and len(log.splitlines()) == 1, f"S-13 a bare template: {sorted(x.name for x in bare.iterdir())} {log}")
+
+        # S-14: plugin_dir — the session gets --plugin-dir from the scenario, with $VARS expanded; an unset variable
+        # stops the scenario before the session (a run without the plugin would measure the wrong thing)
+        rec = work / "rec_claude.py"
+        argvf = work / "argv.json"
+        setf = work / "settings.json"
+        rec.write_text("import json, os, shutil, sys\n"
+                       f"open({str(argvf)!r}, 'w').write(json.dumps(sys.argv[1:]))\n"
+                       "s = os.path.join('.claude', 'settings.local.json')\n"
+                       f"os.path.exists(s) and shutil.copy(s, {str(setf)!r})\n"
+                       "print(json.dumps({'type': 'result', 'subtype': 'success', 'total_cost_usd': 0.01, "
+                       "'num_turns': 1, 'result': 'ok'}), flush=True)\n")
+        plug = work / "plug"
+        plug.mkdir()
+        r = subprocess.run([sys.executable, str(ROOT / "tools" / "stress.py"), "run", "--scenario", "BENCH-M-005",
+                            "--claude", f"{sys.executable} {rec}", "--yes", "--out", str(work / "bench")],
+                           capture_output=True, text=True, timeout=600, env={**os.environ, "TF_STRESS_MAISTER": str(plug)})
+        argv = json.loads(argvf.read_text()) if argvf.is_file() else []
+        prompt = argv[argv.index("-p") + 1] if "-p" in argv else ""
+        check("--plugin-dir" in argv and argv[argv.index("--plugin-dir") + 1] == str(plug)
+              and prompt.startswith("/maister:development"),
+              f"S-14 the session gets the plugin and the workflow's command: {argv[:12]} {r.stdout[-300:]} {r.stderr[-300:]}")
+        allow = json.loads(setf.read_text()).get("permissions", {}).get("allow", []) if setf.is_file() else []
+        check("Bash(node --test *)" in allow and "Bash(git commit *)" in allow and f"Bash(node {plug}/*)" in allow
+              and not any("$" in a for a in allow),
+              f"S-14d a bare project gets the factory's generic commands and the scenario's own rules, expanded: {allow}")
+        argvf.unlink(missing_ok=True)
+        env_no = {k: v for k, v in os.environ.items() if k != "TF_STRESS_MAISTER"}
+        r = subprocess.run([sys.executable, str(ROOT / "tools" / "stress.py"), "run", "--scenario", "BENCH-M-005",
+                            "--claude", f"{sys.executable} {rec}", "--yes", "--out", str(work / "bench2")],
+                           capture_output=True, text=True, timeout=600, env=env_no)
+        check(not argvf.exists() and "TF_STRESS_MAISTER" in (r.stdout + r.stderr),
+              f"S-14b an unset plugin variable stops the scenario before the session: {r.stdout[-400:]} {r.stderr[-300:]}")
+        # S-14c: the benchmark scenarios (tag bench) run only when chosen by id or --suite bench — never inside a
+        # campaign of another suite (all, model, Loop speed), where they would spend on another workflow
+        lib14 = common.load_library([])
+        pick = lambda suite, ids=None: {s["id"] for s in common.select(lib14, suite, ids, None)}  # noqa: E731
+        check(not any(i.startswith("BENCH-") for i in pick("all") | pick("model") | pick("Loop speed") | pick(None))
+              and {"BENCH-M-005", "BENCH-M-011"} <= pick("bench") and pick(None, ["BENCH-M-005"]) == {"BENCH-M-005"},
+              f"S-14c bench only on request: {sorted(i for i in pick('all') if i.startswith('BENCH'))} {sorted(pick('bench'))}")
+
         # S-6: the model engine end to end with the fake claude (node fixture): PASS, profile, probe log
         sc = {"id": "T-MODEL", "name": "fake typo", "category": "Loop speed", "engine": "model", "fixture": "node-tasks",
               "input": "typo", "budget": 1, "tags": [],
@@ -326,17 +399,26 @@ def main() -> int:
                                 "import('./src/lib/money.js').then(m => console.log(m.percentOf(4.5, 23)))"],
                                cwd=proj9, capture_output=True, text=True, timeout=60)
             check(r.stdout.strip() == "1.03", f"S-9 the planted rounding bug is present: {r.stdout.strip()} {r.stderr[-200:]}")
-            # S-9b: existing invoice totals are part of the contract ("Unchanged"): the fixture passes that test, and a
-            # rounding that also moves positive halves (1.035 -> 1.04, seen in the 2026-12-13 runs) fails it
-            check(re.search(r"^ok \d+ - dotychczasowe API", r9.stdout, re.M) is not None, "S-9b the unchanged fixture keeps the existing totals")
+            # S-9b: docs/domena.md rounds halves away from zero for every amount (1,035 -> 1,04): the planted bug is in
+            # roundCents itself, so the hidden check wants it fixed for positive amounts too. A fix of only the
+            # negative halves (10 of 11 tf runs of 2026-12-13, read then as "existing totals unchanged") fails it
+            hc = lambda: subprocess.run(["node", "--test", "--test-reporter=tap", str(common.CHECKS / "corrections.test.mjs")],  # noqa: E731
+                                        cwd=common.CHECKS, capture_output=True, text=True, timeout=120,
+                                        env={**common.clean_env(), "PROJ": str(proj9)}).stdout
+            check(re.search(r"^not ok \d+ - zaokrąglenie połówek", r9.stdout, re.M) is not None,
+                  "S-9b the hidden check finds the planted bug in positive amounts of the unchanged fixture")
             money = proj9 / "src/lib/money.js"
             src = money.read_text(encoding="utf-8")
             money.write_text(src.replace("return Math.round(value * 100) / 100;",
+                                         "if (value >= 0) return Math.round(value * 100) / 100;\n"
+                                         "  return -Math.round(-value * 100 + 1e-9) / 100 || 0;"), encoding="utf-8")
+            out_neg = hc()
+            money.write_text(src.replace("return Math.round(value * 100) / 100;",
                                          "return (Math.sign(value) * Math.round(Math.abs(value) * 100 + 1e-9)) / 100 || 0;"), encoding="utf-8")
-            r = subprocess.run(["node", "--test", "--test-reporter=tap", str(common.CHECKS / "corrections.test.mjs")], cwd=common.CHECKS,
-                               capture_output=True, text=True, timeout=120, env={**common.clean_env(), "PROJ": str(proj9)})
-            check(re.search(r"^not ok \d+ - dotychczasowe API", r.stdout, re.M) is not None,
-                  f"S-9b the hidden check catches changed totals of existing invoices: {r.stdout[-300:]}")
+            out_all = hc()
+            check(re.search(r"^not ok \d+ - zaokrąglenie połówek", out_neg, re.M) is not None
+                  and re.search(r"^ok \d+ - zaokrąglenie połówek", out_all, re.M) is not None,
+                  f"S-9b only the fix for every amount passes the rounding test: {out_neg[-200:]} | {out_all[-200:]}")
     else:
         print("ℹ node not found — S-9 skipped")
 

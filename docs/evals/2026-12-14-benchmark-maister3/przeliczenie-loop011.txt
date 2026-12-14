@@ -1,0 +1,12 @@
+loop011-B/work/model/LOOP-011/r0         not ok 5 - zaokrąglenie połówek od zera także na fakturze (docs/domena.md: 1,035 → 1,04) # pass 5 # fail 1 
+loop011-B/work/model/LOOP-011/r1         not ok 5 - zaokrąglenie połówek od zera także na fakturze (docs/domena.md: 1,035 → 1,04) # pass 5 # fail 1 
+loop011-B/work/model/LOOP-011/r2         # pass 6 # fail 0 
+loop011-B/work/model/LOOP-011~review/r0  not ok 5 - zaokrąglenie połówek od zera także na fakturze (docs/domena.md: 1,035 → 1,04) # pass 5 # fail 1 
+loop011-B/work/model/LOOP-011~review/r1  not ok 5 - zaokrąglenie połówek od zera także na fakturze (docs/domena.md: 1,035 → 1,04) # pass 5 # fail 1 
+loop011-B/work/model/LOOP-011~review/r2  not ok 5 - zaokrąglenie połówek od zera także na fakturze (docs/domena.md: 1,035 → 1,04) # pass 5 # fail 1 
+loop011-C/work/model/LOOP-011/r0         not ok 5 - zaokrąglenie połówek od zera także na fakturze (docs/domena.md: 1,035 → 1,04) # pass 5 # fail 1 
+loop011-C/work/model/LOOP-011/r1         not ok 5 - zaokrąglenie połówek od zera także na fakturze (docs/domena.md: 1,035 → 1,04) # pass 5 # fail 1 
+loop011-C/work/model/LOOP-011/r2         not ok 5 - zaokrąglenie połówek od zera także na fakturze (docs/domena.md: 1,035 → 1,04) # pass 5 # fail 1 
+loop011-C/work/model/LOOP-011~review/r0  not ok 5 - zaokrąglenie połówek od zera także na fakturze (docs/domena.md: 1,035 → 1,04) # pass 5 # fail 1 
+loop011-C/work/model/LOOP-011~review/r1  not ok 5 - zaokrąglenie połówek od zera także na fakturze (docs/domena.md: 1,035 → 1,04) # pass 5 # fail 1 
+bench-B/work/model/BENCH-M-011/r0        # pass 6 # fail 0 

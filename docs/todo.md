@@ -12,7 +12,14 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-Brak. Następne pozycje przychodzą z płatnych pomiarów (niżej).
+1. **Specyfikacja przeczy dokumentacji domeny** (`docs/evals/2026-12-14-benchmark-maister3.md`): w 10 z 11
+   przebiegów `LOOP-011` tf zapisał w „Unchanged” „sumy kwot dodatnich bez zmian”, choć `docs/domena.md` każe
+   zaokrąglać połówki od zera dla każdej kwoty; recenzja pilnowała specyfikacji, nie domeny. Etap specyfikacji ma
+   sprawdzać „Unchanged” i kryteria z regułami z dokumentacji projektu (np. `docs/domena.md`) i zgłaszać sprzeczność
+   jako pytanie albo poprawkę błędu, a nie utrwalać obecnego zachowania. Najpierw scenariusz ewaluacji.
+2. **Nazwy testów z identyfikatorem kryterium niezgodne z konwencją repo** (ten sam raport): ślepa ocena dwa razy
+   wytknęła `test_ac1_…` w repo, które nazywa testy zdaniami. Identyfikator `AC-n` w nazwie albo komentarzu tak, żeby
+   nazwa szła za konwencją projektu.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 

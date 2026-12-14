@@ -16,7 +16,7 @@ import threading
 import time
 from pathlib import Path
 
-from common import CHECKS, STRESS, apply_faults, check_dir, clean_env, copy_project, duration, git, run, stats, template
+from common import CHECKS, ROOT, STRESS, apply_faults, check_dir, clean_env, copy_project, duration, git, run, stats, template
 
 PY = sys.executable
 
@@ -120,6 +120,7 @@ def run_claude(argv: list[str], cwd: Path, env: dict, timeout_s: float, out: Pat
 def _stream(p: subprocess.Popen, t0: float, timeout_s: float, out: Path, offset: float) -> dict:
     killed = False
     with open(out, "a" if offset else "w", encoding="utf-8") as fh:
+        fh.write(json.dumps({"type": "stress_process", "_t": round(time.monotonic() - t0, 3)}) + "\n")
         while True:
             line = p.stdout.readline()
             if not line:
@@ -204,6 +205,8 @@ def profile(stream: Path, hooks_log: Path | None = None) -> dict:
     uses = {}
     cursor, phase, phase_marks = 0.0, "startup", [(0.0, "startup")]
     result, procs, turns_sum = {}, [], 0
+    marked = any(e.get("type") == "stress_process" for e in events)
+    new_proc = True
     sub_turns = 0
     first_tool_t = None
     denials = []
@@ -215,10 +218,18 @@ def profile(stream: Path, hooks_log: Path | None = None) -> dict:
             if not parent and e.get("ttft_ms") is not None:
                 ttft.append(e["ttft_ms"] / 1000)
             continue
+        if typ == "stress_process":         # run_claude starts a claude process here
+            new_proc = True
+            continue
         if typ == "result":
-            # cost, API time and model costs are cumulative per process: a result that a background subagent's end
-            # brings (origin task-notification) replaces its process's totals; a new prompt (a resumed run) adds
-            same_process = (e.get("origin") or {}).get("kind") == "task-notification" and procs
+            # cost, API time and model costs are cumulative per process: every later result of the process (a
+            # background subagent's end, a ScheduleWakeup turn) replaces its totals; a new process (a resumed run)
+            # adds. Streams from before the marker: only origin task-notification counts as the same process
+            if marked:
+                same_process = not new_proc and procs
+                new_proc = False
+            else:
+                same_process = (e.get("origin") or {}).get("kind") == "task-notification" and procs
             if same_process:
                 procs[-1] = e
             else:
@@ -517,11 +528,38 @@ def approve_and_resume(sc, proj, env, argv, timeout, out, rr, layout) -> dict:
             "stderr": (rr.get("stderr") or "") + (r2.get("stderr") or "")}
 
 
+def plugin_dir(value: str) -> str:
+    """The scenario's `plugin_dir` with $VARS expanded. An unset variable or a missing directory stops the scenario
+    before the session: a run without the plugin would measure a plain session under the workflow's name."""
+    path = os.path.expandvars(str(value))
+    if "$" in path or not Path(path).is_dir():
+        names = ", ".join(re.findall(r"\$\{?(\w+)", str(value))) or str(value)
+        raise RuntimeError(f"plugin_dir {value!r}: set {names} to the plugin's directory (got {path!r})")
+    return path
+
+
+def bare_permissions(proj: Path, extra: list) -> None:
+    """A project without the factory gets the factory's generic command rules (git, the test runners, lint; not its own
+    scripts) and its deny list, plus the scenario's `allow` with $VARS expanded: both workflows run the same project
+    commands unattended, and the other workflow also its own engine (Maister: `node <plugin>/…`)."""
+    base = json.loads((ROOT / "core" / "settings.json").read_text(encoding="utf-8")).get("permissions") or {}
+    own = (".tf/", ".claude/", "verify.sh", "test_cleanroom")
+    allow = [a for a in base.get("allow") or [] if not any(o in a for o in own)]
+    allow += [os.path.expandvars(str(a)) for a in extra or []]
+    f = proj / ".claude" / "settings.local.json"
+    f.parent.mkdir(exist_ok=True)
+    f.write_text(json.dumps({"permissions": {"allow": allow, "deny": base.get("deny") or []}}, indent=2))
+
+
 def run_model(sc: dict, work: Path, opts) -> dict:
     fixture = sc.get("fixture", "node-tasks")
     layout = sc.get("layout", "default")
+    if sc.get("plugin_dir"):
+        plugin_dir(sc["plugin_dir"])
     tpl = template(fixture, work, layout, "pack-it" if fixture.startswith("node-") else "none")
     proj = copy_project(tpl, work / "model" / sc["id"] / ("r%d" % getattr(opts, "_rep", 0)))
+    if layout == "bare":
+        bare_permissions(proj, sc.get("allow") or [])
     env = clean_env()
     faults = apply_faults(proj, sc.get("setup"), env, work, fixture)
     (proj / ".stress").mkdir(exist_ok=True)
@@ -533,6 +571,8 @@ def run_model(sc: dict, work: Path, opts) -> dict:
     argv = [*(opts.claude.split() if isinstance(opts.claude, str) else opts.claude)]
     if layout == "plugin":
         argv += ["--plugin-dir", str(proj / ".tf/plugin"), "--settings", str(proj / ".tf/plugin/session-settings.json")]
+    if sc.get("plugin_dir"):
+        argv += ["--plugin-dir", plugin_dir(sc["plugin_dir"])]
     argv += ["-p", prompt_for(sc, layout), "--output-format", "stream-json", "--verbose", "--max-budget-usd", str(budget),
              "--permission-mode", "acceptEdits", "--permission-prompts", "none", "--strict-mcp-config"]
     if model:

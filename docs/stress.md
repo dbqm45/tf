@@ -112,12 +112,23 @@ wraps every registered hook without changing its behaviour and logs its duration
 with four criteria for a correction invoice, so it splits into several slices and reads many modules. The fixture has a
 planted bug: `src/lib/money.js` rounds with `Math.round(x * 100) / 100`, which loses a grosz on some halves. Its own
 tests do not trigger the bug, but the correction totals do. The hidden check `corrections` tests every criterion,
-including that amount, and that existing invoice totals stay unchanged. Use it to compare review modes (the default
-is `final` since 2026-12-14, so the variant sets `per-slice`) and to test the context threshold:
+including that amount and the same rounding on an invoice (`docs/domena.md`: 1,035 → 1,04). Use it to compare
+review modes and to test the context threshold:
 
 ```sh
-python3 tools/stress.py run --scenario LOOP-011 --set loop.review=per-slice --repeat 3 --max-total-usd 30 --yes
+python3 tools/stress.py run --scenario LOOP-011 --set loop.review=final --repeat 3 --max-total-usd 30 --yes
 python3 tools/stress.py run --scenario LOOP-011 --env CLAUDE_CONTEXT_WARN_K=300 --repeat 3 --max-total-usd 30 --yes
+```
+
+**Another workflow on the same tickets (benchmark):** `tools/stress/library/bench.yaml` runs the tickets and hidden
+checks of `LOOP-005`, `LOOP-004` and `LOOP-011` with Maister 3 instead of the factory. A scenario there has
+`layout: bare` (the fixture in git, without the factory) and `plugin_dir: $TF_STRESS_MAISTER` (passed to `claude` as
+`--plugin-dir`; an unset variable stops the scenario before the session). Scenarios tagged `bench` run only by id or
+with `--suite bench`, never in another campaign. Paid:
+
+```sh
+git clone --depth 1 --branch v3.1.0 https://github.com/SkillPanel/maister .work/maister
+TF_STRESS_MAISTER=$PWD/.work/maister/plugins/maister python3 tools/stress.py run --suite bench --model sonnet --max-total-usd 15 --yes
 ```
 
 **Scenarios outside the repository:** `TF_STRESS_EXTRA=<dir>` adds `<dir>/library/*.yaml`, `<dir>/fixtures/<name>/` and

@@ -77,7 +77,7 @@ def main() -> int:
         (docs / "plan.md").write_text("# Plan\n\n- [ ] S1 — rabat · criteria: AC-1 (test_a.py: test_ac1) · files: a.py, "
                                       "test_a.py · verify: `x` · tier: std\n")
         (p / ".tf" / "config").mkdir(parents=True, exist_ok=True)
-        (p / ".tf" / "config" / "config.yaml").write_text("loop:\n  implementer: sonnet\n  review: per-slice\n")  # the per-slice flow; final: test_review_final.py
+        (p / ".tf" / "config" / "config.yaml").write_text("loop:\n  implementer: sonnet\n")
         r = run(STATE, "plan", rel, "--weight", "quick", "--rationale", "a.py:1, one function", "--slices", "1",
                 "--flag", "none", "--flag-reason", "one function", "--park", "rabat dla firm", "--park", "zaokrąglenia",
                 "--no-visual", "--auto")
@@ -169,7 +169,7 @@ def main() -> int:
             fh.write("\n\ndef test_ac2_not_negative():  # AC-2\n    assert total(0) == 0\n")
         git("add", "test_a.py")
         git("commit", "-qm", "test: AC-2")
-        (p / ".tf" / "config" / "config.yaml").write_text("loop:\n  implementer: sonnet\n  review: per-slice\nspecs:\n  modules:\n    rabat: [a.py]\n")
+        (p / ".tf" / "config" / "config.yaml").write_text("loop:\n  implementer: sonnet\nspecs:\n  modules:\n    rabat: [a.py]\n")
         r = run(STATE, "close", rel, "--base", "main")
         meta = json.loads((d / "run.json").read_text())
         mspec = p / "docs" / "project" / "specs" / "rabat.md"
