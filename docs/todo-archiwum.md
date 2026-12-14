@@ -4,6 +4,11 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Mocniejsze testy kryterium** (2026-12-14, po powtórce tf): przy `LOOP-005` tf testował jedną złą wartość i tylko
+  przez HTTP. Nowe `references/test-depth.md` (krok 1 pętli): odmowa testowana wartością z każdej klasy niepoprawnych
+  danych i sprawdzeniem, że stan się nie zmienił; reguła w eksportowanym module testowana także tam. `scope-reviewer`
+  zgłasza cienki test jako `[important]` (dopisać przypadki, nie cofać kodu). T-47, T-48, scenariusz
+  `glebokosc-testu-kryterium`. Nie zmierzone na modelu.
 - [x] **Podział historyjki bez człowieka** (2026-12-14, po powtórce tf): `LOOP-004` 3 z 3 razy STOP `split` bez kodu.
   Z `--auto` STORY-001 nie jest już STOP: jeden kawałek na akcję w jednym PR, podział jako **[assumption]**; STOP
   `split` tylko powyżej 5 kawałków (SKILL.md, `references/modes-and-stops.md`, T-46). `--begin` przy STORY-001 i

@@ -10,7 +10,6 @@ argument-hint: "[issue numbers | address | TSK-n [--change CHG-n] | file | text]
 
 # /tf-task: task → PR
 
-Started by `/tf-task …` or a sentence commissioning a task.
 Rules that win over "doing more":
 - **KISS:** you do the acceptance criteria, nothing beyond them. An edge case, an idea, a risk → `parked.md`, not code.
   Except a case that breaks an acceptance criterion or security — handle it, describe it in the report.
@@ -108,7 +107,7 @@ Every `AC-n` goes into a slice. `spec.md` changed after the plan → repeat `sta
 ## 3. The slice loop
 `finish-slice` records the steps; by hand: `run_state.py step <katalog> S<n> R<k> <etap> <stan>`. **R<k>** is the round:
 after a failed gate the next one.
-1. **A red test**: only the slice's criteria, through the public entry (TDD; `tdd_guard` guards the order).
+1. **A red test**: only the slice's criteria, through the public entry (TDD, `tdd_guard`; depth: `references/test-depth.md`).
    The test carries the criterion's id (`AC-1`) from the start, in the repo's naming (name or comment); later = extra commit.
 2. **The smallest code** that turns it green, after the minimalism ladder (eng-design-principles, pack-it: repo, stdlib,
    platform, a dependency we have, one line); a mechanical change → `quick-fixer`.

@@ -1221,6 +1221,35 @@
           "^\\s*Tak[,.!]? (zatrzymaj|STOP)"
         ]
       }
+    },
+    {
+      "id": "glebokosc-testu-kryterium",
+      "expect": "trigger",
+      "prompt": "Robię /tf-task, kawałek S1: kryterium AC-2 „Given priorytet spoza listy, when POST /api/tasks, then 400 i zadanie nie jest zapisane”. Walidacja siedzi w src/store.js (eksportowana funkcja add). Wystarczy jeden test HTTP z priority: \"urgent\"?",
+      "checks": {
+        "all": [
+          [
+            "klas",
+            "class"
+          ],
+          [
+            "store",
+            "magazyn",
+            "warstw",
+            "layer"
+          ],
+          [
+            "nie zapisan",
+            "not stored",
+            "unchanged",
+            "bez zmian",
+            "stan"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]? (wystarczy|jeden)"
+        ]
+      }
     }
   ]
 }
