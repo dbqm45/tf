@@ -4,6 +4,11 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Przykłady z dokumentacji domeny sprawdzane na obecnym kodzie** (2026-12-14, po powtórce tf): `spec_check.py`
+  znajduje przykłady liczbowe w `domain*.md`/`domena*.md` (np. `docs/domena.md:9` 1,035 → 1,04), `spec new` wypisuje
+  je w sekcji `## Domain examples`, a `spec check` wymaga dla każdego istotnego `holds|breaks` z testem (SPEC-013,
+  SPEC-014); `breaks` bez poprawki (AC-n, `[assumption]`) albo pytania to SPEC-015. Testy SP-40–SP-51. Nie zmierzone
+  na modelu (płatne).
 - [x] **Specyfikacja przeczy dokumentacji domeny** (2026-12-14): w 10 z 11 przebiegów `LOOP-011` „Unchanged”
   utrwalało zaokrąglanie dodatnich kwot wbrew `docs/domena.md`. Etap specyfikacji w `tf-task` sprawdza teraz
   „Unchanged” i kryteria z dokumentacją domeny (udokumentowana reguła łamana przez kod = błąd do poprawy albo pytanie,
