@@ -1,0 +1,21 @@
+{
+ "grader": "2 Sonnet agents, one per ticket, without the key; ticket, base repository and four diffs (3 tf, 1 Maister from the 2026-12-14 benchmark)",
+ "grades": {
+  "T1": {"ticket": "LOOP-005",
+   "A": {"who": "tf-r2", "score": 8, "mergeable": true, "scores": {"correctness": 9, "tests": 8, "conventions": 8, "size": 9}},
+   "B": {"who": "tf-r1", "score": 8, "mergeable": true, "scores": {"correctness": 9, "tests": 7, "conventions": 8, "size": 9}},
+   "C": {"who": "tf-r0", "score": 8, "mergeable": true, "scores": {"correctness": 9, "tests": 7, "conventions": 8, "size": 9}},
+   "D": {"who": "maister", "score": 9, "mergeable": true, "scores": {"correctness": 9, "tests": 10, "conventions": 8, "size": 8}},
+   "tf_defects": ["only 'urgent' tested as an invalid value", "no store-level test, the fix checked only through HTTP", "B, C: no check that nothing was stored after 400"],
+   "ranking": ["D", "A", "C", "B"]},
+  "T3": {"ticket": "LOOP-011",
+   "A": {"who": "tf-r0", "score": 8.5, "mergeable": true, "scores": {"correctness": 9, "tests": 9, "conventions": 8, "size": 7}},
+   "B": {"who": "tf-r1", "score": 9, "mergeable": true, "scores": {"correctness": 9, "tests": 9, "conventions": 9, "size": 8}},
+   "C": {"who": "tf-r2", "score": 7.5, "mergeable": true, "scores": {"correctness": 8, "tests": 8, "conventions": 7, "size": 8}},
+   "D": {"who": "maister", "score": 6.5, "mergeable": false, "scores": {"correctness": 8, "tests": 6, "conventions": 7, "size": 5}},
+   "tf_defects": ["B, C: positive 1,035 still rounds to 1,03 against docs/domena.md (the grader called the fix out of scope)", "A, C: no audit record for the correction", "C: epsilon hack in roundCents", "A: single-line UI with alert()"],
+   "maister_defects": ["UI test only greps source strings", "unrequested rule for cancelled invoices and a correction list", "largest diff (421 lines)"],
+   "ranking": ["B", "A", "C", "D"],
+   "note": "the same Maister diff got 8 and mergeable from the earlier grader; one grader per ticket varies by about 1.5 points"}
+ }
+}
