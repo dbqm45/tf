@@ -54,7 +54,7 @@ mid-run only with the human's OK.
 ### The fast lane (`quick`) in practice
 1. **No `spec.md`:** the ticket's criteria are enough (no flag decision, no criteria trace).
 2. **One slice:** the same change in many places is one slice.
-3. **Tests:** one test per acceptance criterion (`AC1` in its name), parametrized over the places where possible — not
+3. **Tests:** one test per acceptance criterion (`AC-1` in its name or a comment, in the repo's test naming), parametrized over the places where possible — not
    one per component. Check the cheapest observable thing (the shared component's class, the constant's value); not
    regular expressions over templates when a cheaper check exists. TDD stays: the test is red first.
 4. **Verification:** `related` for the slice's files, or `--command` with the narrowest command that runs only the touched

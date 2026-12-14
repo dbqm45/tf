@@ -4,6 +4,14 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Specyfikacja przeczy dokumentacji domeny** (2026-12-14): w 10 z 11 przebiegów `LOOP-011` „Unchanged”
+  utrwalało zaokrąglanie dodatnich kwot wbrew `docs/domena.md`. Etap specyfikacji w `tf-task` sprawdza teraz
+  „Unchanged” i kryteria z dokumentacją domeny (udokumentowana reguła łamana przez kod = błąd do poprawy albo pytanie,
+  T-43), a `spec-reviewer` zgłasza sprzeczność specyfikacji z domeną jako `FAIL` (T-45). Scenariusz ewaluacji
+  `specyfikacja-zgodna-z-domena`. Nie zmierzone na modelu (płatne).
+- [x] **Nazwy testów z identyfikatorem kryterium zgodne z konwencją repo** (2026-12-14): `tf-task` i
+  `references/weight.md` nie podają już stałego `test_ac1_…`; `AC-1` w nazwie albo komentarzu, według konwencji
+  repo (T-44, scenariusz `nazwa-testu-wg-konwencji-repo`).
 - [x] **Ukryty test `LOOP-011`: niezmienione sumy faktur** (2026-12-14, #556) — **błędne, poprawione tego samego
   dnia:** `docs/domena.md` fixture'u zaokrągla połówki od zera dla każdej kwoty, więc test wymuszał podłożony błąd.
   Teraz test „zaokrąglenie połówek od zera także na fakturze” wymaga VAT 1,04; przeliczenie: 1 z 11 przebiegów tf

@@ -74,17 +74,17 @@ The intake stage is recorded by `--begin`; follow its `Mode:` line. Can it be do
 - No acceptance criteria → up to 3 questions; with `--auto` → STOP with them. Each question and the answer
   verbatim: `run_state.py qa <katalog> "<pytanie>" "<odpowiedź>" --by human:<id>`.
 - **The shape of the story** (`requirements_lint.py --story` in `--begin`, (pack-it)): AC-001…004 → an **[assumption]** or a question in the plan. STORY-001 (several actions or actors) → ask about a
-  split; with `--auto` → STOP with a proposed split (one story per main action; the chosen split → tasks with `--after`).
+  split; with `--auto` → STOP with a proposed split (a story per main action → tasks with `--after`).
 - **Against decisions and code:** `Similar earlier tasks` (`spec.md`, `decisions.md`); Grep the domain concept;
   contradiction, overlap or behaviour already in code → ask (reuse/go on/stop).
 - A small ambiguity → the conservative option, **[assumption]**.
-- **Your approach is a judgement** (`references/weight.md`): one class or label in N templates → `quick`, one slice,
-  one parametrized test per criterion, narrow verify, no spec, `plan.md` first; new domain logic across modules →
-  `normal`/`full`, spec, slices. You record it with the plan (§2): `--weight … --rationale "<evidence>"`.
+- **Your approach is a judgement** (`references/weight.md`): the same edit in N places → `quick`, one slice, no spec;
+  new domain logic → `normal`/`full`, spec, slices. You record it with the plan (§2): `--weight … --rationale "<evidence>"`.
 - **The specification before the plan** (only for a ready story — not at a STOP):
   `run_state.py spec <katalog> new` creates `spec.md`; fill it in: `- AC-n: Given <stan>, when <jedna akcja>,
   then <wynik sprawdzalny testem>` straight from the story's criteria (you add nothing), "Unchanged", "Out of
   scope", "Open questions" (a question with the `[blocking]` marker → you ask the human; with `--auto` STOP).
+  "Unchanged" and criteria follow the domain docs: a documented rule the code breaks is a bug to fix, or ask.
   The check: `run_state.py spec <katalog>`, until it is `✓`.
 
 ## 2. A plan of slices
@@ -109,7 +109,7 @@ Every `AC-n` goes into a slice. `spec.md` changed after the plan → repeat `sta
 `finish-slice` records the steps; by hand: `run_state.py step <katalog> S<n> R<k> <etap> <stan>`. **R<k>** is the round:
 after a failed gate the next one.
 1. **A red test**: only the slice's criteria, through the public entry (TDD; `tdd_guard` guards the order).
-   The test carries the criterion's id from the start (`test_ac1_…`, `# AC-1`); added later = an extra commit.
+   The test carries the criterion's id (`AC-1`) from the start, in the repo's naming (name or comment); later = an extra commit.
 2. **The smallest code** that turns it green, after the minimalism ladder (eng-design-principles, pack-it: repo, stdlib,
    platform, a dependency we have, one line); a mechanical change → `quick-fixer`.
 3. **The scope review:** in `per-slice` (default) always `scope-reviewer` (not you, also with a small diff)
@@ -167,7 +167,7 @@ After a STOP: `run_state.py stage <katalog> needs --needs stop --code <kod> --re
 `environment`, `dependency`, `contract`, `permissions`, `overlap` (`references/modes-and-stops.md`).
 
 ## Example
-**Input:** `/tf-task "Jako magazynier chcę zaimportować listę produktów (CSV) i zobaczyć wiersze z błędem." --auto`
+**Input:** `/tf-task "Jako magazynier importuję CSV produktów i widzę błędne wiersze." --auto`
 
 **Result:** S1 a correct CSV · S2 error rows · S3 a rejected file; `parked.md`: duplicates; one PR.
 
