@@ -629,6 +629,36 @@ def main() -> int:
         r = call(p, STATE, "verify", str(d), "S1", "--files", "src/routes.js,test/api.test.js", "--command", OK, "--force")
         check("references/repo-knowledge.md" not in r.stdout, f"LE-50: no hint for a route that grew by a line: {r.stdout}")
 
+        # 2026-12-14 tf rerun 3: LOOP-011 r1/r2 — docs/domena.md:9 (1,035 → 1,04 and −1,035 → −1,04) marked breaks,
+        # the test covered only the negative value and the positive one stayed wrong
+        p = repo(base / "wholeexample")
+        (p / ".claude").mkdir()
+        (p / ".claude" / "quality-gate.json").write_text(json.dumps({"command": OK}), encoding="utf-8")
+        (p / "test").mkdir()
+        git(p, "commit", "-qm", "base", "--allow-empty")
+        call(p, REPORT, "start", "Correction", "--key", "WE-1", "--story", "a story")
+        d = p / ".tf" / "runs" / "WE-1"
+        meta = json.loads((d / "run.json").read_text(encoding="utf-8"))
+        docs = p / meta["task_dir"] if meta.get("task_dir") else d
+        docs.mkdir(parents=True, exist_ok=True)
+        (docs / "spec.md").write_text(
+            "# Spec\n\n## Domain examples\n\n- docs/domena.md:9 Zaokrąglenie: połówki od zera, czyli 1,035 → 1,04 i "
+            "−1,035 → −1,04. — breaks: `Math.round(-103.5)` = −103, so −1,035 → −1,03; fixed in AC-2\n\n## Unchanged\n",
+            encoding="utf-8")
+        (p / "test" / "money.test.js").write_text("// AC-2\nassert.equal(roundCents(-1.035), -1.04);\n", encoding="utf-8")
+        r = call(p, STATE, "verify", str(d), "S1", "--files", "test/money.test.js", "--command", OK)
+        check("docs/domena.md:9" in r.stdout and "1.035" in r.stdout and "references/repo-knowledge.md" in r.stdout,
+              f"LE-51: a test that covers only part of a breaks example (−1,035, not 1,035) gets a hint naming the "
+              f"missing value: {r.stdout}{r.stderr[-300:]}")
+        (p / "test" / "money.test.js").write_text("// AC-2\nassert.equal(roundCents(1.035), 1.04);\n"
+                                                  "assert.equal(roundCents(-1.035), -1.04);\n", encoding="utf-8")
+        r = call(p, STATE, "verify", str(d), "S1", "--files", "test/money.test.js", "--command", OK, "--force")
+        check("docs/domena.md:9" not in r.stdout, f"LE-52: no hint when the test covers every value: {r.stdout}")
+        (p / "test" / "list.test.js").write_text("// AC-1\nassert.equal(list().length, 2);\n", encoding="utf-8")
+        r = call(p, STATE, "verify", str(d), "S2", "--files", "test/list.test.js", "--command", OK)
+        check("docs/domena.md:9" not in r.stdout,
+              f"LE-53: no hint for a slice whose test holds no value of the example (another slice's): {r.stdout}")
+
     if fails:
         print(f"✗ {len(fails)}/{total} loop edge-case tests failed:")
         for f in fails:

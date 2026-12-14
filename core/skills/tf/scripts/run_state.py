@@ -682,7 +682,7 @@ def cmd_verify(run_dir: Path, slice_id: str, files: str, command: str | None, ti
         return fail("no .tf/factory/task_state.py — update the factory (tf update).")
     print((r.stdout + r.stderr).rstrip("\n"))
     for line in (criterion_hints(project, run_dir, meta, files) + source_text_hints(project, files)
-                 + route_hints(project, files)):
+                 + route_hints(project, files) + example_hints(project, run_dir, meta, files)):
         print(line)
     hint = None if warned or full else narrow_hint(slice_id, files, command or gate_related(project) or gate_command(project))
     if hint:
@@ -789,6 +789,61 @@ def route_hints(project: Path, files: str) -> list[str]:
                          "(a filter, its validation, a format such as CSV) goes to a module — the route only reads the "
                          "parameters, calls it and sends the answer; the module's test covers the rule "
                          "(references/repo-knowledge.md)")
+    return hints
+
+
+EXAMPLE_PAIR = re.compile(r"([−-]?\d+(?:[.,]\d+)?)\s*(?:→|->|=>)\s*[−-]?\d")
+EXAMPLE_SOURCE = re.compile(r"[\w./-]+\.md:\d+")
+
+
+def example_values(item: str) -> list[str]:
+    """The input values of a domain example item (`1,035 → 1,04 i −1,035 → −1,04` → ["1.035", "-1.035"]): only the
+    quoted example before the verdict (` — breaks …`), so a value in the evidence does not count."""
+    quoted = item.split(" — ", 1)[0]
+    seen = []
+    for m in EXAMPLE_PAIR.finditer(quoted):
+        v = m.group(1).replace("−", "-").replace(",", ".")
+        if v not in seen:
+            seen.append(v)
+    return seen
+
+
+def value_in(text: str, value: str) -> bool:
+    """`value` is written in the test as a number with its sign: `-1.035` does not count as `1.035`."""
+    digits = re.escape(value.lstrip("-")).replace(r"\.", "[.,]")
+    if value.startswith("-"):
+        return re.search(rf"[−-]\s*\(?\s*{digits}(?![\d])", text) is not None
+    return re.search(rf"(?<![\d.,−-]){digits}(?![\d])", text) is not None
+
+
+def example_hints(project: Path, run_dir: Path, meta: dict, files: str) -> list[str]:
+    """A hint, not a gate: a domain example the spec marks `breaks` whose test (one of the slice's test files) holds
+    some of its values but not all — the fix then follows only the value the bug showed (2026-12-14 tf rerun 3:
+    LOOP-011 r1/r2 tested −1,035 → −1,04 but not 1,035 → 1,04, and the positive value stayed wrong)."""
+    try:
+        spec = (run_report.docs_dir(run_dir, meta) / "spec.md").read_text(encoding="utf-8")
+    except OSError:
+        return []
+    section = spec.split("## Domain examples", 1)[-1].split("\n## ", 1)[0] if "## Domain examples" in spec else ""
+    text = ""
+    for rel in (f.strip() for f in files.split(",") if f.strip() and TEST_FILE.search(f.strip())):
+        try:
+            text += (project / rel).read_text(encoding="utf-8", errors="replace") + "\n"
+        except OSError:
+            continue
+    hints = []
+    for line in section.splitlines():
+        item = line.strip()
+        if not item.startswith(("- ", "* ")) or not re.search(r"\bbreaks\b", item.split(" — ", 1)[-1], re.I):
+            continue
+        values = example_values(item)
+        present = [v for v in values if value_in(text, v)]
+        missing = [v for v in values if v not in present]
+        if present and missing:
+            src = EXAMPLE_SOURCE.search(item)
+            hints.append(f"⚠ {src.group(0) if src else 'a domain example'} is marked breaks, and the test holds "
+                         f"{', '.join(present)} but not {', '.join(missing)} — every value of the example goes into the "
+                         "test, and the fix makes all of them pass (references/repo-knowledge.md)")
     return hints
 
 

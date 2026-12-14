@@ -4,6 +4,12 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Cały przykład z dokumentacji w teście** (2026-12-14, po trzeciej powtórce tf): `LOOP-011` r1 i r2 — przykład
+  `docs/domena.md:9` oznaczony `breaks` (1,035 → 1,04 i −1,035 → −1,04), a test i poprawka objęły tylko kwotę ujemną;
+  dodatnia dalej dawała 1,03 (ukryty test 5/6). `references/repo-knowledge.md` — przykład `breaks` trafia do testu
+  cały; `verify` ostrzega, gdy test ma część wartości przykładu ze znakiem (−1,035 nie liczy się jako 1,035) (LE-51–LE-53;
+  na przebiegach powtórki trafia w r1 i r2, nie w r0, który zdał); `scope-reviewer` zgłasza niepełny przykład jako
+  `[important]` (T-54). Scenariusz `caly-przyklad-z-dokumentacji`. Nie zmierzone na modelu.
 - [x] **Logika poza trasą** (2026-12-14, po drugiej powtórce tf): `LOOP-004` — filtr, jego walidacja i CSV wpisane
   w `src/routes.js`, a Maister dał `store.js` i `csv.js`. `references/repo-knowledge.md` — reguła w module (tam, gdzie
   repo trzyma walidację), trasa tylko czyta parametry, woła moduł i wysyła odpowiedź; `verify` podpowiada, gdy plik
