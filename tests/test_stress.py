@@ -275,8 +275,11 @@ def main() -> int:
         # stops the scenario before the session (a run without the plugin would measure the wrong thing)
         rec = work / "rec_claude.py"
         argvf = work / "argv.json"
-        rec.write_text("import json, sys\n"
+        setf = work / "settings.json"
+        rec.write_text("import json, os, shutil, sys\n"
                        f"open({str(argvf)!r}, 'w').write(json.dumps(sys.argv[1:]))\n"
+                       "s = os.path.join('.claude', 'settings.local.json')\n"
+                       f"os.path.exists(s) and shutil.copy(s, {str(setf)!r})\n"
                        "print(json.dumps({'type': 'result', 'subtype': 'success', 'total_cost_usd': 0.01, "
                        "'num_turns': 1, 'result': 'ok'}), flush=True)\n")
         plug = work / "plug"
@@ -289,6 +292,10 @@ def main() -> int:
         check("--plugin-dir" in argv and argv[argv.index("--plugin-dir") + 1] == str(plug)
               and prompt.startswith("/maister:development"),
               f"S-14 the session gets the plugin and the workflow's command: {argv[:12]} {r.stdout[-300:]} {r.stderr[-300:]}")
+        allow = json.loads(setf.read_text()).get("permissions", {}).get("allow", []) if setf.is_file() else []
+        check("Bash(node --test *)" in allow and "Bash(git commit *)" in allow and f"Bash(node {plug}/*)" in allow
+              and not any("$" in a for a in allow),
+              f"S-14d a bare project gets the factory's generic commands and the scenario's own rules, expanded: {allow}")
         argvf.unlink(missing_ok=True)
         env_no = {k: v for k, v in os.environ.items() if k != "TF_STRESS_MAISTER"}
         r = subprocess.run([sys.executable, str(ROOT / "tools" / "stress.py"), "run", "--scenario", "BENCH-M-005",

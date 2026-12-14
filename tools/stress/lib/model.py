@@ -16,7 +16,7 @@ import threading
 import time
 from pathlib import Path
 
-from common import CHECKS, STRESS, apply_faults, check_dir, clean_env, copy_project, duration, git, run, stats, template
+from common import CHECKS, ROOT, STRESS, apply_faults, check_dir, clean_env, copy_project, duration, git, run, stats, template
 
 PY = sys.executable
 
@@ -527,6 +527,19 @@ def plugin_dir(value: str) -> str:
     return path
 
 
+def bare_permissions(proj: Path, extra: list) -> None:
+    """A project without the factory gets the factory's generic command rules (git, the test runners, lint; not its own
+    scripts) and its deny list, plus the scenario's `allow` with $VARS expanded: both workflows run the same project
+    commands unattended, and the other workflow also its own engine (Maister: `node <plugin>/…`)."""
+    base = json.loads((ROOT / "core" / "settings.json").read_text(encoding="utf-8")).get("permissions") or {}
+    own = (".tf/", ".claude/", "verify.sh", "test_cleanroom")
+    allow = [a for a in base.get("allow") or [] if not any(o in a for o in own)]
+    allow += [os.path.expandvars(str(a)) for a in extra or []]
+    f = proj / ".claude" / "settings.local.json"
+    f.parent.mkdir(exist_ok=True)
+    f.write_text(json.dumps({"permissions": {"allow": allow, "deny": base.get("deny") or []}}, indent=2))
+
+
 def run_model(sc: dict, work: Path, opts) -> dict:
     fixture = sc.get("fixture", "node-tasks")
     layout = sc.get("layout", "default")
@@ -534,6 +547,8 @@ def run_model(sc: dict, work: Path, opts) -> dict:
         plugin_dir(sc["plugin_dir"])
     tpl = template(fixture, work, layout, "pack-it" if fixture.startswith("node-") else "none")
     proj = copy_project(tpl, work / "model" / sc["id"] / ("r%d" % getattr(opts, "_rep", 0)))
+    if layout == "bare":
+        bare_permissions(proj, sc.get("allow") or [])
     env = clean_env()
     faults = apply_faults(proj, sc.get("setup"), env, work, fixture)
     (proj / ".stress").mkdir(exist_ok=True)

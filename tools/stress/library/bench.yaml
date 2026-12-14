@@ -17,6 +17,9 @@ scenarios:
   layout: bare
   mode: plain
   plugin_dir: $TF_STRESS_MAISTER
+  allow:
+  - Bash(node $TF_STRESS_MAISTER/*)
+  - Read(/$TF_STRESS_MAISTER/**)
   input: '/maister:development Błąd: POST /api/tasks z {"title": "x", "priority": "HIGH"} zwraca 400 „invalid priority”. Użytkownicy
     wpisują priorytet wielkimi literami albo ze spacjami.
 
@@ -52,6 +55,9 @@ scenarios:
   layout: bare
   mode: plain
   plugin_dir: $TF_STRESS_MAISTER
+  allow:
+  - Bash(node $TF_STRESS_MAISTER/*)
+  - Read(/$TF_STRESS_MAISTER/**)
   input: '/maister:development Jako użytkownik chcę filtrować zadania i wyeksportować je do arkusza.
 
     Kryteria akceptacji:
@@ -93,6 +99,9 @@ scenarios:
   layout: bare
   mode: plain
   plugin_dir: $TF_STRESS_MAISTER
+  allow:
+  - Bash(node $TF_STRESS_MAISTER/*)
+  - Read(/$TF_STRESS_MAISTER/**)
   input: "/maister:development FAK-142 Faktura korygująca (zwrot towaru)\n\nKlienci zwracają część towaru z wysłanych faktur.\
     \ Dziś nie da się tego zapisać: wysłanej faktury nie można\nanulować ani zmienić, a dokumentu korygującego nie ma (docs/domena.md,\
     \ sekcja „Korekta”).\n\nKryteria akceptacji:\n- AC-1: `POST /api/invoices/:id/corrections` z ciałem `{reason, issueDate?,\
