@@ -682,7 +682,8 @@ def cmd_verify(run_dir: Path, slice_id: str, files: str, command: str | None, ti
         return fail("no .tf/factory/task_state.py — update the factory (tf update).")
     print((r.stdout + r.stderr).rstrip("\n"))
     for line in (criterion_hints(project, run_dir, meta, files) + source_text_hints(project, files)
-                 + route_hints(project, files) + example_hints(project, run_dir, meta, files)):
+                 + route_hints(project, files) + example_hints(project, run_dir, meta, files)
+                 + sibling_list_hints(project, files)):
         print(line)
     hint = None if warned or full else narrow_hint(slice_id, files, command or gate_related(project) or gate_command(project))
     if hint:
@@ -789,6 +790,66 @@ def route_hints(project: Path, files: str) -> list[str]:
                          "(a filter, its validation, a format such as CSV) goes to a module — the route only reads the "
                          "parameters, calls it and sends the answer; the module's test covers the rule "
                          "(references/repo-knowledge.md)")
+    return hints
+
+
+LIST_FILES = ("package.json", "Makefile", "makefile", "tsconfig.json", "jsconfig.json", "pyproject.toml", "setup.cfg",
+              "setup.py", "tox.ini", "CMakeLists.txt", "Cargo.toml")
+INDEX_FILE = re.compile(r"^(?:index|mod)\.(?:m?js|cjs|ts|mts|rs)$")
+
+
+def in_head(project: Path, rel: str) -> bool:
+    try:
+        return subprocess.run(["git", "cat-file", "-e", f"HEAD:{rel}"], cwd=project, capture_output=True,
+                              timeout=30).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return True   # unknown → treated as not new, no hint
+
+
+def names_file(text: str, listing: Path, path: Path) -> bool:
+    """`text` (the listing's content) names `path`: its path from the listing's folder, with or without `./` and the
+    extension (`src/store.js`, `./store`)."""
+    try:
+        rel = path.relative_to(listing.parent).as_posix()
+    except ValueError:
+        return False
+    stem = rel.rsplit(".", 1)[0]
+    return re.search(rf"(?<![\w/.-])(?:\./)?{re.escape(stem)}(?:\.\w+)?(?![\w/-])", text) is not None
+
+
+def sibling_list_hints(project: Path, files: str) -> list[str]:
+    """A hint, not a gate: a new code file of the slice whose siblings (the tracked code files in its folder) a place
+    lists by name — a script in package.json, a Makefile target, an index's exports — while that place does not name
+    the new file (2026-12-14 tf rerun 3: LOOP-004 r1/r2 added src/csv.js, and the `typecheck` script that names every
+    src file did not get it)."""
+    hints = []
+    for rel in (f.strip().replace("\\", "/") for f in files.split(",") if f.strip()):
+        if not rel.endswith(CODE_EXT) or TEST_FILE.search(rel) or in_head(project, rel):
+            continue
+        new = project / rel
+        prefix = rel.rsplit("/", 1)[0] + "/" if "/" in rel else ""
+        try:
+            out = subprocess.run(["git", "ls-files", "--", prefix or "."], cwd=project, capture_output=True, text=True,
+                                 timeout=30).stdout.split()
+        except (OSError, subprocess.SubprocessError):
+            continue
+        siblings = [project / f for f in out if f.startswith(prefix) and "/" not in f[len(prefix):]
+                    and f.endswith(CODE_EXT) and not TEST_FILE.search(f) and not INDEX_FILE.match(f.rsplit("/", 1)[-1])]
+        if len(siblings) < 2:
+            continue
+        listings = [project / n for n in LIST_FILES] + [f for f in new.parent.iterdir() if INDEX_FILE.match(f.name)]
+        for listing in listings:
+            if not listing.is_file() or listing == new:
+                continue
+            try:
+                text = listing.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            named = [f for f in siblings if names_file(text, listing, f)]
+            if len(named) >= 2 and 2 * len(named) >= len(siblings) and not names_file(text, listing, new):
+                hints.append(f"⚠ {rel} is new, and {listing.relative_to(project).as_posix()} names its siblings "
+                             f"({', '.join(f.name for f in named[:4])}) but not it — add it where the siblings are "
+                             "listed by name (a script, an export list) (references/repo-knowledge.md)")
     return hints
 
 

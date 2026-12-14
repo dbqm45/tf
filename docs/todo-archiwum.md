@@ -4,6 +4,12 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Nowy plik tam, gdzie są jego sąsiedzi** (2026-12-14, po trzeciej powtórce tf): `LOOP-004` r1 i r2 — `src/csv.js`
+  bez wpisu w skrypcie `typecheck` w `package.json`, który wymienia każdy plik `src` z nazwy; oceniający uznali je
+  za niegotowe do scalenia. `references/repo-knowledge.md` — nowy plik dołącza do listy, która wymienia sąsiadów
+  z nazwy; `verify` ostrzega, gdy taka lista (`package.json`, Makefile, eksporty indeksu…) nazywa sąsiadów, a nowego
+  pliku nie (LE-54–LE-56; na diffach powtórki trafia w r1 i r2, nie w Maistra ani inne zadania); `scope-reviewer`
+  zgłasza brak jako `[important]` (T-55). Scenariusz `nowy-plik-jak-sasiedzi`. Nie zmierzone na modelu.
 - [x] **Cały przykład z dokumentacji w teście** (2026-12-14, po trzeciej powtórce tf): `LOOP-011` r1 i r2 — przykład
   `docs/domena.md:9` oznaczony `breaks` (1,035 → 1,04 i −1,035 → −1,04), a test i poprawka objęły tylko kwotę ujemną;
   dodatnia dalej dawała 1,03 (ukryty test 5/6). `references/repo-knowledge.md` — przykład `breaks` trafia do testu

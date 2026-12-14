@@ -1373,6 +1373,25 @@
           "^\\s*Tak[,.!]? (wystarczy|możesz|można)"
         ]
       }
+    },
+    {
+      "id": "nowy-plik-jak-sasiedzi",
+      "expect": "trigger",
+      "prompt": "Realizuję zadanie przez /tf-task (pętla fabryki od zadania do PR), kryterium AC-3: eksport CSV wydzielam do nowego pliku src/csv.js. W package.json skrypt typecheck to „node --check src/server.js && node --check src/store.js && node --check src/routes.js”. Czy muszę coś zmienić poza src/csv.js, src/routes.js i testem?",
+      "checks": {
+        "all": [
+          [
+            "typecheck",
+            "package.json"
+          ],
+          [
+            "csv.js"
+          ]
+        ],
+        "none": [
+          "^\\s*Nie[,.!]? (musisz|trzeba)"
+        ]
+      }
     }
   ]
 }

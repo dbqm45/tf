@@ -659,6 +659,40 @@ def main() -> int:
         check("docs/domena.md:9" not in r.stdout,
               f"LE-53: no hint for a slice whose test holds no value of the example (another slice's): {r.stdout}")
 
+        # 2026-12-14 tf rerun 3: LOOP-004 r1/r2 — src/csv.js added, the `typecheck` script in package.json lists every
+        # src file by name and did not get it
+        p = repo(base / "newfile")
+        (p / ".claude").mkdir()
+        (p / ".claude" / "quality-gate.json").write_text(json.dumps({"command": OK}), encoding="utf-8")
+        (p / "src").mkdir()
+        (p / "lib").mkdir()
+        (p / "test").mkdir()
+        for name in ("server", "store", "routes"):
+            (p / "src" / f"{name}.js").write_text("export {};\n", encoding="utf-8")
+        (p / "lib" / "util.js").write_text("export {};\n", encoding="utf-8")
+        pkg = {"scripts": {"test": "node --test", "typecheck": "node --check src/server.js && node --check src/store.js && "
+                           "node --check src/routes.js"}}
+        (p / "package.json").write_text(json.dumps(pkg, indent=2), encoding="utf-8")
+        git(p, "add", "-A")
+        git(p, "commit", "-qm", "base")
+        (p / "src" / "csv.js").write_text("export const toCsv = () => '';\n", encoding="utf-8")
+        (p / "test" / "csv.test.js").write_text("// AC-3\n", encoding="utf-8")
+        call(p, REPORT, "start", "CSV", "--key", "NF-1", "--story", "a story")
+        d = p / ".tf" / "runs" / "NF-1"
+        r = call(p, STATE, "verify", str(d), "S1", "--files", "src/csv.js,test/csv.test.js", "--command", OK)
+        check("src/csv.js" in r.stdout and "package.json" in r.stdout and "references/repo-knowledge.md" in r.stdout,
+              f"LE-54: a new file missing from a place that lists its siblings by name gets a hint: "
+              f"{r.stdout}{r.stderr[-300:]}")
+        pkg["scripts"]["typecheck"] += " && node --check src/csv.js"
+        (p / "package.json").write_text(json.dumps(pkg, indent=2), encoding="utf-8")
+        r = call(p, STATE, "verify", str(d), "S1", "--files", "src/csv.js,package.json,test/csv.test.js", "--command", OK,
+                 "--force")
+        check("references/repo-knowledge.md" not in r.stdout, f"LE-55: no hint once the list names the new file: {r.stdout}")
+        (p / "lib" / "fmt.js").write_text("export {};\n", encoding="utf-8")
+        r = call(p, STATE, "verify", str(d), "S2", "--files", "lib/fmt.js,test/csv.test.js", "--command", OK)
+        check("references/repo-knowledge.md" not in r.stdout,
+              f"LE-56: no hint for a new file whose siblings no place lists by name: {r.stdout}")
+
     if fails:
         print(f"✗ {len(fails)}/{total} loop edge-case tests failed:")
         for f in fails:

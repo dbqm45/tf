@@ -249,6 +249,9 @@ def main() -> int:
     check("A UI criterion" in depth and "source text" in depth and "source text" in sct,
           "T-52: a UI criterion is tested by running the code (click, request, DOM), not by a regex over its source text; "
           "scope-reviewer flags such a test")
+    check("listed by name" in rk and "listed by name" in sct,
+          "T-55: a new file is added where its siblings are listed by name (a package.json script, an index's exports); "
+          "scope-reviewer flags a missing one (2026-12-14 tf rerun 3, LOOP-004 r1/r2)")
     check("every value of the example" in rk and "every value of the example" in sct,
           "T-54: a breaks example from the domain docs goes into the test whole (1,035 and −1,035), not only the value "
           "the bug shows; scope-reviewer flags a partial one (2026-12-14 tf rerun 3, LOOP-011 r1/r2)")

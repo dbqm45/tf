@@ -20,6 +20,9 @@ and the facts in `.claude/repo/` (`knowledge.json`, `code.json`). The session st
   logic: an audit record (`record(db, …)`), the shared validation helper, the error shape, a transaction, a permission
   check. The new one does the same, even when the story does not say so — it is the repo's contract, not an extra.
   A sibling operation that does it only sometimes is no contract; one the plan deliberately skips → say why in the plan.
+  A new file does the same: where its siblings are listed by name (a script in `package.json` that names every
+  `src` file, a Makefile target, an index's exports, a build list), the new file joins them in the same slice.
+  `run_state.py verify` warns when such a list names the siblings but not the new file.
 - **A rule lives in a module; the route only calls it.** When the repo splits a routing layer (`routes`, `router`,
   `handlers`, `controllers`) from modules that hold its rules (a store, a service, a domain module — where the existing
   validation lives), a new rule goes to a module: a filter and its validation beside the existing validation, a format
