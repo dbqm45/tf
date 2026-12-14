@@ -596,6 +596,39 @@ def main() -> int:
         r = call(p, STATE, "verify", str(d), "S1", "--files", "test/run.test.js,public/app.js", "--command", OK, "--force")
         check("source text" not in r.stdout, f"LE-47: a test that reads the source and runs it (vm) gets no hint: {r.stdout}")
 
+        # 2026-12-14 tf rerun 2: LOOP-004 — the filter, its validation and the CSV format written into src/routes.js
+        p = repo(base / "routelogic")
+        (p / ".claude").mkdir()
+        (p / ".claude" / "quality-gate.json").write_text(json.dumps({"command": OK}), encoding="utf-8")
+        (p / "src").mkdir()
+        (p / "test").mkdir()
+        (p / "src" / "routes.js").write_text("export function handler(store, url) {\n  return store.list();\n}\n",
+                                             encoding="utf-8")
+        (p / "src" / "store.js").write_text("export class Store {\n  list() { return []; }\n}\n", encoding="utf-8")
+        (p / "test" / "api.test.js").write_text("// AC-1\n", encoding="utf-8")
+        git(p, "add", "-A")
+        git(p, "commit", "-qm", "base")
+        rule = "".join(f"  if (url.searchParams.get('p{i}') === 'x') throw new Error('bad {i}');\n" for i in range(14))
+        (p / "src" / "routes.js").write_text("export function handler(store, url) {\n" + rule + "  return store.list();\n}\n",
+                                             encoding="utf-8")
+        call(p, REPORT, "start", "Filter", "--key", "RL-1", "--story", "a story")
+        d = p / ".tf" / "runs" / "RL-1"
+        r = call(p, STATE, "verify", str(d), "S1", "--files", "src/routes.js,public/app.js,test/api.test.js",
+                 "--command", OK)
+        check("src/routes.js" in r.stdout and "store.js" in r.stdout and "references/repo-knowledge.md" in r.stdout,
+              f"LE-48: a route that grew while no module beside it changed (the client's public/app.js does not count) gets a "
+              f"hint naming the modules: "
+              f"{r.stdout}{r.stderr[-300:]}")
+        (p / "src" / "store.js").write_text("export class Store {\n  list(f) { return []; }\n}\n", encoding="utf-8")
+        r = call(p, STATE, "verify", str(d), "S1", "--files", "src/routes.js,src/store.js,test/api.test.js",
+                 "--command", OK, "--force")
+        check("references/repo-knowledge.md" not in r.stdout,
+              f"LE-49: no hint when a module beside the route changed too: {r.stdout}")
+        (p / "src" / "routes.js").write_text("export function handler(store, url) {\n  if (!url) return [];\n"
+                                             "  return store.list();\n}\n", encoding="utf-8")
+        r = call(p, STATE, "verify", str(d), "S1", "--files", "src/routes.js,test/api.test.js", "--command", OK, "--force")
+        check("references/repo-knowledge.md" not in r.stdout, f"LE-50: no hint for a route that grew by a line: {r.stdout}")
+
     if fails:
         print(f"✗ {len(fails)}/{total} loop edge-case tests failed:")
         for f in fails:

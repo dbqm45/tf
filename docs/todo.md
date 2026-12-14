@@ -18,7 +18,7 @@ w stylu fabryki, bez kopiowania jego tekstów ani kodu.
 Źródło pozycji: `docs/evals/2026-12-14-powtorka-tf2.md` (po #561–#563 tf 9/9 w ukrytych testach, ślepa ocena
 średnio 0,3–1,3 punktu za Maistrem).
 
-1. **Logika poza trasą**: `LOOP-004` — filtr i CSV wpisane w trasę; reguła w module, trasa tylko ją woła.
+Wszystkie bezpłatne pozycje z drugiej powtórki zrobione (#565–#567 i logika poza trasą); następny krok: płatna powtórka (zgoda właściciela).
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 

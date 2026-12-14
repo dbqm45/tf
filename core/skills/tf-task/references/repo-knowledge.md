@@ -20,6 +20,13 @@ and the facts in `.claude/repo/` (`knowledge.json`, `code.json`). The session st
   logic: an audit record (`record(db, …)`), the shared validation helper, the error shape, a transaction, a permission
   check. The new one does the same, even when the story does not say so — it is the repo's contract, not an extra.
   A sibling operation that does it only sometimes is no contract; one the plan deliberately skips → say why in the plan.
+- **A rule lives in a module; the route only calls it.** When the repo splits a routing layer (`routes`, `router`,
+  `handlers`, `controllers`) from modules that hold its rules (a store, a service, a domain module — where the existing
+  validation lives), a new rule goes to a module: a filter and its validation beside the existing validation, a format
+  (CSV, a report) in a module of its own or beside its siblings. The route only reads the parameters, calls the module
+  and sends the answer (status, content type). The criterion's test covers the module directly and the route through
+  the public entry (`references/test-depth.md`). `run_state.py verify` prints a hint when the route grew and no module
+  beside it changed. A repo that keeps its logic in the routes has no such split — follow the repo.
   (2026-12-14 tf rerun 2: one `LOOP-011` run issued corrections without the audit record every other state change writes.)
 - The versions in `repo-stack` beat the model's memory: use the API of the version listed (`tf docs <tech> "<topic>"`).
 - **A standard candidate:** a convention the code clearly follows (seen in the exemplar and the files you read) that no

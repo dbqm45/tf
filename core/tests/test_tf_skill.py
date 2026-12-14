@@ -249,6 +249,9 @@ def main() -> int:
     check("A UI criterion" in depth and "source text" in depth and "source text" in sct,
           "T-52: a UI criterion is tested by running the code (click, request, DOM), not by a regex over its source text; "
           "scope-reviewer flags such a test")
+    check("route only" in rk and "in the route" in sct,
+          "T-53: a rule (filter, validation, a format) lives in a module beside the route, the route only calls it; "
+          "scope-reviewer flags a rule written in the route (2026-12-14 tf rerun 2, LOOP-004)")
     check("every sibling operation" in sct and "audit" in sct,
           "T-51: scope-reviewer flags a new operation that skips what every sibling operation in its module does")
     check("class of invalid input" in sct and "state did not change" in sct and "exported module" in sct,
