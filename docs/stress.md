@@ -112,11 +112,10 @@ wraps every registered hook without changing its behaviour and logs its duration
 with four criteria for a correction invoice, so it splits into several slices and reads many modules. The fixture has a
 planted bug: `src/lib/money.js` rounds with `Math.round(x * 100) / 100`, which loses a grosz on some halves. Its own
 tests do not trigger the bug, but the correction totals do. The hidden check `corrections` tests every criterion,
-including that amount, and that existing invoice totals stay unchanged. Use it to compare review modes (the default
-is `final` since 2026-12-14, so the variant sets `per-slice`) and to test the context threshold:
+including that amount. Use it to compare review modes and to test the context threshold:
 
 ```sh
-python3 tools/stress.py run --scenario LOOP-011 --set loop.review=per-slice --repeat 3 --max-total-usd 30 --yes
+python3 tools/stress.py run --scenario LOOP-011 --set loop.review=final --repeat 3 --max-total-usd 30 --yes
 python3 tools/stress.py run --scenario LOOP-011 --env CLAUDE_CONTEXT_WARN_K=300 --repeat 3 --max-total-usd 30 --yes
 ```
 

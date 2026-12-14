@@ -4,10 +4,6 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
-- [x] **Domyślne `loop.review`: `final`** (decyzja właściciela 2026-12-14): bez klucza w konfiguracji pętla odkłada
-  recenzję kawałków i robi jedną recenzję całej gałęzi przed PR; `per-slice` zostaje do wyboru w `.tf/config/config.yaml`.
-  Podstawa: w `LOOP-011` recenzja gałęzi złapała regresję między kawałkami 2 z 2 razy, recenzja po kawałku 0 z 1, przy
-  porównywalnym koszcie. Test RF-12, scenariusz ewaluacji `recenzja-domyslnie-raz-przed-pr`.
 - [x] **Ukryty test `LOOP-011`: niezmienione sumy faktur** (2026-12-14): `corrections.test.mjs` sprawdza fakturę z
   dodatnią połówką (VAT 1,03, brutto 5,53), test S-9b. Przeliczenie zapisanych przebiegów: regresja w `final 1`
   (przed poprawką z recenzji gałęzi) i w `per-slice 3` pierwszego porównania, której recenzja po kawałku nie złapała.

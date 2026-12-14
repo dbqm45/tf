@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """`loop.review: final` (plan 2026-12-13, measurement block A): the slices end without a scope review
 (`finish-slice` defers them by itself; `--review final` says it explicitly), one review of the whole branch is recorded with `review-final`, and `stage pr` waits
-for it; final is the default (2026-12-14). `per-slice` refuses `--review final`. python3 .claude/tests/test_review_final.py"""
+for it. The default `per-slice` refuses `--review final`. python3 .claude/tests/test_review_final.py"""
 import json
 import os
 import subprocess
@@ -70,7 +70,7 @@ def main() -> int:
             "- [ ] S2 — opłata · criteria: AC-2 (test_b.py: test_ac2) · files: b.py, test_b.py · tier: std\n")
         cfg = p / ".tf" / "config" / "config.yaml"
         cfg.parent.mkdir(parents=True, exist_ok=True)
-        cfg.write_text("loop:\n  implementer: sonnet\n  review: per-slice\n")
+        cfg.write_text("loop:\n  implementer: sonnet\n")
         r = run(STATE, "plan", rel, "--weight", "normal", "--rationale", "a.py:1, b.py:1", "--slices", "2",
                 "--flag", "none", "--flag-reason", "small", "--no-visual", "--auto")
         check("loop.review final" not in r.stdout, f"RF-0: per-slice → plan says nothing about the final review: {r.stdout[-300:]}")
@@ -132,13 +132,6 @@ def main() -> int:
         body = (d / "pr-body.md").read_text(encoding="utf-8") if (d / "pr-body.md").is_file() else ""
         check("in the review of the whole branch" in body,
               f"RF-10: the PR description says where the slices' scope review went: {r.returncode} {body[-600:]}")
-
-        # 2026-12-14 (owner's decision after LOOP-011): the review of the whole branch caught the rounding regression
-        # 2 of 2 times, the review after each slice 0 of 1 — without loop.review in the configuration the mode is final
-        cfg.write_text("loop:\n  implementer: sonnet\n")
-        r = run(STATE, "plan", rel, "--weight", "normal", "--rationale", "a.py:1, b.py:1", "--slices", "2",
-                "--flag", "none", "--flag-reason", "small", "--no-visual", "--auto")
-        check("loop.review final" in r.stdout, f"RF-12: the default loop.review is final: {r.stdout[-400:]}")
 
     skill = ROOT / ".claude" / "skills" / "tf-task" / "SKILL.md"
     body = skill.read_text(encoding="utf-8") if skill.is_file() else ""
