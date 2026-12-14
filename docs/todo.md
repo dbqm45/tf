@@ -15,10 +15,15 @@ Zasady (porządki 2026-12-12):
 Cel właściciela (2026-12-14): przy obecnej szybkości i niższych kosztach fabryka daje lepszą jakość niż Maister.
 Zasada właściciela: można inspirować się Maistrem (v3.1.0, MIT), gdy coś jest tego warte — własne rozwiązanie
 w stylu fabryki, bez kopiowania jego tekstów ani kodu.
-Źródło pozycji: `docs/evals/2026-12-14-powtorka-tf2.md` (po #561–#563 tf 9/9 w ukrytych testach, ślepa ocena
-średnio 0,3–1,3 punktu za Maistrem).
+Źródło pozycji: `docs/evals/2026-12-14-powtorka-tf3.md` (po #565–#568 ślepa ocena tf na poziomie Maistra przy
+2,3–7 razy niższym koszcie; `LOOP-011` 1/3 w ukrytych testach).
 
-Wszystkie bezpłatne pozycje z drugiej powtórki zrobione (#565–#567 i logika poza trasą); następny krok: płatna powtórka (zgoda właściciela).
+1. **Cały przykład z dokumentacji w teście**: `LOOP-011` r1 i r2 — przykład `docs/domena.md:9` oznaczony `breaks`
+   (1,035 → 1,04 i −1,035 → −1,04), a test i poprawka objęły tylko kwotę ujemną; dodatnia dalej daje 1,03. `verify`
+   sprawdza, że każda wartość wejściowa przykładu `breaks` ze specyfikacji występuje w teście zadania.
+2. **Nowy plik tam, gdzie są jego sąsiedzi**: `LOOP-004` r1 i r2 — `src/csv.js` bez wpisu w skrypcie `typecheck`
+   w `package.json`, który wymienia każdy plik `src` z nazwy. Zasada „nowa operacja robi to, co sąsiedzi” obejmuje
+   nowy plik; `verify` podpowiada, gdy miejsce wymieniające sąsiadów z nazwy nie wymienia nowego pliku.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 

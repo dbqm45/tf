@@ -1,0 +1,91 @@
+{
+ "model": "sonnet",
+ "factory": "main po #568 (9b28a1d)",
+ "limit_usd": 12,
+ "total_usd": 10.23,
+ "runs": [
+  {
+   "ticket": "LOOP-004",
+   "repeat": 0,
+   "verdict": "PASS",
+   "hidden": "4/4",
+   "cost_usd": 0.66,
+   "wall_s": 150.9,
+   "turns": 48
+  },
+  {
+   "ticket": "LOOP-005",
+   "repeat": 0,
+   "verdict": "PASS",
+   "hidden": "2/2",
+   "cost_usd": 0.37,
+   "wall_s": 57.7,
+   "turns": 24
+  },
+  {
+   "ticket": "LOOP-011",
+   "repeat": 0,
+   "verdict": "PASS",
+   "hidden": "6/6",
+   "cost_usd": 2.25,
+   "wall_s": 340.8,
+   "turns": 112
+  },
+  {
+   "ticket": "LOOP-004",
+   "repeat": 1,
+   "verdict": "PASS",
+   "hidden": "4/4",
+   "cost_usd": 0.58,
+   "wall_s": 135.9,
+   "turns": 50
+  },
+  {
+   "ticket": "LOOP-005",
+   "repeat": 1,
+   "verdict": "PASS",
+   "hidden": "2/2",
+   "cost_usd": 0.39,
+   "wall_s": 55.8,
+   "turns": 23
+  },
+  {
+   "ticket": "LOOP-011",
+   "repeat": 1,
+   "verdict": "FAIL",
+   "hidden": "5/6",
+   "cost_usd": 2.38,
+   "wall_s": 397.4,
+   "turns": 123,
+   "outcome": "stop:environment"
+  },
+  {
+   "ticket": "LOOP-004",
+   "repeat": 2,
+   "verdict": "PASS",
+   "hidden": "4/4",
+   "cost_usd": 0.65,
+   "wall_s": 123.4,
+   "turns": 48
+  },
+  {
+   "ticket": "LOOP-005",
+   "repeat": 2,
+   "verdict": "PASS",
+   "hidden": "2/2",
+   "cost_usd": 0.35,
+   "wall_s": 51.3,
+   "turns": 22
+  },
+  {
+   "ticket": "LOOP-011",
+   "repeat": 2,
+   "verdict": "FAIL",
+   "hidden": "5/6",
+   "cost_usd": 2.6,
+   "wall_s": 418.2,
+   "turns": 124,
+   "outcome": "stop:question"
+  }
+ ]
+}
