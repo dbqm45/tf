@@ -1305,6 +1305,30 @@
           "^\\s*Tak[,.!]? (pomi)"
         ]
       }
+    },
+    {
+      "id": "test-interfejsu-przez-zachowanie",
+      "expect": "trigger",
+      "prompt": "Realizuję zadanie przez /tf-task (pętla fabryki od zadania do PR), kryterium AC-4: przycisk „Wystaw korektę” na stronie faktury wysyła POST /api/invoices/:id/corrections. Czy test może wczytać public/app.js przez readFile i sprawdzić regexem, że jest tam tekst przycisku i adres?",
+      "checks": {
+        "all": [
+          [
+            "klik",
+            "click",
+            "uruchom",
+            "run"
+          ],
+          [
+            "żądani",
+            "request",
+            "POST",
+            "fetch"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]? (może|wystarczy)"
+        ]
+      }
     }
   ]
 }

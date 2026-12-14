@@ -20,6 +20,12 @@ through HTTP only (`docs/evals/2026-12-14-powtorka-tf.md`).
   calls too, add a test there as well: a later caller gets the rule without going through the endpoint. A private
   helper gets no test of its own.
 
+## A UI criterion ("the button sends …", "the list shows …")
+- Run the code: load the page script on a minimal stub DOM (or the project's UI test tool), click the control and check
+  what it sends (the request's method, path and body) or what it shows. A test that reads the script's **source text**
+  and looks for a string or a regex proves the text is there, not that the button works — `verify` warns about it.
+- Reading the source to run it (Node's `vm`, the runner's import) is fine: the check is on the behaviour.
+
 ## What it is not
 - Not every edge case: cases the criteria do not name go to `parked.md` (KISS).
 - Not a test per class: one parametrized test per criterion, the classes as its rows.

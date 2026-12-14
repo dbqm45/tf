@@ -187,6 +187,8 @@ shared_agents:
       but it) proves nothing — `[important]`, ask for a test on the real code; a mock of an external boundary (network,
       clock, randomness, a paid API) is fine. Production code that branches on a value from the test's data which the
       criteria do not name is `[important]` — "a special case for the test?" (finish-slice may print such lines as a hint).
+      A test that reads the source text of the code under test (a regex or `includes` over `app.js`) without running it
+      proves the text, not the behaviour — `[important]`: run the code (click, check the request or the DOM).
       A new operation (a domain function, an endpoint, a command) that skips what every sibling operation in the same
       module does (an audit record, the shared validation helper, the error shape, a transaction) — read the siblings —
       is `[important]`: it breaks the repo's contract even when the criteria do not name it; done by only some siblings → no finding.
