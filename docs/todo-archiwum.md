@@ -4,6 +4,11 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Nowa operacja jak jej sąsiedzi w repo** (2026-12-14, po drugiej powtórce tf): `LOOP-011` r1 bez zapisu audytu.
+  Inspiracja z Maistra (analiza luk wskazuje „wzorce do naśladowania”), rozwiązanie własne: krok 2 pętli i
+  `references/repo-knowledge.md` — przed kodem nowej operacji lista tego, co robi każda sąsiednia (audyt, wspólna
+  walidacja, kształt błędu, transakcja); `scope-reviewer` zgłasza pominięcie jako `[important]`. T-50, T-51,
+  scenariusz `nowa-operacja-jak-sasiedzi`. Nie zmierzone na modelu.
 - [x] **Głębokość testu także w szybkim trybie** (2026-12-14, po drugiej powtórce tf): `LOOP-005` dostał wagę `quick`
   i testy zostały cienkie. Szybki tryb w `references/weight.md` odsyła teraz do `references/test-depth.md`, a
   `run_state.py approach --weight quick` przypomina o tym wprost (LE-44, LE-45, T-49, scenariusz

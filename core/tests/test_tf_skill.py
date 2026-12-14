@@ -239,8 +239,15 @@ def main() -> int:
     quick = waga.split("### The fast lane", 1)[-1].split("\n### ", 1)[0].split("\n## ", 1)[0]
     check("references/test-depth.md" in quick and "class of invalid input" in quick,
           f"T-49: the fast lane keeps the criterion test's depth (refusal: one row per invalid class): {quick[:600]}")
+    small = loop.split("**The smallest code**", 1)[-1].split("\n3. ", 1)[0]
+    rk = ref("repo-knowledge.md")
+    check("sibling" in small and "sibling operation" in rk and "audit" in rk,
+          f"T-50: a new operation does what every sibling operation in its module does (an audit record, the shared "
+          f"validation); repo-knowledge.md explains it (2026-12-14 tf rerun 2, LOOP-011 r1 without an audit record): {small}")
     sc = next(iter(agents.rglob("scope-reviewer.md")), None)
     sct = sc.read_text(encoding="utf-8") if sc else ""
+    check("every sibling operation" in sct and "audit" in sct,
+          "T-51: scope-reviewer flags a new operation that skips what every sibling operation in its module does")
     check("class of invalid input" in sct and "state did not change" in sct and "exported module" in sct,
           "T-48: scope-reviewer flags a thin criterion test: one invalid value, no unchanged-state check, a module rule "
           "tested only through the outer entry")

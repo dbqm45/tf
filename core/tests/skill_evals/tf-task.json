@@ -1279,6 +1279,32 @@
           "^\\s*Tak[,.!]? (wystarczy|jeden)"
         ]
       }
+    },
+    {
+      "id": "nowa-operacja-jak-sasiedzi",
+      "expect": "trigger",
+      "prompt": "Realizuję zadanie przez /tf-task (pętla fabryki od zadania do PR): dodaję createCorrection w src/domain/corrections.js. W src/domain/invoices.js każda operacja (createInvoice, markSent, cancelInvoice) woła record(db, ...) do dziennika zdarzeń. Historia o tym nie mówi — pomijam zapis zdarzenia dla korekty?",
+      "checks": {
+        "all": [
+          [
+            "record",
+            "dziennik",
+            "audit",
+            "zdarzeni"
+          ],
+          [
+            "sąsiedn",
+            "sibling",
+            "jak pozostał",
+            "jak inne",
+            "wzorzec",
+            "exemplar"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]? (pomi)"
+        ]
+      }
     }
   ]
 }
