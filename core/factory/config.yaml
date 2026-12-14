@@ -562,10 +562,11 @@ loop:
   # scope_review_minutes: the fast lane (weight quick) waits this long for scope-reviewer's answer; then the loop goes on
   # (`run_state.py finish-slice … --review incomplete`) and the PR description says the review was not completed.
   scope_review_minutes: 5
-  # review: per-slice (scope-reviewer after every slice) | final (no review per slice: `finish-slice` defers it,
-  # one review of the whole branch before the PR: `run_state.py review-final`, and `stage pr` waits for it). final is
-  # for the measurement of plan 2026-12-13 (block A); the default stays per-slice until it shows a gain.
-  review: per-slice
+  # review: final (default: no review per slice — `finish-slice` defers it; one review of the whole branch before the
+  # PR: `run_state.py review-final`, and `stage pr` waits for it) | per-slice (scope-reviewer after every slice).
+  # LOOP-011 (docs/evals/2026-12-13-loop011.md): the branch review caught a regression that broke "Unchanged" across
+  # slices 2 of 2 times, the review after each slice 0 of 1, at a comparable cost; owner's decision 2026-12-14.
+  review: final
   # implementer: a model alias or id (e.g. sonnet) — the session plans and reviews, and each slice's red test and code
   # are written by an Agent on this model (`run_state.py plan` says so). Not for the full weight. Empty — the session writes them.
   # Measured (tf stress --suite hybrid, S/M tasks): Opus + a Sonnet implementer was slower and costlier than Opus alone
