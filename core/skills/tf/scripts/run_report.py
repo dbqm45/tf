@@ -1042,6 +1042,9 @@ def repo_overview(project: Path, run_dir: Path) -> None:
                              text=True, timeout=60)
         text = (out.stdout + out.stderr).strip()
         print("Story lint: " + (text if text else "✓"))
+        if meta.get("auto") and "STORY-001" in text:   # 2026-12-14 tf rerun: LOOP-004 stopped 3 of 3 times, no code
+            print("  → --auto: STORY-001 is not a STOP — one slice per action in one PR, the split recorded as an "
+                  "[assumption] in the plan; STOP split only above 5 slices.")
 
 
 STOPWORDS = {"jako", "chce", "chcę", "żeby", "zeby", "oraz", "albo", "jest", "który", "ktory", "która", "ktora", "które",

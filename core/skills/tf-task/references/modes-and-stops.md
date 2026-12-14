@@ -29,7 +29,7 @@ no code is a command error. You choose the code that says **what is needed from 
 | Code | When | What is needed from the human |
 |---|---|---|
 | `question` | acceptance criteria are missing or an answer to a `[blocking]` question | answers to the questions (up to 3, specific) |
-| `split` | more than 5 slices or several actions in one story (STORY-001) | choosing a split from your proposal |
+| `split` | more than 5 slices; several actions in one story (STORY-001) only with a human — with `--auto` one slice per action in one PR, an [assumption] | choosing a split from your proposal |
 | `source` | there is no task content or no access to the issue | pasting the content or a connection to the tracker |
 | `plan-approval` | the full weight in a run with `--auto`; the plan waits for consent | consent to the plan or remarks |
 | `tests` | verification red after two repair attempts | a decision: another way, a criterion change or stopping |
