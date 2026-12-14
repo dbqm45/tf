@@ -12,14 +12,14 @@ Zasady (porządki 2026-12-12):
 
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
-1. **Ukryty test `LOOP-011` bez przypadku niezmienionych sum faktur** (`docs/evals/2026-12-13-loop011.md`, powtórka):
-   w obu przebiegach `loop.review: final` implementer zmienił zaokrąglenie dodatnich połówek (1,035 → 1,04), co
-   zmienia sumy istniejących faktur wbrew „Unchanged” w `spec.md`. Złapała to recenzja gałęzi, a ukryty test
-   (`tools/stress/checks/corrections.test.mjs`) by tego nie wykrył. Dodać przypadek `roundCents(1.035) === 1.03`
-   albo sumę istniejącej faktury z taką połówką.
+Brak. Następne pozycje przychodzą z płatnych pomiarów (niżej).
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
+- **Domyślne `loop.review`: `per-slice` czy `final`** (`docs/evals/2026-12-13-loop011.md`, sekcja powtórki): regresja
+  zaokrąglenia dodatnich kwot wyszła w 3 z 11 przebiegów `LOOP-011`. Recenzja gałęzi (`final`) złapała ją 2 z 2 razy,
+  recenzja po kawałku (`per-slice`) 0 z 1. Koszt średnio 2,96 USD (`final`, 2 przebiegi) wobec 2,51 USD (`per-slice`,
+  3 przebiegi). Decyzja bez dalszego pomiaru albo kolejne porównanie (około 15 USD) z nowym ukrytym testem.
 - **Próg `context_guard` 100 tys. czy 300 tys. na `LOOP-011`** (`docs/evals/2026-12-13-loop011.md`): każdy przebieg
   przekracza 100 tys. (110–149 tys.), a 6 z 6 dowiozło 5/5 mimo ostrzeżenia. Porównanie: około 15 USD (3 × 2
   przebiegi po około 2,5 USD). Ze zgody z 2026-12-13 zostało około 10 USD. Jakość kodu w czasie (SlopCodeBench) zostaje

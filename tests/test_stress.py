@@ -5,6 +5,7 @@ its profiler sees phases, categories and wasted calls, the evaluator passes and 
 flags regressions and the JUnit report is well formed. python3 tests/test_stress.py"""
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -320,10 +321,22 @@ def main() -> int:
             r = subprocess.run(["node", "--test", "--test-reporter=tap", str(common.CHECKS / "corrections.test.mjs")], cwd=common.CHECKS,
                                capture_output=True, text=True, timeout=120, env={**common.clean_env(), "PROJ": str(proj9)})
             check(r.returncode != 0 and "not ok" in r.stdout, "S-9 the hidden check fails on the unchanged fixture")
+            r9 = r
             r = subprocess.run(["node", "--input-type=module", "-e",
                                 "import('./src/lib/money.js').then(m => console.log(m.percentOf(4.5, 23)))"],
                                cwd=proj9, capture_output=True, text=True, timeout=60)
             check(r.stdout.strip() == "1.03", f"S-9 the planted rounding bug is present: {r.stdout.strip()} {r.stderr[-200:]}")
+            # S-9b: existing invoice totals are part of the contract ("Unchanged"): the fixture passes that test, and a
+            # rounding that also moves positive halves (1.035 -> 1.04, seen in the 2026-12-13 runs) fails it
+            check(re.search(r"^ok \d+ - dotychczasowe API", r9.stdout, re.M) is not None, "S-9b the unchanged fixture keeps the existing totals")
+            money = proj9 / "src/lib/money.js"
+            src = money.read_text(encoding="utf-8")
+            money.write_text(src.replace("return Math.round(value * 100) / 100;",
+                                         "return (Math.sign(value) * Math.round(Math.abs(value) * 100 + 1e-9)) / 100 || 0;"), encoding="utf-8")
+            r = subprocess.run(["node", "--test", "--test-reporter=tap", str(common.CHECKS / "corrections.test.mjs")], cwd=common.CHECKS,
+                               capture_output=True, text=True, timeout=120, env={**common.clean_env(), "PROJ": str(proj9)})
+            check(re.search(r"^not ok \d+ - dotychczasowe API", r.stdout, re.M) is not None,
+                  f"S-9b the hidden check catches changed totals of existing invoices: {r.stdout[-300:]}")
     else:
         print("ℹ node not found — S-9 skipped")
 
