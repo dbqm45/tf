@@ -236,6 +236,9 @@ def main() -> int:
     check("references/test-depth.md" in red and all(w in depth for w in ("class", "invalid", "unchanged", "exported module")),
           f"T-47: step 1 points to references/test-depth.md: a refusal tested with one value per class of invalid input "
           f"and the state unchanged; a rule in an exported module tested there too: {red}")
+    quick = waga.split("### The fast lane", 1)[-1].split("\n### ", 1)[0].split("\n## ", 1)[0]
+    check("references/test-depth.md" in quick and "class of invalid input" in quick,
+          f"T-49: the fast lane keeps the criterion test's depth (refusal: one row per invalid class): {quick[:600]}")
     sc = next(iter(agents.rglob("scope-reviewer.md")), None)
     sct = sc.read_text(encoding="utf-8") if sc else ""
     check("class of invalid input" in sct and "state did not change" in sct and "exported module" in sct,

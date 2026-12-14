@@ -4,6 +4,10 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Głębokość testu także w szybkim trybie** (2026-12-14, po drugiej powtórce tf): `LOOP-005` dostał wagę `quick`
+  i testy zostały cienkie. Szybki tryb w `references/weight.md` odsyła teraz do `references/test-depth.md`, a
+  `run_state.py approach --weight quick` przypomina o tym wprost (LE-44, LE-45, T-49, scenariusz
+  `glebokosc-testu-szybki-tryb`). Nie zmierzone na modelu.
 - [x] **Wiarygodniejsza ślepa ocena** (2026-12-14): trzech oceniających na zgłoszenie i średnia, dokumentacja domeny
   w poleceniu oceny; rozrzut ocen jednego diffu do 1,5 punktu. `docs/evals/2026-12-14-powtorka-tf2.md`.
 - [x] **Druga powtórka tf po #561–#563** (2026-12-14, 9,61 USD): ukryte testy 9/9 (`LOOP-004` 3/3 zamiast 0/3,

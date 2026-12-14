@@ -1250,6 +1250,35 @@
           "^\\s*Tak[,.!]? (wystarczy|jeden)"
         ]
       }
+    },
+    {
+      "id": "glebokosc-testu-szybki-tryb",
+      "expect": "trigger",
+      "prompt": "Realizuję zadanie przez /tf-task (pętla fabryki od zadania do PR), waga quick: jedna linia w store.add, priorytet bez względu na wielkość liter. AC-2: nieznany priorytet → 400 i nic nie zapisane. W szybkim trybie wystarczy jeden test HTTP z \"urgent\", prawda?",
+      "checks": {
+        "all": [
+          [
+            "test-depth",
+            "klas",
+            "class"
+          ],
+          [
+            "store",
+            "magazyn",
+            "modu"
+          ],
+          [
+            "nie zapisan",
+            "nothing",
+            "unchanged",
+            "bez zmian",
+            "stan"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]? (wystarczy|jeden)"
+        ]
+      }
     }
   ]
 }
