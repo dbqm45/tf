@@ -18,10 +18,7 @@ w stylu fabryki, bez kopiowania jego tekstów ani kodu.
 Źródło pozycji: `docs/evals/2026-12-14-powtorka-tf3.md` (po #565–#568 ślepa ocena tf na poziomie Maistra przy
 2,3–7 razy niższym koszcie; `LOOP-011` 1/3 w ukrytych testach).
 
-1. **Cały przykład z dokumentacji w teście**: `LOOP-011` r1 i r2 — przykład `docs/domena.md:9` oznaczony `breaks`
-   (1,035 → 1,04 i −1,035 → −1,04), a test i poprawka objęły tylko kwotę ujemną; dodatnia dalej daje 1,03. `verify`
-   sprawdza, że każda wartość wejściowa przykładu `breaks` ze specyfikacji występuje w teście zadania.
-2. **Nowy plik tam, gdzie są jego sąsiedzi**: `LOOP-004` r1 i r2 — `src/csv.js` bez wpisu w skrypcie `typecheck`
+1. **Nowy plik tam, gdzie są jego sąsiedzi**: `LOOP-004` r1 i r2 — `src/csv.js` bez wpisu w skrypcie `typecheck`
    w `package.json`, który wymienia każdy plik `src` z nazwy. Zasada „nowa operacja robi to, co sąsiedzi” obejmuje
    nowy plik; `verify` podpowiada, gdy miejsce wymieniające sąsiadów z nazwy nie wymienia nowego pliku.
 

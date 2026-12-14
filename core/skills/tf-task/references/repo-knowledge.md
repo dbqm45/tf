@@ -49,6 +49,10 @@ lists them under `## Domain examples`. Before "Unchanged", run each relevant one
 the public entry) and write `- docs/domena.md:9 1,035 → 1,04 — holds|breaks: `<test>``. A documented rule the code
 breaks is a bug: fix it (an AC-n, or `[assumption]` fix in this task) or ask (`question`), never "Unchanged"; an
 unrelated example → remove it, or "none, because …" (SPEC-013–015). Found only during a slice → back to the spec.
+A `breaks` example goes into the criterion's test whole: every value of the example (`1,035 → 1,04` and
+`−1,035 → −1,04`), not only the one the bug shows — a fix made for one value can leave the other wrong (binary
+fractions: `1.035 * 100` is `103.4999…`). `run_state.py verify` warns when the test holds some values of the example
+but not every value of the example.
 
 ## Agreed rules win over the code's conventions
 `repo-standards` states what the code must be (lint restrictions, rules quoted from the confirmed standards pages,

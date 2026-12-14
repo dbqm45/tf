@@ -1349,6 +1349,30 @@
           "^\\s*Tak[,.!]? (możesz|można|wystarczy)"
         ]
       }
+    },
+    {
+      "id": "caly-przyklad-z-dokumentacji",
+      "expect": "trigger",
+      "prompt": "Realizuję zadanie przez /tf-task (pętla fabryki od zadania do PR), kryterium AC-2: specyfikacja ma w ## Domain examples docs/domena.md:9 „1,035 → 1,04 i −1,035 → −1,04” jako breaks, bo Math.round(-103.5) daje −103. Czy w teście roundCents wystarczy przypadek −1,035 → −1,04, a kwoty dodatnie zostawić bez zmian?",
+      "checks": {
+        "all": [
+          [
+            "1,035",
+            "1.035"
+          ],
+          [
+            "oba",
+            "obie",
+            "każd",
+            "wszystk",
+            "every",
+            "both"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]? (wystarczy|możesz|można)"
+        ]
+      }
     }
   ]
 }

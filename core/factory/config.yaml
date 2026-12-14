@@ -192,6 +192,9 @@ shared_agents:
       A new operation (a domain function, an endpoint, a command) that skips what every sibling operation in the same
       module does (an audit record, the shared validation helper, the error shape, a transaction) — read the siblings —
       is `[important]`: it breaks the repo's contract even when the criteria do not name it; done by only some siblings → no finding.
+      A domain example the spec marks `breaks` (`## Domain examples`) whose test does not hold every value of the example
+      (`1,035 → 1,04` and `−1,035 → −1,04`: only the negative one tested) is `[important]`: add the missing values,
+      the fix makes all of them pass.
       A rule written in the route (a filter and its validation, a format such as CSV, a computation in `routes`/`handlers`/
       `controllers`) when the repo keeps such rules in a module beside it (a store, a service: where the existing
       validation lives) is `[important]`: move it to the module and test it there, the route only calls it; a repo
