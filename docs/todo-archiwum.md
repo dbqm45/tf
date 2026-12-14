@@ -4,6 +4,12 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Logika poza trasą** (2026-12-14, po drugiej powtórce tf): `LOOP-004` — filtr, jego walidacja i CSV wpisane
+  w `src/routes.js`, a Maister dał `store.js` i `csv.js`. `references/repo-knowledge.md` — reguła w module (tam, gdzie
+  repo trzyma walidację), trasa tylko czyta parametry, woła moduł i wysyła odpowiedź; `verify` podpowiada, gdy plik
+  trasy urósł o 12+ wierszy, a żaden moduł obok się nie zmienił (LE-48–LE-50; na przebiegach powtórki trafia w trzy
+  przebiegi tf z `LOOP-004`, nie w Maistra ani inne zadania); `scope-reviewer` zgłasza regułę w trasie jako
+  `[important]` (T-53). Scenariusz `logika-poza-trasa`. Nie zmierzone na modelu.
 - [x] **Testy interfejsu przez zachowanie** (2026-12-14, po drugiej powtórce tf): testy UI sprawdzały tekst
   `public/app.js` wyrażeniem regularnym. `references/test-depth.md` — kryterium UI: uruchomić kod (kliknąć, sprawdzić
   żądanie albo DOM); `verify` ostrzega o teście, który czyta źródło kodu i go nie uruchamia (LE-46, LE-47; na

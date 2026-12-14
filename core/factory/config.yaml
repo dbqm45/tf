@@ -192,6 +192,10 @@ shared_agents:
       A new operation (a domain function, an endpoint, a command) that skips what every sibling operation in the same
       module does (an audit record, the shared validation helper, the error shape, a transaction) — read the siblings —
       is `[important]`: it breaks the repo's contract even when the criteria do not name it; done by only some siblings → no finding.
+      A rule written in the route (a filter and its validation, a format such as CSV, a computation in `routes`/`handlers`/
+      `controllers`) when the repo keeps such rules in a module beside it (a store, a service: where the existing
+      validation lives) is `[important]`: move it to the module and test it there, the route only calls it; a repo
+      whose routes hold all its logic → no finding.
       Test depth (`.claude/skills/tf-task/references/test-depth.md`): a refusal criterion tested with one value where the
       code refuses more than one class of invalid input (wrong value, wrong type, empty, missing), or without checking that
       the state did not change after the refusal; a rule that lives in an exported module (a store, a domain function)

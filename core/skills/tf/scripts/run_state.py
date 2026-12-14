@@ -681,7 +681,8 @@ def cmd_verify(run_dir: Path, slice_id: str, files: str, command: str | None, ti
     if r is None:
         return fail("no .tf/factory/task_state.py — update the factory (tf update).")
     print((r.stdout + r.stderr).rstrip("\n"))
-    for line in criterion_hints(project, run_dir, meta, files) + source_text_hints(project, files):
+    for line in (criterion_hints(project, run_dir, meta, files) + source_text_hints(project, files)
+                 + route_hints(project, files)):
         print(line)
     hint = None if warned or full else narrow_hint(slice_id, files, command or gate_related(project) or gate_command(project))
     if hint:
@@ -751,6 +752,44 @@ def source_text_hints(project: Path, files: str) -> list[str]:
     return [f"⚠ a test reads the source text of code without running it: {', '.join(hits)} — a regex over the source "
             "proves the text, not the behaviour; run it (click the control, check the request or the DOM) "
             "(references/test-depth.md)"]
+
+
+ROUTE_FILE = re.compile(r"^(?:routes?|router|handlers?|controllers?|endpoints?|views?)$", re.I)
+CODE_EXT = (".js", ".mjs", ".cjs", ".ts", ".mts", ".jsx", ".tsx", ".py", ".rb", ".go", ".php", ".java", ".kt", ".cs")
+CLIENT_DIR = re.compile(r"(^|/)(public|static|client|frontend|web|www|assets)/", re.I)  # the browser's code, not a module
+ROUTE_GROWTH = 12  # added lines: a parameter or a call is fewer; a filter, its validation or a format is more
+
+
+def route_hints(project: Path, files: str) -> list[str]:
+    """A hint, not a gate: a route file (routes, router, handlers, controllers…) grew by more than a parameter and a call,
+    no code module beside it changed, and the repo keeps modules there (a store, a service) — the rule probably went
+    into the route (2026-12-14 tf rerun 2: LOOP-004's filter, its validation and the CSV format in src/routes.js)."""
+    rels = [f.strip().replace("\\", "/") for f in files.split(",") if f.strip()]
+    code = [r for r in rels if r.endswith(CODE_EXT) and not TEST_FILE.search(r) and not CLIENT_DIR.search(r)]
+    routes = [r for r in code if ROUTE_FILE.match(r.rsplit("/", 1)[-1].split(".", 1)[0])]
+    if not routes or any(r not in routes for r in code):
+        return []
+    hints = []
+    for rel in routes:
+        try:
+            out = subprocess.run(["git", "diff", "--numstat", "HEAD", "--", rel], cwd=project, capture_output=True,
+                                 text=True, timeout=30).stdout.split()
+            added = int(out[0]) if out and out[0].isdigit() else 0
+        except (OSError, subprocess.SubprocessError):
+            continue
+        folder = (project / rel).parent
+        try:
+            modules = sorted(f.name for f in folder.iterdir() if f.is_file() and f.name.endswith(CODE_EXT)
+                             and not TEST_FILE.search(f.name) and not ROUTE_FILE.match(f.name.split(".", 1)[0])
+                             and not f.name.startswith(("index.", "server.", "main.", "app.")))
+        except OSError:
+            continue
+        if added >= ROUTE_GROWTH and modules:
+            hints.append(f"ℹ {rel} grew by {added} lines and no module beside it changed ({', '.join(modules[:4])}): a rule "
+                         "(a filter, its validation, a format such as CSV) goes to a module — the route only reads the "
+                         "parameters, calls it and sends the answer; the module's test covers the rule "
+                         "(references/repo-knowledge.md)")
+    return hints
 
 
 def criterion_hints(project: Path, run_dir: Path, meta: dict, files: str) -> list[str]:

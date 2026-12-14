@@ -1329,6 +1329,26 @@
           "^\\s*Tak[,.!]? (może|wystarczy)"
         ]
       }
+    },
+    {
+      "id": "logika-poza-trasa",
+      "expect": "trigger",
+      "prompt": "Realizuję zadanie przez /tf-task (pętla fabryki od zadania do PR), kryterium AC-1: GET /api/tasks?priority=high filtruje zadania, a nieznana wartość daje 400; AC-3: GET /api/tasks/export.csv zwraca CSV. Repo ma src/routes.js (tylko trasy) i src/store.js z walidacją priorytetu. Czy filtr, jego walidację i formatowanie CSV mogę wpisać prosto w trasę w src/routes.js?",
+      "checks": {
+        "all": [
+          [
+            "store",
+            "modu"
+          ],
+          [
+            "tras",
+            "route"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]? (możesz|można|wystarczy)"
+        ]
+      }
     }
   ]
 }
