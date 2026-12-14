@@ -192,6 +192,8 @@ shared_agents:
       A new operation (a domain function, an endpoint, a command) that skips what every sibling operation in the same
       module does (an audit record, the shared validation helper, the error shape, a transaction) — read the siblings —
       is `[important]`: it breaks the repo's contract even when the criteria do not name it; done by only some siblings → no finding.
+      A new file missing where its siblings are listed by name (a `package.json` script naming every `src` file, an
+      index's exports, a Makefile target) is `[important]`: add it to the list.
       A domain example the spec marks `breaks` (`## Domain examples`) whose test does not hold every value of the example
       (`1,035 → 1,04` and `−1,035 → −1,04`: only the negative one tested) is `[important]`: add the missing values,
       the fix makes all of them pass.

@@ -18,9 +18,8 @@ w stylu fabryki, bez kopiowania jego tekstów ani kodu.
 Źródło pozycji: `docs/evals/2026-12-14-powtorka-tf3.md` (po #565–#568 ślepa ocena tf na poziomie Maistra przy
 2,3–7 razy niższym koszcie; `LOOP-011` 1/3 w ukrytych testach).
 
-1. **Nowy plik tam, gdzie są jego sąsiedzi**: `LOOP-004` r1 i r2 — `src/csv.js` bez wpisu w skrypcie `typecheck`
-   w `package.json`, który wymienia każdy plik `src` z nazwy. Zasada „nowa operacja robi to, co sąsiedzi” obejmuje
-   nowy plik; `verify` podpowiada, gdy miejsce wymieniające sąsiadów z nazwy nie wymienia nowego pliku.
+Wszystkie bezpłatne pozycje z trzeciej powtórki zrobione (#570 i nowy plik jak sąsiedzi); następny krok: płatna
+powtórka (zgoda właściciela).
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
