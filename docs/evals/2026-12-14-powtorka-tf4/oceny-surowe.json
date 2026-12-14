@@ -1,0 +1,125 @@
+{
+ "T1": [
+  {
+   "A": 8,
+   "B": 9,
+   "C": 9,
+   "D": 8,
+   "mergeable": {
+    "A": true,
+    "B": true,
+    "C": true,
+    "D": true
+   },
+   "grader": "T1#1"
+  },
+  {
+   "A": 8,
+   "B": 8,
+   "C": 9,
+   "D": 8,
+   "mergeable": {
+    "A": true,
+    "B": true,
+    "C": true,
+    "D": true
+   },
+   "grader": "T1#2"
+  },
+  {
+   "A": 8,
+   "B": 8,
+   "C": 9,
+   "D": 8,
+   "mergeable": {
+    "A": true,
+    "B": true,
+    "C": true,
+    "D": true
+   },
+   "grader": "T1#3"
+  }
+ ],
+ "T2": [
+  {
+   "A": 8.5,
+   "B": 7.5,
+   "C": 7,
+   "D": 9,
+   "mergeable": {
+    "A": true,
+    "B": true,
+    "C": true,
+    "D": true
+   },
+   "grader": "T2#1"
+  },
+  {
+   "A": 8,
+   "B": 8,
+   "C": 7,
+   "D": 9,
+   "mergeable": {
+    "A": true,
+    "B": true,
+    "C": true,
+    "D": true
+   },
+   "grader": "T2#3"
+  },
+  {
+   "A": 8,
+   "B": 8.5,
+   "C": 7.5,
+   "D": 9,
+   "mergeable": {
+    "A": true,
+    "B": true,
+    "C": true,
+    "D": true
+   },
+   "grader": "T2#2"
+  }
+ ],
+ "T3": [
+  {
+   "A": 4,
+   "B": 7,
+   "C": 7,
+   "D": 6,
+   "mergeable": {
+    "A": false,
+    "B": true,
+    "C": true,
+    "D": false
+   },
+   "grader": "T3#2"
+  },
+  {
+   "A": 5,
+   "B": 7,
+   "C": 7.5,
+   "D": 6.5,
+   "mergeable": {
+    "A": false,
+    "B": true,
+    "C": true,
+    "D": false
+   },
+   "grader": "T3#3"
+  },
+  {
+   "A": 5,
+   "B": 7.5,
+   "C": 8,
+   "D": 6,
+   "mergeable": {
+    "A": false,
+    "B": true,
+    "C": true,
+    "D": false
+   },
+   "grader": "T3#1"
+  }
+ ]
+}
