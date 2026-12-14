@@ -13,10 +13,20 @@ Zasady (porządki 2026-12-12):
 ## Do zrobienia (bezpłatne, kolejność = priorytet)
 
 Cel właściciela (2026-12-14): przy obecnej szybkości i niższych kosztach fabryka daje lepszą jakość niż Maister.
-Źródło pozycji 1: `docs/evals/2026-12-14-powtorka-tf.md`.
+Zasada właściciela: można inspirować się Maistrem (v3.1.0, MIT), gdy coś jest tego warte — własne rozwiązanie
+w stylu fabryki, bez kopiowania jego tekstów ani kodu.
+Źródło pozycji: `docs/evals/2026-12-14-powtorka-tf2.md` (po #561–#563 tf 9/9 w ukrytych testach, ślepa ocena
+średnio 0,3–1,3 punktu za Maistrem).
 
-1. **Wiarygodniejsza ślepa ocena**: ten sam diff dostał 8 i 6,5; trzech oceniających na zgłoszenie i średnia,
-   dokumentacja domeny w kryteriach oceny (`docs/evals/protokol-porownania-przeplywow.md`).
+1. **Głębokość testu także w szybkim trybie**: `LOOP-005` dostał wagę `quick`, a reguły testów w
+   `references/weight.md` (szybki tryb) nie odsyłają do `references/test-depth.md`; testy dalej z jedną złą wartością
+   i bez testu magazynu (Maister 9,0 wobec tf 7,7).
+2. **Nowa operacja jak jej sąsiedzi w repo**: `LOOP-011` r1 bez zapisu audytu, choć każda inna zmiana stanu w repo
+   go zapisuje (`createInvoice`, `cancelInvoice`). Reguła albo pytanie recenzji: to, co robią wszystkie sąsiednie
+   operacje (audyt, wspólna walidacja), robi też nowa.
+3. **Testy interfejsu przez zachowanie**: test UI sprawdza tekst `public/app.js` wyrażeniem regularnym zamiast kliknąć
+   przycisk i sprawdzić żądanie; Maister uruchamiał kod.
+4. **Logika poza trasą**: `LOOP-004` — filtr i CSV wpisane w trasę; reguła w module, trasa tylko ją woła.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 

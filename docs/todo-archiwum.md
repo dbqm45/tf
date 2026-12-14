@@ -4,6 +4,11 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Wiarygodniejsza ślepa ocena** (2026-12-14): trzech oceniających na zgłoszenie i średnia, dokumentacja domeny
+  w poleceniu oceny; rozrzut ocen jednego diffu do 1,5 punktu. `docs/evals/2026-12-14-powtorka-tf2.md`.
+- [x] **Druga powtórka tf po #561–#563** (2026-12-14, 9,61 USD): ukryte testy 9/9 (`LOOP-004` 3/3 zamiast 0/3,
+  `LOOP-011` 3/3 zamiast 1/3); ślepa ocena średnio 0,3–1,3 punktu za Maistrem. Raport
+  `docs/evals/2026-12-14-powtorka-tf2.md`.
 - [x] **Mocniejsze testy kryterium** (2026-12-14, po powtórce tf): przy `LOOP-005` tf testował jedną złą wartość i tylko
   przez HTTP. Nowe `references/test-depth.md` (krok 1 pętli): odmowa testowana wartością z każdej klasy niepoprawnych
   danych i sprawdzeniem, że stan się nie zmienił; reguła w eksportowanym module testowana także tam. `scope-reviewer`
