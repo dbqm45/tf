@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.38.0] — 2026-12-14
+### Added
+- **tf-task:** a new operation does what its sibling operations do (#566)
+
 ## [25.37.0] — 2026-12-14
 ### Added
 - **tf-task:** the quick lane keeps the criterion test's depth (#565)
