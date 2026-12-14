@@ -15,11 +15,20 @@ Zasady (porządki 2026-12-12):
 Cel właściciela (2026-12-14): przy obecnej szybkości i niższych kosztach fabryka daje lepszą jakość niż Maister.
 Zasada właściciela: można inspirować się Maistrem (v3.1.0, MIT), gdy coś jest tego warte — własne rozwiązanie
 w stylu fabryki, bez kopiowania jego tekstów ani kodu.
-Źródło pozycji: `docs/evals/2026-12-14-powtorka-tf3.md` (po #565–#568 ślepa ocena tf na poziomie Maistra przy
-2,3–7 razy niższym koszcie; `LOOP-011` 1/3 w ukrytych testach).
+Źródło pozycji: `docs/evals/2026-12-14-powtorka-tf4.md` (po #570–#571 `LOOP-011` 1/3 i ślepa ocena 6,0 wobec 7,5
+Maistra; limit 12 USD przekroczony: 13,74 USD).
 
-Wszystkie bezpłatne pozycje z trzeciej powtórki zrobione (#570 i nowy plik jak sąsiedzi); następny krok: płatna
-powtórka (zgoda właściciela).
+1. **Twardy limit kosztu w `stress.py`**: `--max-total-usd` sprawdza tylko start przebiegu według szacunku; ostatni
+   przebieg czwartej powtórki kosztował 4,81 USD przy szacunku ~2,4 i wyprowadził kampanię na 13,74 USD. Każdy
+   przebieg dostaje budżet sesji nie większy niż reszta limitu.
+2. **„Unchanged” nie przeczy przykładowi `breaks`**: `LOOP-011` — wszystkie trzy specyfikacje miały „zaokrąglanie
+   dodatnich bez zmian” obok `docs/domena.md:9` (1,035 → 1,04) jako `breaks`; r0 wycofał poprawną poprawkę po
+   recenzji, r2 przepisał `docs/domena.md` pod kod. `spec_check` odrzuca punkt „Unchanged” o temacie przykładu
+   `breaks`; spec-reviewer traktuje taką sprzeczność jako błąd specyfikacji; dokumentacji domeny nie zmienia się pod kod.
+3. **Uwaga z recenzji nie zmienia zachowania poza kryteriami**: `LOOP-011` r2 po recenzji bezpieczeństwa dodał
+   ograniczenie spoza zgłoszenia (korekta tylko do faktury wysłanej albo zapłaconej) — taka uwaga idzie do
+   `parked.md`, nie do kodu.
+4. **Czas `LOOP-011`**: 459–1299 s wobec 340–418 s w trzeciej powtórce — sprawdzić w profilu, skąd różnica.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
