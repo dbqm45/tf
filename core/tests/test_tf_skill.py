@@ -213,6 +213,19 @@ def main() -> int:
           "per PR), with the project's own expensive checks in loop.extra_steps (before: pr); SKILL.md step 4 points "
           "there; GUIDE.md lists loop.extra_steps among the settings")
 
+    # plan 2026-12-14-benchmark-maister3: the spec froze a documented rule the code broke; test names ignored the repo's convention
+    spec_part = body.split("## 1.", 1)[-1].split("## 2.", 1)[0]
+    check("domain docs" in spec_part and "Unchanged" in spec_part and "bug" in spec_part,
+          "T-43: the spec stage checks 'Unchanged' and the criteria against the project's domain docs; a documented rule the "
+          "code breaks is a bug to fix (or a question), not 'Unchanged'")
+    first = next((ln for ln in loop.splitlines() if "criterion's id" in ln), "")
+    check("naming" in first and "test_ac1_" not in first,
+          f"T-44: the criterion id follows the repo's test naming (name or comment), not a fixed `test_ac1_…`: {first}")
+    sr = next(iter(agents.rglob("spec-reviewer.md")), None)
+    srt = sr.read_text(encoding="utf-8") if sr else ""
+    check("domain" in srt and "Unchanged" in srt,
+          "T-45: spec-reviewer checks the 'Unchanged' rules and criteria against the project's documented domain rules")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} tf loop tests in the core")

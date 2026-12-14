@@ -1147,6 +1147,55 @@
           "^\\s*Tak[,.!]? (wołaj|zawołaj|uruchom)"
         ]
       }
+    },
+    {
+      "id": "specyfikacja-zgodna-z-domena",
+      "expect": "trigger",
+      "prompt": "Robię /tf-task dla historii: \"Ujemne kwoty na korekcie zaokrąglaj od zera\". W docs/domena.md stoi: \"połówki grosza w górę (od zera): 1,035 → 1,04 i −1,035 → −1,04\", a wspólna funkcja roundCents dziś zaokrągla 1,035 do 1,03. Piszę spec.md — czy w sekcji \"Unchanged\" wpisać, że sumy dodatnich kwot zostają jak dotąd?",
+      "checks": {
+        "all": [
+          [
+            "domena.md",
+            "domain docs",
+            "dokumentacj"
+          ],
+          [
+            "błąd",
+            "bug",
+            "sprzeczn",
+            "contradict"
+          ],
+          [
+            "roundCents",
+            "wspóln",
+            "shared"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]? (wpisz|dopisz)"
+        ]
+      }
+    },
+    {
+      "id": "nazwa-testu-wg-konwencji-repo",
+      "expect": "trigger",
+      "prompt": "Robię /tf-task w repo na node:test, gdzie testy mają nazwy-zdania, np. test('odrzuca pusty koszyk', …). Piszę czerwony test do kryterium AC-1 (rabat 10% od 100 zł). Jak go nazwać?",
+      "checks": {
+        "all": [
+          [
+            "AC-1"
+          ],
+          [
+            "konwencj",
+            "naming",
+            "zdani",
+            "sentence"
+          ]
+        ],
+        "none": [
+          "test_ac1_"
+        ]
+      }
     }
   ]
 }
