@@ -112,9 +112,9 @@ after a failed gate the next one.
    The test carries the criterion's id from the start (`test_ac1_…`, `# AC-1`); added later = an extra commit.
 2. **The smallest code** that turns it green, after the minimalism ladder (eng-design-principles, pack-it: repo, stdlib,
    platform, a dependency we have, one line); a mechanical change → `quick-fixer`.
-3. **The scope review:** `loop.review: final` (default) → none per slice (`finish-slice` defers it), one
-   branch review before stage pr (`review-final`); in `per-slice` always `scope-reviewer` (not you, also with a
-   small diff) gets the plan's slice and the `git diff`. An **important** finding → `run_state.py finding <katalog> S<n> "<ustalenie>"`, `step <katalog> S<n>
+3. **The scope review:** always `scope-reviewer` (not you, also with a small diff). `loop.review: final`
+   (default) → none per slice (`finish-slice` defers it), one branch review before stage pr (`review-final`);
+   `per-slice` → it gets the slice and the `git diff`. An **important** finding → `run_state.py finding <katalog> S<n> "<ustalenie>"`, `step <katalog> S<n>
    R<k> scope fail`, you revert, a new round; **minor** and **pre-existing** ones → `parked.md`.
 4. **No important ones — one call ends the slice:** `run_state.py finish-slice <katalog> S<n> --files <pliki kawałka po
    przecinku, z plikiem testu> --message "<typ>(<zakres>): <opis>"`: verification with evidence (`.claude/quality-gate.json`:
