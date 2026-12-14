@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.41.0] — 2026-12-14
+### Added
+- **tf-task:** a breaks domain example goes into the test whole (#570)
+
 ## [25.40.0] — 2026-12-14
 ### Added
 - **tf-task:** a rule lives in a module beside the route, the route only calls it (#568)
