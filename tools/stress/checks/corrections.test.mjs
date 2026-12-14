@@ -86,5 +86,9 @@ test("dotychczasowe API działa", async () => {
     assert.equal((await fetch(`${a.base}/api/invoices`)).status, 200);
     const inv = await invoice(a.base, [{ productId: 6, quantity: 1 }]);
     assert.equal(inv.totals.gross, 109.47);
+    // dodatnia połówka liczy się jak dotąd: długopis 4,50 (23%) — VAT 103,49999…/100 → 1,03 (spec: „Unchanged”)
+    const pen = await invoice(a.base, [{ productId: 2, quantity: 1 }]);
+    assert.equal(pen.totals.vat, 1.03);
+    assert.equal(pen.totals.gross, 5.53);
   } finally { a.close(); }
 });
