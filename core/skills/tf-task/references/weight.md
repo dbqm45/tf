@@ -57,6 +57,9 @@ mid-run only with the human's OK.
 3. **Tests:** one test per acceptance criterion (`AC-1` in its name or a comment, in the repo's test naming), parametrized over the places where possible — not
    one per component. Check the cheapest observable thing (the shared component's class, the constant's value); not
    regular expressions over templates when a cheaper check exists. TDD stays: the test is red first.
+   **The depth stays** (`references/test-depth.md`): a refusal criterion gets one row per class of invalid input the code
+   refuses (wrong value, wrong type, empty, missing) and a check that nothing changed; a rule in an exported module
+   (a store) is tested there too. A one-line fix is a cheap lane, not a thin test.
 4. **Verification:** `related` for the slice's files, or `--command` with the narrowest command that runs only the touched
    test files (`finish-slice` warns when it would run the whole suite). `--full` before the PR only when the approach says so.
 5. **The scope review stays, capped:** `scope-reviewer` on the cheapest tier (the Agent tool's `model: haiku`), the

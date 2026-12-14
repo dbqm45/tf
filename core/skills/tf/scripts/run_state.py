@@ -517,6 +517,10 @@ def cmd_approach(run_dir: Path, project: Path, weight: str | None, rationale: st
     if r is None:
         return fail("no .tf/factory/task_state.py — update the factory (tf update).")
     print((r.stdout + r.stderr).rstrip("\n"))
+    if r.returncode == 0 and weight == "quick":   # 2026-12-14 tf rerun 2: the quick lane left LOOP-005's tests thin
+        print("ℹ quick lane: the test keeps its depth (references/test-depth.md) — a refusal criterion gets one row per "
+              "class of invalid input (wrong value, wrong type, empty, missing) and checks that nothing changed; a rule "
+              "in an exported module (a store) is tested there too.")
     refresh(project)
     return r.returncode
 

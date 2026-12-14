@@ -560,6 +560,18 @@ def main() -> int:
                                   "Evidence: x\nProposed change: skill:a — b\n")
         check(items == [] and ignored == 2, f"LE-43: a repeated or malformed field drops the entry: {items} {ignored}")
 
+        # 2026-12-14 tf rerun 2: LOOP-005 got the quick lane and its tests stayed thin (one invalid value, no store test)
+        p = repo(base / "quickdepth")
+        (p / ".claude").mkdir()
+        (p / ".claude" / "quality-gate.json").write_text(json.dumps({"command": OK}), encoding="utf-8")
+        call(p, REPORT, "start", "Priority case", "--key", "QD-1", "--story", "a story")
+        d = p / ".tf" / "runs" / "QD-1"
+        r = call(p, STATE, "approach", str(d), "--weight", "quick", "--slices", "1", "--rationale", "one line in store.add")
+        check(r.returncode == 0 and "references/test-depth.md" in r.stdout and "class of invalid input" in r.stdout,
+              f"LE-44: a quick approach reminds that a refusal criterion keeps its test depth: {r.stdout}{r.stderr[-300:]}")
+        r = call(p, STATE, "approach", str(d), "--weight", "normal", "--rationale", "a new field")
+        check(r.returncode == 0 and "test-depth.md" not in r.stdout, f"LE-45: no reminder for other weights: {r.stdout}")
+
     if fails:
         print(f"✗ {len(fails)}/{total} loop edge-case tests failed:")
         for f in fails:

@@ -18,15 +18,12 @@ w stylu fabryki, bez kopiowania jego tekstów ani kodu.
 Źródło pozycji: `docs/evals/2026-12-14-powtorka-tf2.md` (po #561–#563 tf 9/9 w ukrytych testach, ślepa ocena
 średnio 0,3–1,3 punktu za Maistrem).
 
-1. **Głębokość testu także w szybkim trybie**: `LOOP-005` dostał wagę `quick`, a reguły testów w
-   `references/weight.md` (szybki tryb) nie odsyłają do `references/test-depth.md`; testy dalej z jedną złą wartością
-   i bez testu magazynu (Maister 9,0 wobec tf 7,7).
-2. **Nowa operacja jak jej sąsiedzi w repo**: `LOOP-011` r1 bez zapisu audytu, choć każda inna zmiana stanu w repo
+1. **Nowa operacja jak jej sąsiedzi w repo**: `LOOP-011` r1 bez zapisu audytu, choć każda inna zmiana stanu w repo
    go zapisuje (`createInvoice`, `cancelInvoice`). Reguła albo pytanie recenzji: to, co robią wszystkie sąsiednie
    operacje (audyt, wspólna walidacja), robi też nowa.
-3. **Testy interfejsu przez zachowanie**: test UI sprawdza tekst `public/app.js` wyrażeniem regularnym zamiast kliknąć
+2. **Testy interfejsu przez zachowanie**: test UI sprawdza tekst `public/app.js` wyrażeniem regularnym zamiast kliknąć
    przycisk i sprawdzić żądanie; Maister uruchamiał kod.
-4. **Logika poza trasą**: `LOOP-004` — filtr i CSV wpisane w trasę; reguła w module, trasa tylko ją woła.
+3. **Logika poza trasą**: `LOOP-004` — filtr i CSV wpisane w trasę; reguła w module, trasa tylko ją woła.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
