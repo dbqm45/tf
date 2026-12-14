@@ -3,6 +3,11 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.36.0] — 2026-12-14
+### Added
+- **tf-task:** criterion tests cover each invalid-input class and the module rule (#563)
+- **tf-task:** unattended STORY-001 becomes slices in one PR, not a split STOP (#562)
+
 ## [25.35.0] — 2026-12-14
 ### Added
 - **spec:** require domain doc examples checked on the current code (#561)
