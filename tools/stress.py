@@ -84,6 +84,38 @@ def judge_mech(sc: dict, res: dict) -> dict:
     return {"verdict": "PASS" if not fails else "FAIL", "accuracy": round(acc, 3), "threshold_fails": fails}
 
 
+class Campaign:
+    """The `--max-total-usd` ledger. A run reserves its session budget (`--max-budget-usd`), capped by what is left of
+    the limit, and gives back the difference to its real cost when it ends: runs in parallel can never be granted more
+    than the limit together (2026-12-14 tf rerun 4: a check of the estimate alone let the campaign reach $13.74 of
+    $12). A run whose estimate does not fit waits for the runs in flight, then is skipped (None)."""
+
+    def __init__(self, limit):
+        self.limit, self.spent, self.flying = limit, 0.0, 0
+        self.cond = threading.Condition()
+
+    def reserve(self, need: float, budget: float, wait: bool = True):
+        with self.cond:
+            if not self.limit:
+                return float(budget)
+            while self.spent + need > self.limit and self.flying and wait:
+                self.cond.wait()
+            left = round(self.limit - self.spent, 2)
+            if need > left or left <= 0:
+                return None
+            cap = round(min(float(budget), left), 2)
+            self.spent += cap
+            self.flying += 1
+            return cap
+
+    def settle(self, cap: float, cost: float) -> None:
+        with self.cond:
+            if self.limit:
+                self.spent += float(cost) - cap
+                self.flying -= 1
+                self.cond.notify_all()
+
+
 def run_one(sc: dict, work: Path, o) -> dict:
     t = time.time()
     base = {"id": sc["id"], "name": sc.get("name", ""), "category": sc["category"], "engine": sc["engine"],
@@ -205,26 +237,31 @@ def cmd_run(o) -> int:
         for s in model_s:
             mech.template(s.get("fixture", "node-tasks"), work, s.get("layout", "default"),
                           "pack-it" if s.get("fixture", "node-tasks") == "node-tasks" else "none")
-        reps, spent, lock = {}, [0.0], threading.Lock()
+        reps, lock, campaign = {}, threading.Lock(), Campaign(o.max_total_usd)
 
         def go(sc):
             ns = argparse.Namespace(**vars(o))
             with lock:
                 reps[sc["id"]] = reps.get(sc["id"], -1) + 1
                 ns._rep = reps[sc["id"]]
-                # --max-total-usd: no new run once the spend so far plus this run's estimate would pass the limit
-                need = hist.get(sc["id"], float(sc.get("budget", 3)) / 2)
-                if o.max_total_usd and spent[0] + need > o.max_total_usd:
-                    return {"id": sc["id"], "name": sc.get("name", ""), "category": sc["category"], "engine": "model",
-                            "tags": sc["tags"], "description": sc.get("description", ""), "verdict": "SKIP",
-                            "repeat": ns._rep, "wall_s": 0, "profile": {},
-                            "checks": [{"name": "campaign limit", "ok": False,
-                                        "actual": f"${spent[0]:.2f} spent + ~${need:.2f}",
-                                        "expected": f"≤ ${o.max_total_usd:.2f} (--max-total-usd)"}]}
-                spent[0] += need                     # reserved; replaced by the real cost when the run ends
-            r = run_one(sc, work, ns)
-            with lock:
-                spent[0] += ((r.get("profile") or {}).get("cost_usd") or 0) - need
+            # --max-total-usd: the run starts only when its estimate fits what is left, and its session budget is
+            # capped by what is left (a hard cap, not only the estimate)
+            need = hist.get(sc["id"], float(sc.get("budget", 3)) / 2)
+            cap = campaign.reserve(need, float(sc.get("budget", 3)))
+            if cap is None:
+                return {"id": sc["id"], "name": sc.get("name", ""), "category": sc["category"], "engine": "model",
+                        "tags": sc["tags"], "description": sc.get("description", ""), "verdict": "SKIP",
+                        "repeat": ns._rep, "wall_s": 0, "profile": {},
+                        "checks": [{"name": "campaign limit", "ok": False,
+                                    "actual": f"${campaign.spent:.2f} spent or reserved + ~${need:.2f}",
+                                    "expected": f"≤ ${o.max_total_usd:.2f} (--max-total-usd)"}]}
+            ns._budget = cap
+            try:
+                r = run_one(sc, work, ns)
+            except BaseException:
+                campaign.settle(cap, cap)
+                raise
+            campaign.settle(cap, (r.get("profile") or {}).get("cost_usd") or 0)
             r["repeat"] = ns._rep
             return r
 
@@ -377,7 +414,8 @@ def main(argv: list[str]) -> int:
             r.add_argument("--engine", default="all")
             r.add_argument("--repeat", type=int, default=1)
             r.add_argument("--max-total-usd", type=float, default=None,
-                           help="stop starting model runs once the campaign's spend would pass this many USD")
+                           help="hard cap for the campaign in USD: a run starts only if its estimate fits what is left, and its "
+                                "session budget is cut to what is left")
             r.add_argument("--history", nargs="*", help="more result directories for the cost estimate")
             r.add_argument("--ablate", metavar="SKILL",
                            help="run the model scenarios without this skill (ids get ~SKILL); compare with a plain run")

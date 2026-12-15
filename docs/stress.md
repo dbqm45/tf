@@ -12,7 +12,7 @@ python3 tools/stress.py run --suite smoke --yes       # the smoke set: mech + a 
 python3 tools/stress.py run --engine model --concurrency 4 --yes
 python3 tools/stress.py capacity --scenario LOOP-002 --sizes 1,2,4 --yes
 python3 tools/stress.py run --suite hybrid --repeat 3 --yes   # loop.implementer: Opus plans, Sonnet writes slices
-python3 tools/stress.py run --suite blind --max-total-usd 30 --yes   # stops starting runs past $30 (estimate first)
+python3 tools/stress.py run --suite blind --max-total-usd 30 --yes   # a hard cap of $30 for the whole campaign
 python3 tools/stress.py run --suite smoke --ablate tf-design --yes   # the same runs without one skill: is it needed?
 python3 tools/stress.py run --scenario LOOP-004 --env CLAUDE_CONTEXT_WARN_K=300 --yes   # A/B: each run also with a variable
 python3 tools/stress.py compare old/result.json new/result.json      # regressions, exit 1
@@ -21,8 +21,10 @@ python3 tools/stress.py rescore <out-dir>             # re-profile and re-judge 
 
 Before a paid campaign the tool prints an estimate: the median cost of each scenario in earlier results
 (`.work/stress/*/result.json` and `--history <dir>…`), half the session budget for a scenario without history.
-`--max-total-usd` stops starting runs once the spend so far plus the next run's estimate would pass the limit (they
-are reported as SKIP); runs already going finish. Stopping `tools/stress.py` (Ctrl-C, SIGTERM) stops the `claude`
+`--max-total-usd` is a hard cap: a run starts only when its estimate fits what is left of the limit (otherwise it waits
+for the runs in flight, then is reported as SKIP), and its session budget (`--max-budget-usd`) is the scenario's budget
+cut to what is left — runs in parallel reserve their budgets, so together they are never granted more than the limit
+(the `claude` CLI ends a session once it passes its budget, so a run can go a little over its own share). Stopping `tools/stress.py` (Ctrl-C, SIGTERM) stops the `claude`
 sessions it started; with `--concurrency` the runs of one fixture build its template once.
 
 Results go to `.work/stress/<date-time>/` (or `--out`): `result.json`, `report.md`, `junit.xml`, and for every model
