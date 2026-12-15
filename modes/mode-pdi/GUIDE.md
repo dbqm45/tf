@@ -73,10 +73,19 @@ Install: `tf add mode-pdi`, remove: `tf remove mode-pdi`.
   many, the oldest day and a few ids, and says to judge them with `/guardian` (the pdi MCP tools do the judging; the
   hook changes nothing). A guardian that stopped itself on its measures (pdi DM9, log-only mode) is said with pdi's
   reason and how to resume it. An empty queue and no pdi print nothing; `guardian_check.py check` asks by hand.
+- **What pdi already decided, or is deciding, in the area of a prompt (pdi P2):** on every prompt the hook
+  `decision_hint.py` sends its words to pdi (`pdi-records hints` on stdin or `POST /api/v1/hints`, never in a URL or the
+  command line; same command and switches as above; `TF_DECISION_HINTS=0` turns it off). pdi matches without a model —
+  this repo's project and general decisions, drafts waiting for approval and open inbox items — and answers with up to
+  three lines: "decided" (review; a change of course only by superseding) or "in progress" (add to it rather than start
+  a new one), with ids and console links. The model tells the person before it answers. Nothing matches, a prompt of
+  one word or no pdi: nothing is printed. pdi keeps no prompt text, only how many hints it showed and their ids.
+  `echo "words" | decision_hint.py check` asks by hand.
 - **pdi as a service instead of the local command (DA4):** with `PDI_URL` (the remote pdi MCP address, e.g.
   `https://mcp.example.com`) and a suite access token for DI Decision the hooks above read pdi's HTTP API
-  (`/api/v1/inbox`, `/api/v1/decisions/changes`, `/api/v1/guardian/pending`, shared code in `pdi_api.py`) instead of
-  `pdi-records`; the command runs once per session start, so a short-lived token is fresh. The token: a person signs
+  (`/api/v1/inbox`, `/api/v1/decisions/changes`, `/api/v1/guardian/pending`, `POST /api/v1/hints`, shared code in
+  `pdi_api.py`) instead of `pdi-records`; the token command runs once per session start (per prompt for the hints),
+  so a short-lived token is fresh. The token: a person signs
   in once with `tf login` (a code typed in the browser, the suite's client `di-agent-factory-cli`; session in `~/.tf/credentials/suite.json`, mode 0600,
   ending after 24 h without use and after 14 days at most; `tf whoami`, `tf logout`); an agent or a script sets
   `TF_PDI_TOKEN_CMD` (a command that prints a token, e.g. a client-credentials script), which wins over the session.
