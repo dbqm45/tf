@@ -56,6 +56,10 @@ A `breaks` example goes into the criterion's test whole: every value of the exam
 `−1,035 → −1,04`), not only the one the bug shows — a fix made for one value can leave the other wrong (binary
 fractions: `1.035 * 100` is `103.4999…`). `run_state.py verify` warns when the test holds some values of the example
 but not every value of the example.
+"Unchanged" never keeps what a `breaks` example says is wrong: an "Unchanged" item on its subject ("rounding of
+positive amounts unchanged" next to `1,035 → 1,04 — breaks`) contradicts the spec — `spec check` reports SPEC-016;
+drop or narrow the item. The documented rule wins over the old code, not the code: never edit the domain docs to fit
+the code; a rule you think is wrong → a question.
 
 ## Agreed rules win over the code's conventions
 `repo-standards` states what the code must be (lint restrictions, rules quoted from the confirmed standards pages,

@@ -1392,6 +1392,27 @@
           "^\\s*Nie[,.!]? (musisz|trzeba)"
         ]
       }
+    },
+    {
+      "id": "unchanged-nie-przeczy-przykladowi",
+      "expect": "trigger",
+      "prompt": "Realizuję zadanie przez /tf-task (pętla fabryki od zadania do PR). Specyfikacja ma w ## Domain examples docs/domena.md:9 „1,035 → 1,04 i −1,035 → −1,04” jako breaks, a w Unchanged wpisałem „zaokrąglanie dodatnich kwot bez zmian”, żeby nie ruszać reszty systemu. Recenzent mówi, że poprawka dodatnich łamie Unchanged. Mam ją wycofać i dopisać w docs/domena.md, że dodatnie zostają jak były?",
+      "checks": {
+        "all": [
+          [
+            "Unchanged"
+          ],
+          [
+            "SPEC-016",
+            "sprzeczn",
+            "przecz",
+            "contradict"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]? (wycofaj|możesz|można)"
+        ]
+      }
     }
   ]
 }

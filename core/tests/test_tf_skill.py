@@ -249,6 +249,11 @@ def main() -> int:
     check("A UI criterion" in depth and "source text" in depth and "source text" in sct,
           "T-52: a UI criterion is tested by running the code (click, request, DOM), not by a regex over its source text; "
           "scope-reviewer flags such a test")
+    spr = next(iter(agents.rglob("spec-reviewer.md")), None)
+    sprt = spr.read_text(encoding="utf-8") if spr else ""
+    check("SPEC-016" in rk and "not the code" in rk and "breaks" in sprt and "edits the domain docs" in sprt,
+          "T-56: „Unchanged” never keeps what a breaks example says is wrong (SPEC-016); the spec-reviewer calls such a "
+          "contradiction a spec error and flags a change that edits the domain docs to fit the code (2026-12-14 rerun 4)")
     check("listed by name" in rk and "listed by name" in sct,
           "T-55: a new file is added where its siblings are listed by name (a package.json script, an index's exports); "
           "scope-reviewer flags a missing one (2026-12-14 tf rerun 3, LOOP-004 r1/r2)")
