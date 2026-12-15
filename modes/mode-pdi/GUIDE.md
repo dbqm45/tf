@@ -44,6 +44,16 @@ Install: `tf add mode-pdi`, remove: `tf remove mode-pdi`.
   `PDI_TF_SIGNING_SECRET` are set in the session's environment (the same as for phases); `TF_RUN_REPORT=0` turns it off.
   No prompt, code or file content leaves the machine; a refused or unreachable pdi never blocks the session (the error
   goes to `.tf/logs/hook-errors.jsonl`). pdi keeps the runs in `agent-runs/`.
+- **The agents' audit log (AN15, contract 0.39.0):** the hook `audit_report.py` writes one `agent-audit-event` record
+  per action to `.tf/logs/agent-audit.jsonl`: a file edit or write (`propose`, with its path in the project), a shell
+  command or an MCP call that is not a read (`execute`), with the outcome (`done`/`failed`), the agent (a subagent's
+  type, else `TF_AGENT_NAME`, else `claude-code`), its owner (the person signed in with `tf login`, else
+  `git config user.name`), the model the transcript names, the change (`TF_RUN_CHANGE`), the run (the same id as
+  `run_report.py`) and the AI inventory entry (`TF_AI_SYSTEM`). Never a command, file content, prompt or answer, and no
+  path outside the project. With `PDI_EVENTS_URL` and `PDI_TF_SIGNING_SECRET` it also queues them and sends the queue at
+  each turn's end to pdi's `POST /audit/tf` in signed batches of at most 200; pdi keeps them in `agent-audit/` and shows
+  them with `pdi-records audit show`. On only with `PDI_SUITE_ORGANIZATION` (the organization's alias, as pdi has it);
+  `TF_AUDIT_REPORT=0` turns it off. A batch pdi refuses is dropped and logged, an unreachable pdi keeps the queue.
 - **Decisions in the suite index (D3, contract 0.17.0):** the hook `decision_publish.py` (session start and end) sends
   the project's decisions to pdi as `decision.recorded`: accepted rows of `docs/project/decisions.md` (D-NNN) and
   accepted ADRs in `04-architecture/adr/`. Each carries its origin (app `tf`, the repo, `D-012` / `ADR-0003`, the file,

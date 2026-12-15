@@ -1,6 +1,6 @@
 {
   "repo": "dbqm45/di-contract",
-  "version": "0.38.0",
+  "version": "0.39.0",
   "version_files": [
     "modes/mode-pdi/tests/fixtures/pdi-contract/VERSION"
   ],
@@ -69,6 +69,12 @@
     ],
     "fixtures/applies-to/cases.json": [
       "modes/mode-pdi/tests/fixtures/pdi-contract/applies-to-cases.json"
+    ],
+    "agent-audit-event.schema.json": [
+      "modes/mode-pdi/tests/fixtures/pdi-contract/agent-audit-event.schema.json"
+    ],
+    "examples/agent-audit-event.json": [
+      "modes/mode-pdi/tests/fixtures/pdi-contract/agent-audit-event.json"
     ]
   }
 }
