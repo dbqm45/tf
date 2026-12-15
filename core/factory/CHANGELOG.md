@@ -3,6 +3,11 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.44.0] — 2026-12-15
+### Added
+- **panel:** a review finding beyond the criteria goes to parked.md, not code (#576)
+- **hooks:** hint pdi decisions related to each prompt (#575)
+
 ## [25.43.0] — 2026-12-15
 ### Added
 - **spec:** an Unchanged item may not keep what a breaks domain example calls a bug (#574)
