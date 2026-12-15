@@ -18,10 +18,7 @@ w stylu fabryki, bez kopiowania jego tekstów ani kodu.
 Źródło pozycji: `docs/evals/2026-12-15-powtorka-tf5.md` (9/9, `LOOP-011` 3/3 i ślepa ocena 8,5 wobec 6,5 Maistra;
 `LOOP-005` 8,3 wobec 9,2; 9,45 USD przy limicie 12 USD).
 
-1. **Identyfikator kryterium poza nazwą testu**: w `LOOP-005` i `LOOP-004` oceniający za każdym razem karzą przedrostki
-   `AC-1:` w nazwach testów jako żargon zgłoszenia. Test ma nieść `AC-n` w komentarzu (albo w tym, co repo już
-   stosuje), a nazwa testu opisuje zachowanie.
-2. **Test interfejsu, który tylko dopasowuje źródło**: w `LOOP-011` r0 i `LOOP-004` r1 test kryterium UI to regex po
+1. **Test interfejsu, który tylko dopasowuje źródło**: w `LOOP-011` r0 i `LOOP-004` r1 test kryterium UI to regex po
    tekście `app.js`, mimo `references/test-depth.md` (#567). Wskazówka przy `finish-slice`, gdy test kryterium UI czyta
    plik klienta jako tekst zamiast go uruchomić.
 

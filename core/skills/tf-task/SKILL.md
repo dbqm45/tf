@@ -109,7 +109,7 @@ Every `AC-n` goes into a slice. `spec.md` changed after the plan → repeat `sta
 `finish-slice` records the steps; by hand: `run_state.py step <katalog> S<n> R<k> <etap> <stan>`. **R<k>** is the round:
 after a failed gate the next one.
 1. **A red test**: only the slice's criteria, through the public entry (TDD, `tdd_guard`; depth: `references/test-depth.md`).
-   The test carries the criterion's id (`AC-1`) from the start, in the repo's naming (name or comment); later = extra commit.
+   The test carries the criterion's id (`AC-1`) from the start, in a comment (the name: the behaviour); later = extra commit.
 2. **The smallest code** that turns it green, after the minimalism ladder (eng-design-principles, pack-it: repo, stdlib,
    platform, a dependency, one line); a new operation does what its siblings do (audit, checks); mechanical → `quick-fixer`.
 3. **The scope review:** in `per-slice` (default) always `scope-reviewer` (not you, also with a small diff)

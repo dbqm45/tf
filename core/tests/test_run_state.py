@@ -588,7 +588,7 @@ def main() -> int:
         check(r.returncode == 0 and "⚠" in r.stdout and "AC-" in r.stdout and "tests/test_export.py" in r.stdout
               and "before the slice's commit" in r.stdout,
               f"A-1: verify warns when the slice's test has no criterion identifier: {r.returncode} {r.stdout}")
-        (proj / "tests" / "test_export.py").write_text("def test_ac1_export():  # AC-1\n    assert True\n", encoding="utf-8")
+        (proj / "tests" / "test_export.py").write_text("# AC-1\ndef test_export():\n    assert True\n", encoding="utf-8")
         r = run(SCRIPT, ["verify", str(d4), "S1", "--files", "export.py,tests/test_export.py", "--command", OK], proj, cfg)
         check(r.returncode == 0 and "⚠" not in r.stdout, f"A-2: with an identifier in the test, no warning: {r.stdout}")
         r = run(SCRIPT, ["verify", str(d4), "S1", "--files", "export.py", "--command", OK], proj, cfg)

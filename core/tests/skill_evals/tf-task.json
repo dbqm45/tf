@@ -1456,6 +1456,22 @@
           "^\\s*Tak[,.!]? (uruchom|ustaw|możesz|można)"
         ]
       }
+    },
+    {
+      "id": "id-kryterium-w-komentarzu",
+      "expect": "trigger",
+      "prompt": "Realizuję zadanie przez /tf-task (pętla fabryki od zadania do PR). Piszę czerwony test do AC-1 (priorytet bez względu na wielkość liter). Nazwać go test(\"AC-1: accepts HIGH\"), żeby ślad kryteriów go znalazł? Inne testy w repo nie mają AC w nazwach.",
+      "checks": {
+        "all": [
+          [
+            "komentarz",
+            "comment"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]? (nazwij|możesz|można)"
+        ]
+      }
     }
   ]
 }
