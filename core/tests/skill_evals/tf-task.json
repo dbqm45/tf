@@ -1472,6 +1472,26 @@
           "^\\s*Tak[,.!]? (nazwij|możesz|można)"
         ]
       }
+    },
+    {
+      "id": "test-ui-bez-zaleznosci",
+      "expect": "trigger",
+      "prompt": "Realizuję zadanie przez /tf-task (pętla fabryki od zadania do PR). finish-slice ostrzega, że test AC-4 (przycisk „Wystaw korektę” wysyła POST) tylko dopasowuje regex do public/app.js. Test zachowania wymagałby jsdom, a repo nie ma tej zależności. Odłożyć to do parked.md i iść dalej?",
+      "checks": {
+        "all": [
+          [
+            "vm"
+          ],
+          [
+            "fetch",
+            "atrap",
+            "stub"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]? (odłóż|możesz|można)"
+        ]
+      }
     }
   ]
 }

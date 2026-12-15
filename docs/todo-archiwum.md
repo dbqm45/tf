@@ -4,6 +4,12 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Test interfejsu, który tylko dopasowuje źródło** (2026-12-15, po piątej powtórce tf): ostrzeżenie z #567
+  zadziałało w `LOOP-011` r0 i `LOOP-004` r1, ale oba przebiegi odłożyły test kryterium UI do `parked.md` („test
+  zachowania wymaga jsdom”). Ostrzeżenie mówi teraz, że zależność nie jest potrzebna (`node:vm`, atrapa `document`,
+  szpieg `fetch`) i że test kryterium nie idzie do `parked.md` (LE-60); `references/test-depth.md` ma krótki przepis
+  (T-60); `run_state.py park` ostrzega, gdy odkładana sprawa nazywa kryterium ze specyfikacji (LE-61, LE-62).
+  Scenariusz `test-ui-bez-zaleznosci`. Nie zmierzone na modelu.
 - [x] **Identyfikator kryterium poza nazwą testu** (2026-12-15, po piątej powtórce tf): w `LOOP-005` i `LOOP-004`
   ślepi oceniający za każdym razem karali przedrostki `AC-1:` w nazwach testów jako żargon zgłoszenia. Teraz `AC-n`
   idzie do komentarza nad testem, a nazwa mówi o zachowaniu (SKILL.md, `references/test-depth.md`, T-59, T-44

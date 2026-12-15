@@ -595,6 +595,21 @@ def main() -> int:
               f"LE-46: a test that reads a code file's source text without running it gets a hint: {r.stdout}{r.stderr[-300:]}")
         r = call(p, STATE, "verify", str(d), "S1", "--files", "test/run.test.js,public/app.js", "--command", OK, "--force")
         check("source text" not in r.stdout, f"LE-47: a test that reads the source and runs it (vm) gets no hint: {r.stdout}")
+        # 2026-12-15 tf rerun 5: the hint fired, and LOOP-011 r0 and LOOP-004 r1 parked the criterion's UI test as
+        # "a behavioural test needs jsdom" — it needs no dependency (node:vm on a stub DOM)
+        r = call(p, STATE, "verify", str(d), "S1", "--files", "test/ui.test.js,public/app.js", "--command", OK, "--force")
+        check("node:vm" in r.stdout and "no dependency" in r.stdout and "not parked" in r.stdout,
+              f"LE-60: the source-text hint says how to run the script without a dependency and that the criterion's "
+              f"test is not parked: {r.stdout}")
+        docs = p / "docs" / "project" / "changes" / "UI-1"
+        docs.mkdir(parents=True, exist_ok=True)
+        (docs / "spec.md").write_text("# Spec\n\n## Acceptance criteria\n\n- AC-4: Given an invoice page, when the "
+                                      "button is clicked, then a POST is sent.\n", encoding="utf-8")
+        r = call(p, STATE, "park", str(d), "AC-4 test checks only served JS text; a behavioural test needs jsdom — skipped")
+        check(r.returncode == 0 and "AC-4" in r.stdout and "in scope" in r.stdout and "references/test-depth.md" in r.stdout,
+              f"LE-61: parking an item that names a criterion of the spec warns that its test is in scope: {r.stdout}")
+        r = call(p, STATE, "park", str(d), "duplicate rows in the import (not named by the criteria)")
+        check(r.returncode == 0 and "in scope" not in r.stdout, f"LE-62: parking an edge case gives no warning: {r.stdout}")
 
         # 2026-12-14 tf rerun 2: LOOP-004 — the filter, its validation and the CSV format written into src/routes.js
         p = repo(base / "routelogic")
