@@ -18,6 +18,8 @@ def emit(obj):
 
 def main() -> int:
     sid = "fake-session"
+    if Path(".stress").is_dir():   # the tests read the flags the runner passed (S-5k: the capped session budget)
+        Path(".stress/fake_argv.json").write_text(json.dumps(sys.argv[1:]), encoding="utf-8")
     emit({"type": "system", "subtype": "init", "session_id": sid})
     tid = 0
 

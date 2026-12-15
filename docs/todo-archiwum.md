@@ -4,6 +4,11 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Twardy limit kosztu w `stress.py`** (2026-12-15, po czwartej powtórce tf): `--max-total-usd` sprawdzał tylko
+  start przebiegu według szacunku, a ostatni przebieg (4,81 USD przy szacunku ~2,4) wyprowadził kampanię na 13,74 USD
+  przy limicie 12. Teraz każdy przebieg dostaje `--max-budget-usd` przycięty do reszty limitu i rezerwuje go (nie
+  szacunek), więc równoległe przebiegi razem nie dostają więcej niż limit; przebieg, którego szacunek się nie mieści,
+  czeka na trwające, potem SKIP (S-5k–S-5m). `docs/stress.md` opisuje twardy limit.
 - [x] **Nowy plik tam, gdzie są jego sąsiedzi** (2026-12-14, po trzeciej powtórce tf): `LOOP-004` r1 i r2 — `src/csv.js`
   bez wpisu w skrypcie `typecheck` w `package.json`, który wymienia każdy plik `src` z nazwy; oceniający uznali je
   za niegotowe do scalenia. `references/repo-knowledge.md` — nowy plik dołącza do listy, która wymienia sąsiadów

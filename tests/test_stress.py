@@ -205,6 +205,30 @@ def main() -> int:
         check("estimated $" in r.stdout and [x["verdict"] for x in res["scenarios"]] == ["SKIP", "SKIP"],
               f"S-5d campaign limit: {r.stdout[-400:]} {[x['verdict'] for x in res['scenarios']]}")
 
+        # S-5k: --max-total-usd is a hard cap — each run gets a session budget no larger than what is left of the limit
+        # (2026-12-14 tf rerun 4: the last LOOP-011 run started at $8.93 of $12 with a ~$2.4 estimate, cost $4.81)
+        out = work / "hardcap"
+        r = subprocess.run([sys.executable, str(ROOT / "tools" / "stress.py"), "run", "--scenario", "LOOP-001",
+                            "--repeat", "2", "--claude", f"{sys.executable} {FAKE}", "--max-total-usd", "1.5", "--yes",
+                            "--out", str(out)], capture_output=True, text=True, timeout=600)
+        caps = []
+        for rep in ("r0", "r1"):
+            f = out / "work" / "model" / "LOOP-001" / rep / ".stress" / "fake_argv.json"
+            argv = json.loads(f.read_text()) if f.is_file() else []
+            caps.append(float(argv[argv.index("--max-budget-usd") + 1]) if "--max-budget-usd" in argv else None)
+        check(caps[0] == 1.5 and caps[1] is not None and 1.3 < caps[1] < 1.5,
+              f"S-5k each run's --max-budget-usd is capped by the rest of the campaign limit: {caps} {r.stdout[-300:]}")
+        sys.path.insert(0, str(ROOT / "tools"))
+        import stress as stress_cli
+        c = stress_cli.Campaign(5.0)
+        a, b, d = c.reserve(1.5, 3, wait=False), c.reserve(1.5, 3, wait=False), c.reserve(1.5, 3, wait=False)
+        c.settle(a, 0.5)
+        e = c.reserve(1.5, 3, wait=False)
+        check((a, b, d, e) == (3.0, 2.0, None, 2.5),
+              f"S-5l concurrent runs reserve their cap, not the estimate, so together they stay within the limit: "
+              f"{(a, b, d, e)}")
+        check(stress_cli.Campaign(None).reserve(1.5, 3, wait=False) == 3.0, "S-5m no limit → the scenario's own budget")
+
         # S-5h: --env runs each model scenario also with an environment variable (A/B of a threshold that lives in the
         # environment, not in the configuration); with --set the variant carries both; ids get ~KEY
         out = work / "env-ab"

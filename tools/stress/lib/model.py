@@ -567,7 +567,7 @@ def run_model(sc: dict, work: Path, opts) -> dict:
         [l for l in git(proj, "status", "--short").stdout.splitlines() if l.strip() and ".stress" not in l]))
     install_probe(proj)
     model = sc.get("model") or opts.model
-    budget = float(sc.get("budget", 3))
+    budget = float(getattr(opts, "_budget", None) or sc.get("budget", 3))   # capped by --max-total-usd
     argv = [*(opts.claude.split() if isinstance(opts.claude, str) else opts.claude)]
     if layout == "plugin":
         argv += ["--plugin-dir", str(proj / ".tf/plugin"), "--settings", str(proj / ".tf/plugin/session-settings.json")]
