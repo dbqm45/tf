@@ -4,6 +4,15 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Uwaga z recenzji nie zmienia zachowania poza kryteriami** (2026-12-15, po czwartej powtórce tf): `LOOP-011` r2
+  — security-reviewer dał „Important” za brak kontroli stanu faktury (reguła biznesowa, nie atak), choć otwarte pytanie
+  w spec.md rozstrzygnięto „bez ograniczenia statusu”, a scope-reviewer wcześniej uznał takie ograniczenie za regułę
+  spoza kryteriów; pętla dopisała kontrolę sent/paid. Teraz `run_state.py panel` i `references/weight.md`: uwaga, która
+  dodaje zachowanie spoza kryteriów, idzie do `parked.md` jako pytanie, a FAIL oparty tylko na niej zapisuje się jako
+  `pass --note "parked: …"`; przy sporze recenzentów wygrywa specyfikacja (PN-17, T-57). security-reviewer: Critical
+  i Important wymagają atakującego, reguła biznesowa spoza specyfikacji to „To consider” (PN-18); spec-reviewer:
+  zachowanie, którego nie nazywa żadne kryterium → `Beyond spec` i FAIL (PN-19). Scenariusz
+  `uwaga-recenzji-poza-kryteriami`. Nie zmierzone na modelu.
 - [x] **„Unchanged” nie przeczy przykładowi `breaks`** (2026-12-15, po czwartej powtórce tf): `LOOP-011` — specyfikacje
   miały „zaokrąglanie dodatnich bez zmian” obok `docs/domena.md:9` (1,035 → 1,04) jako `breaks`; r0 wycofał poprawną
   poprawkę po recenzji, r2 przepisał `docs/domena.md` pod kod. `spec_check` SPEC-016: punkt „Unchanged” o temacie

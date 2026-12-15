@@ -135,6 +135,9 @@ def main() -> int:
               f"PN-12: panel --record records the verdict in the task: {r.returncode} {r.stdout} {task(p).get('reviews')}")
         r = call(p, SCRIPTS / "run_state.py", "panel", d)
         check("spec-reviewer: pass" in r.stdout, f"PN-13: the panel shows the recorded verdicts: {r.stdout}")
+        check("parked.md" in r.stdout and "criteria do not name" in r.stdout and "parked:" in r.stdout,
+              f"PN-17: the panel says a finding that adds behaviour the criteria do not name goes to parked.md, not code, "
+              f"and how to record a FAIL that rests only on it (2026-12-14 rerun 4, LOOP-011 r2): {r.stdout}")
         call(p, SCRIPTS / "run_state.py", "weight", d)
         p2 = base / "loop2"
         p2.mkdir()
@@ -148,6 +151,12 @@ def main() -> int:
     block = cfg.split("\n  spec-reviewer:", 1)[-1].split("\n\n", 1)[0] if "\n  spec-reviewer:" in cfg else ""
     check(block and "tools: [Read, Grep, Glob, Bash]" in block and "AC-n" in block and "Unchanged" in block,
           f"PN-15: the spec-reviewer agent — read-only, checks criterion by criterion and the 'Unchanged' rules: {block[:300]}")
+    sec = cfg.split("\n  security-reviewer:", 1)[-1].split("\n\n", 1)[0] if "\n  security-reviewer:" in cfg else ""
+    check("business rule" in sec and "To consider" in sec and "attacker" in sec,
+          f"PN-18: security-reviewer files a business rule the spec does not name (which status allows an operation) "
+          f"under To consider as a question, not Important; Important needs an attacker: {sec[-900:]}")
+    check("Beyond spec" in block and "open question" in block,
+          f"PN-19: spec-reviewer fails behaviour the spec does not name or that its resolved open question rules out: {block[-600:]}")
     tf_tools = cfg.split("\n  tf-task:", 1)[-1].split("\n", 6)[:6] if "\n  tf-task:" in cfg else []
     check(any("spec-reviewer" in ln for ln in tf_tools), f"PN-16: the tf-task loop can call spec-reviewer: {tf_tools}")
 

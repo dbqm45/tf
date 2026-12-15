@@ -84,8 +84,8 @@
   "offline": "2026-11-20"
  },
  "tf": {
-  "fingerprint": "4f30cc3934695be9",
-  "offline": "2026-12-14"
+  "fingerprint": "8e64d8bfc824113f",
+  "offline": "2026-12-15"
  },
  "tf-design": {
   "fingerprint": "edd9580ed1e26326",
@@ -96,7 +96,7 @@
   "offline": "2026-12-11"
  },
  "tf-task": {
-  "fingerprint": "61c2689e0f7779ec",
+  "fingerprint": "6c9afb40d8965b0f",
   "offline": "2026-12-15"
  }
 }
