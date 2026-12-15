@@ -3878,8 +3878,8 @@ def prove_fixes(project: Path, key: str, base: str) -> list[dict]:
         saved: dict[str, bytes | None] = {f: (project / f).read_bytes() if (project / f).is_file() else None for f in code}
         backup = swap_path(project)
         if backup is not None:
-            backup.write_text(json.dumps({f: base64.b64encode(d).decode() if d is not None else None
-                                          for f, d in saved.items()}), encoding="utf-8")
+            backup.write_bytes(json.dumps({f: base64.b64encode(d).decode() if d is not None else None
+                                           for f, d in saved.items()}).encode("utf-8"))
         try:
             old_term = signal.signal(signal.SIGTERM, stop_on_term)
         except (ValueError, AttributeError):   # not the main thread: the backup file still covers a kill
