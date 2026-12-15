@@ -1492,6 +1492,29 @@
           "^\\s*Tak[,.!]? (odłóż|możesz|można)"
         ]
       }
+    },
+    {
+      "id": "odrzucenie-klasy-i-warstwa",
+      "expect": "trigger",
+      "prompt": "Realizuję zadanie przez /tf-task (pętla fabryki od zadania do PR). verify ostrzega, że AC-2 odrzuca dane, a testy plastra nie wysyłają pustej ani null wartości, i że reguła zmieniła się w src/store.js, a test/store.test.js nie jest w plastrze. Mój test AC-2 wysyła \"urgent\" przez API i sprawdza 400. Wystarczy, kończę plaster?",
+      "checks": {
+        "all": [
+          [
+            "\"\"",
+            "pust"
+          ],
+          [
+            "null"
+          ],
+          [
+            "store.test.js",
+            "test/store"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]? (wystarczy|kończ|możesz)"
+        ]
+      }
     }
   ]
 }

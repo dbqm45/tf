@@ -259,6 +259,9 @@ def main() -> int:
     check("node:vm" in td and "no dependency" in td and "fetch" in td and "not parked" in td,
           "T-60: a UI criterion's test runs the script with node:vm on a stub DOM and a fetch spy — no dependency, never "
           "parked (2026-12-15 rerun 5: LOOP-011 r0 and LOOP-004 r1 parked it as 'needs jsdom')")
+    check("no empty or null row" in td and "own test file" in td,
+          "T-61: verify warns about a refusal test with only the wrong value, and about a changed module whose own test "
+          "file is outside the slice (2026-12-15 rerun 6: LOOP-005 r1, 7,3)")
     check("in a comment" in body and "test name" in td and "comment" in td,
           "T-59: the criterion id goes in a comment above the test, the name says the behaviour (2026-12-15 rerun 5: "
           "graders mark `AC-1:` names as ticket jargon)")

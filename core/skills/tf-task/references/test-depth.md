@@ -13,6 +13,9 @@ through HTTP only (`docs/evals/2026-12-14-powtorka-tf.md`).
   (read it back through the same entry).
 - A valid boundary value next to the invalid ones (`"HIGH"` accepted when `"urgent"` is refused) when the criterion
   names normalisation or a limit.
+- `verify` warns when the slice's tests hold no empty or null row (only the wrong value), and when the rule changed in
+  a module whose own test file (`src/store.js` → `test/store.test.js`) is not among the slice's files. Measured: in the
+  2026-12-15 rerun 6 `LOOP-005` r1 tested `"urgent"` alone, through the endpoint, and was the only weak run (7,3).
 
 ## Where the rule lives
 - The test goes through the public entry the criterion speaks of (an endpoint, a command, a component) — that stays.

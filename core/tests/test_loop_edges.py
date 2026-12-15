@@ -738,6 +738,54 @@ def main() -> int:
         check("in a test name" not in r.stdout,
               f"LE-59: no hint where the repo's other tests already name criteria (its convention): {r.stdout}")
 
+        # 2026-12-15 tf rerun 6: LOOP-005 r1 (7,3) tested the refusal with one value ("urgent"), only through the API,
+        # while the fix sat in src/store.js and test/store.test.js stayed untouched
+        p = repo(base / "refusal")
+        (p / ".claude").mkdir()
+        (p / ".claude" / "quality-gate.json").write_text(json.dumps({"command": OK}), encoding="utf-8")
+        (p / "src").mkdir()
+        (p / "test").mkdir()
+        (p / "src" / "store.js").write_text("export const add = (t) => t;\n", encoding="utf-8")
+        (p / "test" / "store.test.js").write_text('test("adds a task", () => {});\n', encoding="utf-8")
+        (p / "test" / "api.test.js").write_text('test("lists tasks", () => {});\n', encoding="utf-8")
+        git(p, "add", "-A")
+        git(p, "commit", "-qm", "base")
+        call(p, REPORT, "start", "Priority", "--key", "RF-1", "--story", "a story")
+        d = p / ".tf" / "runs" / "RF-1"
+        docs = p / "docs" / "project" / "changes" / "RF-1"
+        docs.mkdir(parents=True, exist_ok=True)
+        (docs / "spec.md").write_text(
+            "# Spec\n\n## Acceptance criteria\n\n- AC-1: Given an API, when POST is sent with \"HIGH\", then 201 and "
+            "\"high\" is stored.\n- AC-2: Given an API, when POST is sent with an unknown priority, then the response "
+            "is 400 and nothing is stored.\n", encoding="utf-8")
+        (p / "src" / "store.js").write_text("export const add = (t) => ({ ...t, priority: t.priority.trim() });\n",
+                                            encoding="utf-8")
+        (p / "test" / "api.test.js").write_text(
+            '// AC-2\ntest("rejects an unknown priority", async () => { await post({ priority: "urgent" }); });\n',
+            encoding="utf-8")
+        r = call(p, STATE, "verify", str(d), "S1", "--files", "src/store.js,test/api.test.js", "--command", OK)
+        check("AC-2" in r.stdout and "class of invalid input" in r.stdout and "references/test-depth.md" in r.stdout
+              and "AC-1" not in r.stdout.split("class of invalid input")[0].rsplit("⚠", 1)[-1],
+              f"LE-63: a refusal criterion tested with no empty or null value gets a hint per class: "
+              f"{r.stdout}{r.stderr[-300:]}")
+        check("src/store.js" in r.stdout and "test/store.test.js" in r.stdout,
+              f"LE-64: the fix's module has its own test file outside the slice — the hint names both: {r.stdout}")
+        (p / "test" / "api.test.js").write_text(
+            '// AC-2\nfor (const priority of ["urgent", "", 5, null]) test(`rejects ${priority}`, () => {});\n',
+            encoding="utf-8")
+        (p / "test" / "store.test.js").write_text('// AC-2\ntest("refuses null", () => add({ priority: null }));\n',
+                                                  encoding="utf-8")
+        r = call(p, STATE, "verify", str(d), "S1", "--files", "src/store.js,test/api.test.js,test/store.test.js",
+                 "--command", OK, "--force")
+        check("class of invalid input" not in r.stdout and "test/store.test.js tests" not in r.stdout,
+              f"LE-65: no hint once the rows cover the classes and the module's test is in the slice: {r.stdout}")
+        (docs / "spec.md").write_text("# Spec\n\n## Acceptance criteria\n\n- AC-1: Given an API, when POST is sent "
+                                      "with \"HIGH\", then 201 and \"high\" is stored.\n", encoding="utf-8")
+        (p / "test" / "api.test.js").write_text('// AC-1\ntest("stores high", () => {});\n', encoding="utf-8")
+        r = call(p, STATE, "verify", str(d), "S2", "--files", "src/store.js,test/api.test.js", "--command", OK)
+        check("class of invalid input" not in r.stdout and "test/store.test.js tests" not in r.stdout,
+              f"LE-66: no refusal criterion — no hint: {r.stdout}")
+
     if fails:
         print(f"✗ {len(fails)}/{total} loop edge-case tests failed:")
         for f in fails:

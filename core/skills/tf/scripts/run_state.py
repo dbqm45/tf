@@ -685,7 +685,8 @@ def cmd_verify(run_dir: Path, slice_id: str, files: str, command: str | None, ti
     print((r.stdout + r.stderr).rstrip("\n"))
     for line in (criterion_hints(project, run_dir, meta, files) + source_text_hints(project, files)
                  + route_hints(project, files) + example_hints(project, run_dir, meta, files)
-                 + sibling_list_hints(project, files) + ac_name_hints(project, files)):
+                 + sibling_list_hints(project, files) + ac_name_hints(project, files)
+                 + refusal_hints(project, run_dir, meta, files)):
         print(line)
     hint = None if warned or full else narrow_hint(slice_id, files, command or gate_related(project) or gate_command(project))
     if hint:
@@ -945,6 +946,76 @@ def example_hints(project: Path, run_dir: Path, meta: dict, files: str) -> list[
             hints.append(f"⚠ {src.group(0) if src else 'a domain example'} is marked breaks, and the test holds "
                          f"{', '.join(present)} but not {', '.join(missing)} — every value of the example goes into the "
                          "test, and the fix makes all of them pass (references/repo-knowledge.md)")
+    return hints
+
+
+# a criterion that refuses input: its outcome is a 4xx, a rejection or "nothing is stored"
+REFUSAL = re.compile(r"\b(?:4\d\d|reject\w*|refus\w*|invalid|not (?:saved|stored|accepted|created)|nothing is "
+                     r"(?:saved|stored|created)|odrzuc\w*|nieprawidłow\w*|nie (?:zapisuje|zapisano))\b", re.I)
+# a row of another class than the wrong value: empty (`""`, `''`) or no value of the type (null, None, nil, undefined)
+OTHER_CLASS = re.compile(r"""(?<![\w"'`])(?:""|'')(?![\w"'`])|\b(?:null|None|nil|undefined)\b""")
+CRITERION_LINE = re.compile(r"^\s*[-*]\s*(AC[-_ ]?\d+)\s*:\s*(.+)$", re.I | re.M)
+
+
+def refusal_criteria(spec: str) -> list[str]:
+    """The ids of the acceptance criteria whose outcome (the part after `then`) refuses input."""
+    section = spec.split("## Acceptance criteria", 1)[-1].split("\n## ", 1)[0] if "## Acceptance criteria" in spec else ""
+    ids = []
+    for m in CRITERION_LINE.finditer(section):
+        outcome = re.split(r"\bthen\b|\bwtedy\b", m.group(2), maxsplit=1, flags=re.I)[-1]
+        if REFUSAL.search(outcome):
+            ids.append(m.group(1).upper().replace("_", "-").replace(" ", "-"))
+    return ids
+
+
+def own_tests(rel: str, tracked: list[str]) -> list[str]:
+    """The tracked test files named after a code file (`src/store.js` → `test/store.test.js`, `tests/test_store.py`,
+    `store_test.go`, `StoreTest.java`)."""
+    stem = rel.rsplit("/", 1)[-1].split(".", 1)[0]
+    names = re.compile(rf"^(?:{re.escape(stem)}\.(?:test|spec)\.\w+|test_{re.escape(stem)}\.py|{re.escape(stem)}_test\.\w+|"
+                       rf"{re.escape(stem)}Tests?\.\w+)$", re.I)
+    return [t for t in tracked if t and TEST_FILE.search(t) and names.match(t.rsplit("/", 1)[-1])]
+
+
+def refusal_hints(project: Path, run_dir: Path, meta: dict, files: str) -> list[str]:
+    """A hint, not a gate: a spec criterion refuses input and (1) the slice's tests hold no row of another class than
+    the wrong value (no empty, no null), or (2) the rule changed in a module whose own test file is not among the slice's
+    files (2026-12-15 tf rerun 6: LOOP-005 r1 tested the refusal with "urgent" alone, through the API only, while the
+    fix sat in src/store.js and test/store.test.js stayed as it was — graded 7,3, the only weak run)."""
+    try:
+        spec = (run_report.docs_dir(run_dir, meta) / "spec.md").read_text(encoding="utf-8")
+    except OSError:
+        return []
+    ids = refusal_criteria(spec)
+    rels = [f.strip().replace("\\", "/") for f in files.split(",") if f.strip()]
+    tests = [r for r in rels if TEST_FILE.search(r)]
+    if not ids or not tests:
+        return []
+    text = ""
+    for rel in tests:
+        try:
+            text += (project / rel).read_text(encoding="utf-8", errors="replace") + "\n"
+        except OSError:
+            continue
+    hints = []
+    if not OTHER_CLASS.search(text):
+        hints.append(f"⚠ {', '.join(ids)} refuses input, and the slice's tests send no empty or null value — one "
+                     "parametrized test, a row per class of invalid input: the wrong value, a wrong type (a number, "
+                     "null), empty or blank, missing; then read back that nothing was stored (references/test-depth.md)")
+    code = [r for r in rels if r.endswith(CODE_EXT) and not TEST_FILE.search(r) and not CLIENT_DIR.search(r)
+            and in_head(project, r) and not any(ROUTE_FILE.match(s.split(".", 1)[0]) for s in r.split("/"))]
+    if code:   # a route is tested through its entry; the module beside it holds the rule
+        try:
+            tracked = subprocess.run(["git", "ls-files"], cwd=project, capture_output=True, text=True,
+                                     timeout=30).stdout.split("\n")
+        except (OSError, subprocess.SubprocessError):
+            tracked = []
+        for rel in code:
+            own = own_tests(rel, tracked)
+            if own and not any(o in rels for o in own):
+                hints.append(f"⚠ {', '.join(ids)} refuses input, the rule changed in {rel}, and {own[0]} tests that "
+                             "module but is not among the slice's files — add the refusal's rows there too, next to the "
+                             "entry's test (references/test-depth.md)")
     return hints
 
 

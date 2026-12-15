@@ -18,12 +18,7 @@ w stylu fabryki, bez kopiowania jego tekstów ani kodu.
 Źródło pozycji: `docs/evals/2026-12-15-powtorka-tf6.md` (9/9, ślepa ocena tf 8,2 wobec 7,6 Maistra;
 `LOOP-005` 8,4 wobec 8,8; 10,16 USD przy limicie 12 USD).
 
-1. **Test odrzucenia pokrywa klasy złych danych i warstwę poprawki** (`LOOP-005` r1: 7,3, jedyny wyraźnie słaby
-   przebieg). Kryterium „odrzuca X” sprawdzono jedną wartością („urgent”), bez pustej i bez wartości innego typu, i tylko
-   przez API, choć poprawka siedzi w `src/store.js`. Do zrobienia: podpowiedź w `run_state.py` (przy `verify`)
-   i akapit w `references/test-depth.md`. Gdy kryterium odrzuca dane, test ma obejmować każdą klasę złych danych
-   ze zgłoszenia. Gdy zmieniony plik nie jest kodem trasy, potrzebny jest też test tej warstwy. Wszystko w stylu
-   fabryki: TDD, scenariusz w `tf-task.json` i bramka.
+Brak otwartych pozycji; następny pomiar: siódma płatna powtórka tf (tylko za zgodą właściciela).
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
