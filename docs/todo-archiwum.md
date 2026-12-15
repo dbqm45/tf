@@ -4,6 +4,14 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **„Unchanged” nie przeczy przykładowi `breaks`** (2026-12-15, po czwartej powtórce tf): `LOOP-011` — specyfikacje
+  miały „zaokrąglanie dodatnich bez zmian” obok `docs/domena.md:9` (1,035 → 1,04) jako `breaks`; r0 wycofał poprawną
+  poprawkę po recenzji, r2 przepisał `docs/domena.md` pod kod. `spec_check` SPEC-016: punkt „Unchanged” o temacie
+  przykładu `breaks` (wspólny rdzeń pięciu liter z wpisem przykładu, bez słów pętli) blokuje specyfikację (SP-52–SP-54);
+  na specyfikacjach z powtórek 1–4 trafia tylko w punkty o zaokrąglaniu w `LOOP-011` — w trzeciej powtórce dokładnie
+  w dwa przebiegi, które oblały ukryty test. spec-reviewer: taka sprzeczność to błąd specyfikacji, zmiana dokumentacji
+  domeny pod kod → FAIL; `references/repo-knowledge.md` (T-56). Scenariusz `unchanged-nie-przeczy-przykladowi`.
+  Nie zmierzone na modelu.
 - [x] **Twardy limit kosztu w `stress.py`** (2026-12-15, po czwartej powtórce tf): `--max-total-usd` sprawdzał tylko
   start przebiegu według szacunku, a ostatni przebieg (4,81 USD przy szacunku ~2,4) wyprowadził kampanię na 13,74 USD
   przy limicie 12. Teraz każdy przebieg dostaje `--max-budget-usd` przycięty do reszty limitu i rezerwuje go (nie

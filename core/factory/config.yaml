@@ -231,6 +231,10 @@ shared_agents:
       "Unchanged" section: kept (evidence) or broken (file:line). Then the specification itself against the project's
       documented domain rules (`domain.md`, `docs/domena.md`, the domain docs the repo has): an "Unchanged" rule or a criterion
       that keeps code breaking a documented rule → `Spec vs domain: <rule> — <doc file:line>` and `Verdict: FAIL`.
+      An "Unchanged" item on the subject of a `## Domain examples` item marked breaks (`SPEC-016`: "rounding of
+      positive amounts unchanged" next to `1,035 → 1,04 — breaks`) is a spec error, not a code error: the example wins,
+      report `Spec vs domain` and FAIL — never ask the code to keep the old behaviour or revert the fix of the example.
+      A change that edits the domain docs to fit the code (a rule rewritten, an example removed or reworded) → FAIL.
       You do not judge style or things outside the specification.
       The result (≤ 20 lines): `Verdict: PASS` only when every criterion is met and no "Unchanged" rule
       is broken and the specification agrees with the domain docs; otherwise `Verdict: FAIL`. Then one line per criterion and per rule: `AC-1 — met —

@@ -258,6 +258,32 @@ def main() -> int:
         r = run(p, SCRIPT, "check", "PROJ-3")
         check(r.returncode == 1 and "SPEC-007" in r.stdout, f"SP-51: the listed examples are a template to fill: {r.stdout}")
 
+    # 2026-12-14 tf rerun 4: every LOOP-011 spec kept „Zaokrąglanie wartości dodatnich” in „Unchanged” next to
+    # docs/domena.md:9 (1,035 → 1,04) marked breaks; the review then reverted the correct fix
+    with tempfile.TemporaryDirectory() as t:
+        p = Path(t)
+        run(p, TASK, "start", "PROJ-4", "--title", "Korekta")
+        (p / "docs").mkdir(exist_ok=True)
+        (p / "docs" / "domena.md").write_text("# Domena\n\n- Zaokrąglenie do grosza: połówki od zera, 1,035 → 1,04.\n",
+                                              encoding="utf-8")
+        spec = p / CHANGES / "PROJ-4" / "spec.md"
+        breaks = ("\n## Domain examples\n\n- docs/domena.md:3 Zaokrąglenie do grosza: połówki od zera, 1,035 → 1,04 — "
+                  "breaks: `test/money.test.js` (1,03) → fix in AC-2\n")
+        spec.write_text(GOOD.replace("- Pierwsze 30 minut jest bezpłatne.",
+                                     "- Pierwsze 30 minut jest bezpłatne.\n- Zaokrąglanie wartości dodatnich.") + breaks,
+                        encoding="utf-8")
+        r = run(p, SCRIPT, "check", "PROJ-4")
+        check(r.returncode == 1 and "SPEC-016" in r.stdout and "docs/domena.md:3" in r.stdout,
+              f"SP-52: an „Unchanged” item on the subject of a broken domain example → SPEC-016: {r.stdout}")
+        spec.write_text(GOOD + breaks, encoding="utf-8")
+        r = run(p, SCRIPT, "check", "PROJ-4")
+        check(r.returncode == 0, f"SP-53: „Unchanged” on other subjects passes: {r.stdout}")
+        spec.write_text(GOOD.replace("- Pierwsze 30 minut jest bezpłatne.",
+                                     "- Pierwsze 30 minut jest bezpłatne.\n- Zaokrąglanie wartości dodatnich.")
+                        + breaks.replace("breaks:", "holds:").replace(" (1,03) → fix in AC-2", ""), encoding="utf-8")
+        r = run(p, SCRIPT, "check", "PROJ-4")
+        check(r.returncode == 0, f"SP-54: „Unchanged” on the subject of an example that holds passes: {r.stdout}")
+
     for f in fails:
         print(f"✗ {f}")
     print(f"{'✓' if not fails else '✗'} {total - len(fails)}/{total} task spec tests")

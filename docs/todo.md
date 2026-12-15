@@ -18,14 +18,10 @@ w stylu fabryki, bez kopiowania jego tekstów ani kodu.
 Źródło pozycji: `docs/evals/2026-12-14-powtorka-tf4.md` (po #570–#571 `LOOP-011` 1/3 i ślepa ocena 6,0 wobec 7,5
 Maistra; limit 12 USD przekroczony: 13,74 USD).
 
-1. **„Unchanged” nie przeczy przykładowi `breaks`**: `LOOP-011` — wszystkie trzy specyfikacje miały „zaokrąglanie
-   dodatnich bez zmian” obok `docs/domena.md:9` (1,035 → 1,04) jako `breaks`; r0 wycofał poprawną poprawkę po
-   recenzji, r2 przepisał `docs/domena.md` pod kod. `spec_check` odrzuca punkt „Unchanged” o temacie przykładu
-   `breaks`; spec-reviewer traktuje taką sprzeczność jako błąd specyfikacji; dokumentacji domeny nie zmienia się pod kod.
-2. **Uwaga z recenzji nie zmienia zachowania poza kryteriami**: `LOOP-011` r2 po recenzji bezpieczeństwa dodał
+1. **Uwaga z recenzji nie zmienia zachowania poza kryteriami**: `LOOP-011` r2 po recenzji bezpieczeństwa dodał
    ograniczenie spoza zgłoszenia (korekta tylko do faktury wysłanej albo zapłaconej) — taka uwaga idzie do
    `parked.md`, nie do kodu.
-3. **Czas `LOOP-011`**: 459–1299 s wobec 340–418 s w trzeciej powtórce — sprawdzić w profilu, skąd różnica.
+2. **Czas `LOOP-011`**: 459–1299 s wobec 340–418 s w trzeciej powtórce — sprawdzić w profilu, skąd różnica.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
