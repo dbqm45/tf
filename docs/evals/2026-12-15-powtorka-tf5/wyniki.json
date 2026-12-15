@@ -1,0 +1,89 @@
+{
+ "model": "sonnet",
+ "factory": "main 25.44.1 po #574, #576, #577 (f28c8409)",
+ "limit_usd": 12,
+ "total_usd": 9.45,
+ "runs": [
+  {
+   "ticket": "LOOP-004",
+   "repeat": 0,
+   "verdict": "PASS",
+   "hidden": "4/4",
+   "cost_usd": 0.63,
+   "wall_s": 144.4,
+   "turns": 49
+  },
+  {
+   "ticket": "LOOP-005",
+   "repeat": 0,
+   "verdict": "PASS",
+   "hidden": "2/2",
+   "cost_usd": 0.37,
+   "wall_s": 65.5,
+   "turns": 22
+  },
+  {
+   "ticket": "LOOP-011",
+   "repeat": 0,
+   "verdict": "PASS",
+   "hidden": "6/6",
+   "cost_usd": 2.0,
+   "wall_s": 374.5,
+   "turns": 108
+  },
+  {
+   "ticket": "LOOP-004",
+   "repeat": 1,
+   "verdict": "PASS",
+   "hidden": "4/4",
+   "cost_usd": 0.58,
+   "wall_s": 117.5,
+   "turns": 43
+  },
+  {
+   "ticket": "LOOP-005",
+   "repeat": 1,
+   "verdict": "PASS",
+   "hidden": "2/2",
+   "cost_usd": 0.35,
+   "wall_s": 62.3,
+   "turns": 22
+  },
+  {
+   "ticket": "LOOP-011",
+   "repeat": 1,
+   "verdict": "PASS",
+   "hidden": "6/6",
+   "cost_usd": 2.22,
+   "wall_s": 407.4,
+   "turns": 111
+  },
+  {
+   "ticket": "LOOP-004",
+   "repeat": 2,
+   "verdict": "PASS",
+   "hidden": "4/4",
+   "cost_usd": 0.66,
+   "wall_s": 146.8,
+   "turns": 47
+  },
+  {
+   "ticket": "LOOP-005",
+   "repeat": 2,
+   "verdict": "PASS",
+   "hidden": "2/2",
+   "cost_usd": 0.36,
+   "wall_s": 71.6,
+   "turns": 21
+  },
+  {
+   "ticket": "LOOP-011",
+   "repeat": 2,
+   "verdict": "PASS",
+   "hidden": "6/6",
+   "cost_usd": 2.28,
+   "wall_s": 407.4,
+   "turns": 123
+  }
+ ]
+}

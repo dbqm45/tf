@@ -15,10 +15,15 @@ Zasady (porządki 2026-12-12):
 Cel właściciela (2026-12-14): przy obecnej szybkości i niższych kosztach fabryka daje lepszą jakość niż Maister.
 Zasada właściciela: można inspirować się Maistrem (v3.1.0, MIT), gdy coś jest tego warte — własne rozwiązanie
 w stylu fabryki, bez kopiowania jego tekstów ani kodu.
-Źródło pozycji: `docs/evals/2026-12-14-powtorka-tf4.md` (po #570–#571 `LOOP-011` 1/3 i ślepa ocena 6,0 wobec 7,5
-Maistra; limit 12 USD przekroczony: 13,74 USD).
+Źródło pozycji: `docs/evals/2026-12-15-powtorka-tf5.md` (9/9, `LOOP-011` 3/3 i ślepa ocena 8,5 wobec 6,5 Maistra;
+`LOOP-005` 8,3 wobec 9,2; 9,45 USD przy limicie 12 USD).
 
-Brak otwartych pozycji; następny pomiar: piąta płatna powtórka tf (tylko za zgodą właściciela).
+1. **Identyfikator kryterium poza nazwą testu**: w `LOOP-005` i `LOOP-004` oceniający za każdym razem karzą przedrostki
+   `AC-1:` w nazwach testów jako żargon zgłoszenia. Test ma nieść `AC-n` w komentarzu (albo w tym, co repo już
+   stosuje), a nazwa testu opisuje zachowanie.
+2. **Test interfejsu, który tylko dopasowuje źródło**: w `LOOP-011` r0 i `LOOP-004` r1 test kryterium UI to regex po
+   tekście `app.js`, mimo `references/test-depth.md` (#567). Wskazówka przy `finish-slice`, gdy test kryterium UI czyta
+   plik klienta jako tekst zamiast go uruchomić.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
