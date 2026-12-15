@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests of pdi_api.py through inbox_sync.py, decision_cache.py and guardian_check.py: pdi as a service (DA4), a fake
-HTTP pdi."""
+"""Tests of pdi_api.py through inbox_sync.py, decision_cache.py, guardian_check.py and decision_hint.py: pdi as a
+service (DA4), a fake HTTP pdi."""
 import base64
 import json
 import os
@@ -28,7 +28,7 @@ DEC_TEXT = ('---\nrecord: "decision"\nid: "DEC-0007"\nstatement: "Kolejka w Post
 
 
 class FakePdi(BaseHTTPRequestHandler):
-    """GET /api/v1/inbox, /decisions/changes and /guardian/pending like pdi.read_api; `answer` picks a refusal."""
+    """GET /api/v1/inbox, /decisions/changes, /guardian/pending, POST /hints like pdi.read_api; `answer`: a refusal."""
     calls: list = []
     answer = "ok"
 
@@ -43,7 +43,14 @@ class FakePdi(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def do_POST(self) -> None:  # noqa: N802 — the suite issuer's token endpoint, for a tf login session
+    def do_POST(self) -> None:  # noqa: N802 — the suite issuer's token endpoint, for a tf login session; pdi hints
+        if self.path.startswith("/api/v1/hints"):
+            body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+            FakePdi.calls.append((self.path, body, self.headers.get("authorization")))
+            if self.headers.get("authorization") != f"Bearer {TOKEN}" or FakePdi.answer == "403":
+                return self._send(403, {"error": "You are not a member of acme."})
+            hint = {"ref": "DEC-0007", "state": "decided", "kind": "decision"}
+            return self._send(200, {"hints": [hint], "count": 1, "text": "pdi — decyzje: DEC-0007 Kolejka w Postgresie"})
         form = dict(urllib.parse.parse_qsl(self.rfile.read(int(self.headers["content-length"])).decode()))
         if form.get("refresh_token") != "login-refresh" or FakePdi.answer == "ended":
             return self._send(400, {"error": "invalid_grant", "error_description": "Offline session not active"})
@@ -82,8 +89,8 @@ class FakePdi(BaseHTTPRequestHandler):
         return self._send(404, {"error": "not found"})
 
 
-def run(hook: str, project: Path, env: dict) -> subprocess.CompletedProcess:
-    stdin = json.dumps({"hook_event_name": "SessionStart", "session_id": "s-1", "cwd": str(project)})
+def run(hook: str, project: Path, env: dict, stdin: str = "") -> subprocess.CompletedProcess:
+    stdin = stdin or json.dumps({"hook_event_name": "SessionStart", "session_id": "s-1", "cwd": str(project)})
     full = {"PATH": os.environ.get("PATH", ""), "HOME": str(project), "CLAUDE_PROJECT_DIR": str(project), **env}
     if not (HOOKS / "hook_errors.py").is_file():
         full["PYTHONPATH"] = str(ROOT / "core" / "hooks")   # source tree: the core hooks live apart from the mode's
@@ -216,6 +223,18 @@ def main() -> int:
             FakePdi.answer = "403"
             r = run("guardian_check.py", project, on)
             check(r.returncode == 0 and r.stdout == "" and TOKEN not in r.stderr, f"A-9: refused {r.stdout}")
+            FakePdi.answer = "ok"
+
+            # A-10: hints for a prompt (pdi P2) — POST with the prompt in the body, never in the URL; a refusal is quiet
+            prompt = {"hook_event_name": "UserPromptSubmit", "prompt": "Przenieśmy kolejkę zadań do Postgresa"}
+            r = run("decision_hint.py", project, on, json.dumps(prompt))
+            path, body, auth = FakePdi.calls[-1]
+            check(path == "/api/v1/hints" and auth == f"Bearer {TOKEN}" and body == {
+                "text": prompt["prompt"], "project": "sklep", "source": "hook"}, f"A-10: request {FakePdi.calls[-1]}")
+            check("DEC-0007" in r.stdout, f"A-10: lines {r.stdout}{r.stderr}")
+            FakePdi.answer = "403"
+            r = run("decision_hint.py", project, on, json.dumps(prompt))
+            check(r.returncode == 0 and r.stdout == "" and TOKEN not in r.stderr, f"A-10: refused {r.stdout}")
             FakePdi.answer = "ok"
     finally:
         server.shutdown()
