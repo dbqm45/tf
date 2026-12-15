@@ -413,7 +413,8 @@ def run_command(root: Path, command: str, timeout: float, extra_env: dict | None
         argv = [sys.executable, str(lock), "--", *argv]
     elif os.name == "nt" and argv and shutil.which(argv[0]):
         argv = [shutil.which(argv[0]), *argv[1:]]
-    group = os.name != "nt"   # its own process group: at the limit every child goes too (a server a test left open)
+    # its own process group: at the limit every child goes too (a server a test left open); POSIX only
+    group = os.name != "nt" and hasattr(os, "killpg") and hasattr(signal, "SIGKILL")
     try:
         proc = subprocess.Popen(argv, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                 encoding="utf-8", errors="replace", start_new_session=group,
