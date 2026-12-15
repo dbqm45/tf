@@ -256,6 +256,9 @@ def main() -> int:
           "contradiction a spec error and flags a change that edits the domain docs to fit the code (2026-12-14 rerun 4)")
     wt = ref("weight.md")
     td = ref("test-depth.md")
+    check("node:vm" in td and "no dependency" in td and "fetch" in td and "not parked" in td,
+          "T-60: a UI criterion's test runs the script with node:vm on a stub DOM and a fetch spy — no dependency, never "
+          "parked (2026-12-15 rerun 5: LOOP-011 r0 and LOOP-004 r1 parked it as 'needs jsdom')")
     check("in a comment" in body and "test name" in td and "comment" in td,
           "T-59: the criterion id goes in a comment above the test, the name says the behaviour (2026-12-15 rerun 5: "
           "graders mark `AC-1:` names as ticket jargon)")

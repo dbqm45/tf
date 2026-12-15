@@ -25,6 +25,13 @@ through HTTP only (`docs/evals/2026-12-14-powtorka-tf.md`).
   what it sends (the request's method, path and body) or what it shows. A test that reads the script's **source text**
   and looks for a string or a regex proves the text is there, not that the button works — `verify` warns about it.
 - Reading the source to run it (Node's `vm`, the runner's import) is fine: the check is on the behaviour.
+- **It needs no dependency** (no jsdom): `node:vm` runs the page script in a context you build — a stub `document`
+  whose `getElementById`/`querySelector` return plain objects (`innerHTML`, `value`, an `addEventListener` that keeps
+  the handler) and a `fetch` spy that records `(url, options)` and resolves a canned response. Call the kept handler
+  (the click, the change), await, then assert the recorded method, path and body, or the stub's `innerHTML`.
+  A sketch: `const calls = []; const ctx = { document: stub, fetch: async (u, o) => (calls.push([u, o]), { ok: true,
+  json: async () => ({}) }) }; vm.runInNewContext(src, ctx); await handlers.click(); assert.deepEqual(calls[0][1].method, "POST")`.
+- It is the criterion's own test, so it is not parked: `parked.md` is for what the criteria do not name.
 
 ## The criterion id and the test name
 - The id goes in a comment above the test (`// AC-1`, `# AC-1`); the test name says the behaviour in the repo's words
