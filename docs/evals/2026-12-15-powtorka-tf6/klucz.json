@@ -1,0 +1,20 @@
+{
+ "T1": {
+  "A": "tf-r2",
+  "B": "maister",
+  "C": "tf-r0",
+  "D": "tf-r1"
+ },
+ "T2": {
+  "A": "tf-r0",
+  "B": "maister",
+  "C": "tf-r2",
+  "D": "tf-r1"
+ },
+ "T3": {
+  "A": "maister",
+  "B": "tf-r0",
+  "C": "tf-r1",
+  "D": "tf-r2"
+ }
+}
