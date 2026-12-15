@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.48.0] — 2026-12-15
+### Added
+- **mode-pdi:** send the agents' audit records to pdi (AN15) (#583)
+
 ## [25.47.0] — 2026-12-15
 ### Added
 - **loop:** verify warns about a thin refusal test and an untested layer (#582)
