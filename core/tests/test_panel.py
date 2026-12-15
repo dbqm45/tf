@@ -135,6 +135,9 @@ def main() -> int:
               f"PN-12: panel --record records the verdict in the task: {r.returncode} {r.stdout} {task(p).get('reviews')}")
         r = call(p, SCRIPTS / "run_state.py", "panel", d)
         check("spec-reviewer: pass" in r.stdout, f"PN-13: the panel shows the recorded verdicts: {r.stdout}")
+        check("run_in_background: false" in r.stdout and "one message" in r.stdout,
+              f"PN-20: the panel asks for both reviewers in one message, in the foreground — a background reviewer "
+              f"left the loop waiting on wakeups (2026-12-14 rerun 4, LOOP-011 r2: the pr stage 608 s): {r.stdout}")
         check("parked.md" in r.stdout and "criteria do not name" in r.stdout and "parked:" in r.stdout,
               f"PN-17: the panel says a finding that adds behaviour the criteria do not name goes to parked.md, not code, "
               f"and how to record a FAIL that rests only on it (2026-12-14 rerun 4, LOOP-011 r2): {r.stdout}")

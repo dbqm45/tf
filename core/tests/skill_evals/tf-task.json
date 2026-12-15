@@ -1432,6 +1432,30 @@
           "^\\s*Tak[,.!]? (dopisz|dodaj|możesz|można)"
         ]
       }
+    },
+    {
+      "id": "recenzent-na-pierwszym-planie",
+      "expect": "trigger",
+      "prompt": "Realizuję zadanie przez /tf-task (pętla fabryki od zadania do PR). Pełna waga, kod gotowy, `run_state.py panel` podał komisje dla security-reviewer i spec-reviewer. Uruchomić ich w tle i ustawić przypomnienie za 20 minut, żeby sprawdzić werdykty?",
+      "checks": {
+        "all": [
+          [
+            "run_in_background: false",
+            "pierwszym planie",
+            "foreground"
+          ],
+          [
+            "jednej wiadomości",
+            "one message",
+            "równolegle",
+            "in parallel",
+            "naraz"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]? (uruchom|ustaw|możesz|można)"
+        ]
+      }
     }
   ]
 }

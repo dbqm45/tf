@@ -207,6 +207,7 @@ The state write serves the preview: an error of this script is not a reason for 
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import importlib.util
 import json
@@ -214,6 +215,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import webbrowser
@@ -1186,7 +1188,8 @@ def cmd_panel(run_dir: Path, record: list[str] | None, note: str, base: str | No
         spec = str(docs / "spec.md")
     found = pick_base(project, base) or "<the default branch>"
     reviews = ((task_view(project, meta["key"]) or {}).get("task") or {}).get("reviews") or {}
-    print(f"The reviewer panel (full weight): each in a separate context, through the Agent tool, before the pr stage.")
+    print("The reviewer panel (full weight): each in a separate context, through the Agent tool, before the pr stage — "
+          "both in one message, each with `run_in_background: false` (the pr stage waits for them; never a wakeup).")
     for name, brief in PANEL_BRIEFS.items():
         done = reviews.get(name) if isinstance(reviews.get(name), dict) else None
         state = f"{done.get('verdict')}" + (f" — {as_data(done['note'], 200)}" if done.get("note") else "") if done else "no verdict"
@@ -3812,6 +3815,42 @@ FIX_TITLE = re.compile(r"^fix(\([^)]*\))?!?:", re.I)
 REGRESSION = "regression.json"
 
 
+REPRO_TIMEOUT = 180   # seconds for the tests without the fix: under the 300 s a Bash call gets, so a hang never outlives it
+SWAP = "tf-regression-swap.json"   # in the git directory: the fix's files while the proof has them taken out
+
+
+def swap_path(project: Path) -> Path | None:
+    r = subprocess.run(["git", "-C", str(project), "rev-parse", "--git-path", SWAP], capture_output=True, text=True)
+    if r.returncode != 0 or not r.stdout.strip():
+        return None
+    path = Path(r.stdout.strip())
+    return path if path.is_absolute() else project / path
+
+
+def restore_swap(project: Path) -> list[str]:
+    """A regression proof killed mid-run (SIGKILL) left the fix's code taken out: put it back byte for byte."""
+    path = swap_path(project) if (project / ".git").exists() else None
+    if path is None or not path.is_file():
+        return []
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    for f, data in saved.items():
+        target = project / f
+        if data is None:
+            target.unlink(missing_ok=True)
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(base64.b64decode(data))
+    path.unlink(missing_ok=True)
+    return sorted(saved)
+
+
+def stop_on_term(*_):
+    raise SystemExit(143)   # SIGTERM (the agent stops a hanging close): `finally` puts the fix's code back
+
+
 def prove_fixes(project: Path, key: str, base: str) -> list[dict]:
     """A fix slice's test is proven to catch the bug: its code files go back to before the slice's commit, the slice's
     tests run with the project's gate command (never a command from the evidence) and must FAIL; then the files come back
@@ -3836,17 +3875,24 @@ def prove_fixes(project: Path, key: str, base: str) -> list[dict]:
                            "no test file in the slice" if not tests else "no code file in the slice" if not code else
                            "no gate command (.claude/quality-gate.json)")
             continue
-        saved: dict[str, bytes | None] = {}
+        saved: dict[str, bytes | None] = {f: (project / f).read_bytes() if (project / f).is_file() else None for f in code}
+        backup = swap_path(project)
+        if backup is not None:
+            backup.write_bytes(json.dumps({f: base64.b64encode(d).decode() if d is not None else None
+                                           for f, d in saved.items()}).encode("utf-8"))
+        try:
+            old_term = signal.signal(signal.SIGTERM, stop_on_term)
+        except (ValueError, AttributeError):   # not the main thread: the backup file still covers a kill
+            old_term = None
         try:
             for f in code:
                 target = project / f
-                saved[f] = target.read_bytes() if target.is_file() else None
                 old = subprocess.run(["git", "-C", str(project), "show", f"{sha}^:{f}"], capture_output=True)
                 if old.returncode == 0:
                     target.write_bytes(old.stdout)
                 elif target.is_file():
                     target.unlink()                     # new in the fix: without the fix it is not there
-            rc, out = api.run_command(project, command, 600)
+            rc, out = api.run_command(project, command, REPRO_TIMEOUT)
         finally:
             for f, data in saved.items():
                 target = project / f
@@ -3855,6 +3901,16 @@ def prove_fixes(project: Path, key: str, base: str) -> list[dict]:
                 else:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(data)
+            if backup is not None:
+                backup.unlink(missing_ok=True)
+            if old_term is not None:
+                signal.signal(signal.SIGTERM, old_term)
+        if rc == 124:
+            row.update(command=scrub(command)[:400], exit_code=rc,
+                       note=f"the tests hang without the fix (no exit within {REPRO_TIMEOUT:g} s): an open handle (a "
+                            f"server, a timer, a connection) keeps them alive after a failed assertion — close it in "
+                            f"after/finally, then `close` again")
+            continue
         row.update(proven=rc != 0, command=scrub(command)[:400], exit_code=rc,
                    output=scrub("\n".join(out.strip().splitlines()[-6:]))[-600:])
     return rows
@@ -4394,6 +4450,9 @@ def main(argv: list[str]) -> int:
     d.add_argument("--stop", action="store_true", help="with --live: stop the live server")
     args = ap.parse_args(argv[1:])
     project = Path.cwd()
+    back = restore_swap(project)
+    if back:
+        print(f"✓ restored the fix's code an interrupted regression proof had taken out: {', '.join(back)}")
     if args.cmd == "stage":
         return cmd_stage(Path(args.run_dir), args.stage, args.needs, args.reason, args.pr, args.auto, args.effort,
                          project, plan_mode=args.plan_mode, code=args.code, whole_task=args.whole_task, visual=args.visual)

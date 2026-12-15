@@ -115,6 +115,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -412,16 +413,43 @@ def run_command(root: Path, command: str, timeout: float, extra_env: dict | None
         argv = [sys.executable, str(lock), "--", *argv]
     elif os.name == "nt" and argv and shutil.which(argv[0]):
         argv = [shutil.which(argv[0]), *argv[1:]]
+    # its own process group: at the limit every child goes too (a server a test left open); POSIX only
+    group = os.name != "nt" and hasattr(os, "killpg") and hasattr(signal, "SIGKILL")
     try:
-        r = subprocess.run(argv, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           timeout=timeout, env={**os.environ, "CLAUDE_PROJECT_DIR": str(root), "TF_TEST_LOCK_FULL": "1",
-                                                 **(extra_env or {})})
-    except subprocess.TimeoutExpired as e:
-        out = e.stdout if isinstance(e.stdout, str) else (e.stdout or b"").decode("utf-8", "replace")
-        return 124, f"przekroczony limit czasu {timeout:g} s\n{out}"
+        proc = subprocess.Popen(argv, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace", start_new_session=group,
+                                env={**os.environ, "CLAUDE_PROJECT_DIR": str(root), "TF_TEST_LOCK_FULL": "1",
+                                     **(extra_env or {})})
     except OSError as e:
         return 127, str(e)
-    return r.returncode, r.stdout + r.stderr
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill_group(proc, group)
+        try:
+            out, err = proc.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            out, err = "", ""
+        return 124, (f"przekroczony limit czasu {timeout:g} s — the command did not finish: an open handle (a server, a "
+                     f"timer, a connection a test never closed) keeps it or a child alive; close it in after/finally\n"
+                     f"{out}{err}")
+    except BaseException:
+        kill_group(proc, group)   # SIGTERM or Ctrl-C while waiting: no orphaned test process
+        raise
+    if group:
+        kill_group(proc, group)   # children left behind after the command ended
+    return proc.returncode, out + err
+
+
+def kill_group(proc: subprocess.Popen, group: bool) -> None:
+    """Kills the command and, with its own process group, everything it started."""
+    try:
+        if group:
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:
+            proc.kill()
+    except (ProcessLookupError, PermissionError, OSError):
+        pass
 
 
 RELATED_MAX = 200   # more slice files than this: the full command (as in the quality_gate.py hook)
