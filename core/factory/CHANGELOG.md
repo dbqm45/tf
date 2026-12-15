@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.45.0] — 2026-12-15
+### Added
+- **loop:** the criterion id goes in a comment, the test name says the behaviour (#579)
+
 ## [25.44.1] — 2026-12-15
 ### Fixed
 - **loop:** a hanging regression proof no longer leaves the fix out (#577)
