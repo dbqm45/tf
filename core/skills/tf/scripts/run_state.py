@@ -1194,6 +1194,10 @@ def cmd_panel(run_dir: Path, record: list[str] | None, note: str, base: str | No
               f"--record {name} pass|fail --note \"<the most important finding>\"")
     print(profile_line(project) + " (give it to each reviewer)")
     print("Verdict FAIL → a fix in a new commit, then the review again (the verdict concerns a commit).")
+    print("A finding that adds behaviour the criteria do not name (a status rule, a new restriction, a business rule) is not "
+          "a fix: it goes to parked.md as a question for the human and the code stays; a FAIL that rests only on such a "
+          "finding → `--record <reviewer> pass --note \"parked: <the finding>\"`. Code changes only for a missed criterion, "
+          "a broken \"Unchanged\" rule or a real attack. Reviewers disagree → the spec wins.")
     return 0
 
 

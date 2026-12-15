@@ -80,7 +80,12 @@ mid-run only with the human's OK.
    `security-reviewer` (the diff's security) and `spec-reviewer` (every `AC-n` criterion and every "Unchanged" rule
    from `spec.md`, with file:line evidence) — each in a separate context, through the Agent tool. You record the verdict:
    `run_state.py panel <katalog> --record <recenzent> pass|fail --note "<najważniejsze ustalenie>"`. The `pr` stage passes
-   only with a `pass` from both for the current commit; after a fix in a new commit the review starts again. `architect` — when the plan
+   only with a `pass` from both for the current commit; after a fix in a new commit the review starts again. **A finding is
+   not an order:** one that adds behaviour the criteria do not name (a status rule, a new restriction, a business rule
+   "from the domain docs") goes to `parked.md` as a question for the human and the code stays; a FAIL that rests only on
+   it → `--record <recenzent> pass --note "parked: <ustalenie>"`. Code changes only for a missed criterion, a broken
+   "Unchanged" rule or a real attack. When reviewers disagree (scope-reviewer: "a rule the criteria don't name",
+   security-reviewer: "add it"), the spec wins. `architect` — when the plan
    contains a decision that is hard to reverse (a data migration, a contract change).
 
 ## The mode proposal

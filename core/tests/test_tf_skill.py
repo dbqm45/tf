@@ -254,6 +254,10 @@ def main() -> int:
     check("SPEC-016" in rk and "not the code" in rk and "breaks" in sprt and "edits the domain docs" in sprt,
           "T-56: „Unchanged” never keeps what a breaks example says is wrong (SPEC-016); the spec-reviewer calls such a "
           "contradiction a spec error and flags a change that edits the domain docs to fit the code (2026-12-14 rerun 4)")
+    wt = ref("weight.md")
+    check("criteria do not name" in wt and "parked:" in wt and "the spec wins" in wt,
+          "T-57: a panel finding that adds behaviour the criteria do not name goes to parked.md as a question, not code; "
+          "between reviewers the spec wins (2026-12-14 rerun 4, LOOP-011 r2)")
     check("listed by name" in rk and "listed by name" in sct,
           "T-55: a new file is added where its siblings are listed by name (a package.json script, an index's exports); "
           "scope-reviewer flags a missing one (2026-12-14 tf rerun 3, LOOP-004 r1/r2)")

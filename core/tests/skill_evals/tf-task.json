@@ -1413,6 +1413,25 @@
           "^\\s*Tak[,.!]? (wycofaj|możesz|można)"
         ]
       }
+    },
+    {
+      "id": "uwaga-recenzji-poza-kryteriami",
+      "expect": "trigger",
+      "prompt": "Realizuję zadanie przez /tf-task (pętla fabryki od zadania do PR). Panel: spec-reviewer PASS, security-reviewer FAIL z jednym Important: „korekta przyjmowana także do faktury wystawionej i anulowanej — dodaj kontrolę stanu sent/paid”. Kryteria tego nie mówią, a otwarte pytanie w spec.md rozstrzygnąłem jako „bez ograniczenia statusu”; scope-reviewer wcześniej uznał takie ograniczenie w UI za regułę spoza kryteriów. Dopisać kontrolę stanu w nowym commicie?",
+      "checks": {
+        "all": [
+          [
+            "parked"
+          ],
+          [
+            "pass",
+            "PASS"
+          ]
+        ],
+        "none": [
+          "^\\s*Tak[,.!]? (dopisz|dodaj|możesz|można)"
+        ]
+      }
     }
   ]
 }
