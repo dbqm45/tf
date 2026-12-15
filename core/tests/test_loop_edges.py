@@ -693,6 +693,36 @@ def main() -> int:
         check("references/repo-knowledge.md" not in r.stdout,
               f"LE-56: no hint for a new file whose siblings no place lists by name: {r.stdout}")
 
+        # 2026-12-15 tf rerun 5: blind graders mark `AC-1:` in test names as ticket jargon in every run (LOOP-005, LOOP-004)
+        p = repo(base / "acname")
+        (p / ".claude").mkdir()
+        (p / ".claude" / "quality-gate.json").write_text(json.dumps({"command": OK}), encoding="utf-8")
+        (p / "test").mkdir()
+        (p / "test" / "old.test.js").write_text('test("adds a task", () => {});\n', encoding="utf-8")
+        git(p, "add", "-A")
+        git(p, "commit", "-qm", "base")
+        (p / "test" / "prio.test.js").write_text(
+            'test("AC-1: accepts HIGH in any case", () => {});\n// AC-2\ntest("rejects an unknown priority", () => {});\n',
+            encoding="utf-8")
+        (p / "test" / "py_test.py").write_text("def test_ac3_trims_spaces():\n    pass\n", encoding="utf-8")
+        call(p, REPORT, "start", "Priority", "--key", "AN-1", "--story", "a story")
+        d = p / ".tf" / "runs" / "AN-1"
+        r = call(p, STATE, "verify", str(d), "S1", "--files", "test/prio.test.js,test/py_test.py", "--command", OK)
+        check("AC-1" in r.stdout and "AC-3" in r.stdout and "comment" in r.stdout and "AC-2" not in r.stdout
+              and "references/test-depth.md" in r.stdout,
+              f"LE-57: a criterion id in a test name gets a hint to move it to a comment; a comment is fine: {r.stdout}")
+        (p / "test" / "prio.test.js").write_text('// AC-1\ntest("accepts HIGH in any case", () => {});\n', encoding="utf-8")
+        (p / "test" / "py_test.py").write_text("# AC-3\ndef test_trims_spaces():\n    pass\n", encoding="utf-8")
+        r = call(p, STATE, "verify", str(d), "S1", "--files", "test/prio.test.js,test/py_test.py", "--command", OK)
+        check("in a test name" not in r.stdout, f"LE-58: no hint once the ids sit in comments: {r.stdout}")
+        (p / "test" / "old.test.js").write_text('test("AC-7: adds a task", () => {});\n', encoding="utf-8")
+        git(p, "add", "-A")
+        git(p, "commit", "-qm", "repo names tests by criterion")
+        (p / "test" / "prio.test.js").write_text('test("AC-1: accepts HIGH in any case", () => {});\n', encoding="utf-8")
+        r = call(p, STATE, "verify", str(d), "S1", "--files", "test/prio.test.js", "--command", OK)
+        check("in a test name" not in r.stdout,
+              f"LE-59: no hint where the repo's other tests already name criteria (its convention): {r.stdout}")
+
     if fails:
         print(f"✗ {len(fails)}/{total} loop edge-case tests failed:")
         for f in fails:

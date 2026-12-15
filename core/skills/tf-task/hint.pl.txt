@@ -102,7 +102,7 @@ Stan: `run_state.py step <katalog> S<n> R<k> <etap> <stan>` — etapy `test`, `c
 `run`, `pass`, `fail`; wołasz przy starcie etapu i przy wyniku. **R<k>** to runda: po nieudanej bramce wracasz na
 początek pętli z kolejną (najwyżej dwie; trzeciej skrypt odmówi), np. `… S2 R1 verify fail`, potem `… S2 R2 code run`.
 1. **Test czerwony** z kryteriów kawałka, tylko przypadki z kryteriów (TDD; hook `tdd_guard` pilnuje kolejności).
-   Od pierwszej wersji test nosi identyfikator kryterium w nazwie albo komentarzu (`test_ac1_…`, `# AC-1`) —
+   Od pierwszej wersji test nosi identyfikator kryterium w komentarzu nad testem (`# AC-1`), a nazwa mówi o zachowaniu —
    z niego powstaje ślad kryterium; dopisywanie po fakcie to dodatkowy commit.
 2. **Najmniejszy kod**, który go zazieleni, we własnym kontekście (cache). Mechaniczną zmianę w 1–2 plikach
    z gotową specyfikacją zlecasz `quick-fixer`.

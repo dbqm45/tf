@@ -4,6 +4,13 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Identyfikator kryterium poza nazwą testu** (2026-12-15, po piątej powtórce tf): w `LOOP-005` i `LOOP-004`
+  ślepi oceniający za każdym razem karali przedrostki `AC-1:` w nazwach testów jako żargon zgłoszenia. Teraz `AC-n`
+  idzie do komentarza nad testem, a nazwa mówi o zachowaniu (SKILL.md, `references/test-depth.md`, T-59, T-44
+  zaktualizowany). `verify`/`finish-slice` ostrzega o `AC-n` w nazwie testu (`test("AC-1: …")`, `def test_ac1_…`,
+  `func TestAC1`), chyba że inne testy repo już tak nazywają kryteria (LE-57–LE-59). Ślad kryteriów
+  (`trace_check.py`) znajdował identyfikator w komentarzu już wcześniej. Scenariusz `id-kryterium-w-komentarzu`.
+  Nie zmierzone na modelu.
 - [x] **Czas `LOOP-011`** (2026-12-15, po czwartej powtórce tf): 459–1299 s wobec 340–418 s. Profil: r0 w normie
   (463 s); r1 — `run_state.py close` 605 s w trzech wywołaniach: dowód regresji uruchamiał testy bez poprawki, test
   zostawiał otwarty serwer po nieudanej asercji, więc proces wisiał (limit 600 s > 300 s wywołania Bash), a przerwanie

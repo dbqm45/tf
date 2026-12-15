@@ -685,7 +685,7 @@ def cmd_verify(run_dir: Path, slice_id: str, files: str, command: str | None, ti
     print((r.stdout + r.stderr).rstrip("\n"))
     for line in (criterion_hints(project, run_dir, meta, files) + source_text_hints(project, files)
                  + route_hints(project, files) + example_hints(project, run_dir, meta, files)
-                 + sibling_list_hints(project, files)):
+                 + sibling_list_hints(project, files) + ac_name_hints(project, files)):
         print(line)
     hint = None if warned or full else narrow_hint(slice_id, files, command or gate_related(project) or gate_command(project))
     if hint:
@@ -755,6 +755,43 @@ def source_text_hints(project: Path, files: str) -> list[str]:
     return [f"⚠ a test reads the source text of code without running it: {', '.join(hits)} — a regex over the source "
             "proves the text, not the behaviour; run it (click the control, check the request or the DOM) "
             "(references/test-depth.md)"]
+
+
+# a criterion id in a test's name: test("AC-1: …"), it('AC-2 …'), def test_ac3_…, func TestAC4…
+AC_IN_NAME = re.compile(r"""\b(?:test|it|describe|context|specify)\s*\(\s*["'`][^"'`\n]*?\b(AC[-_ ]?\d+)\b"""
+                        r"|\bdef\s+test_(?:\w*?_)?(ac_?\d+)(?![0-9a-z])|\bfunc\s+Test_?(AC_?\d+)", re.I)
+
+
+def ac_names(text: str) -> list[str]:
+    return [f"AC-{re.sub(r'[^0-9]', '', next(g for g in m.groups() if g))}" for m in AC_IN_NAME.finditer(text)]
+
+
+def ac_name_hints(project: Path, files: str) -> list[str]:
+    """A hint, not a gate: a slice's test carries the criterion id in its name (`test("AC-1: …")`). The trace finds the
+    id in a comment as well, and blind graders mark such names as ticket jargon (2026-12-15 tf rerun 5, LOOP-005 and
+    LOOP-004 in every run). Silent where the repo's other tests already name criteria — that is its convention."""
+    rels = [f.strip().replace("\\", "/") for f in files.split(",") if f.strip() and TEST_FILE.search(f.strip())]
+    found = []
+    for rel in rels:
+        try:
+            ids = ac_names((project / rel).read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+        found += [i for i in ids if i not in found]
+    if not found:
+        return []
+    try:
+        tracked = subprocess.run(["git", "ls-files"], cwd=project, capture_output=True, text=True, timeout=30).stdout.split("\n")
+    except (OSError, subprocess.SubprocessError):
+        tracked = []
+    for other in (t for t in tracked if t and TEST_FILE.search(t) and t not in rels):
+        try:
+            if ac_names((project / other).read_text(encoding="utf-8", errors="replace")):
+                return []
+        except OSError:
+            continue
+    return [f"⚠ a criterion id in a test name: {', '.join(found)} — put it in a comment above the test (`// AC-1`), "
+            "the name says the behaviour; the trace finds the comment (references/test-depth.md)"]
 
 
 ROUTE_FILE = re.compile(r"^(?:routes?|router|handlers?|controllers?|endpoints?|views?)$", re.I)
@@ -928,7 +965,7 @@ def criterion_hints(project: Path, run_dir: Path, meta: dict, files: str) -> lis
         if not CRITERION.search(text):
             bare.append(rel)
     if bare:
-        return [f"⚠ a test without a criterion identifier: {', '.join(bare)} — add AC-n to the test's name or comment "
+        return [f"⚠ a test without a criterion identifier: {', '.join(bare)} — add AC-n in a comment above the test "
                 "now, before the slice's commit (and repeat verify); adding it later is a separate commit"]
     return []
 

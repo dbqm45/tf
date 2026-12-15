@@ -223,8 +223,8 @@ def main() -> int:
           "T-43: the spec stage checks 'Unchanged' and the criteria against the project's domain docs; a documented rule the "
           "code breaks is a bug to fix (or a question), not 'Unchanged'")
     first = next((ln for ln in loop.splitlines() if "criterion's id" in ln), "")
-    check("naming" in first and "test_ac1_" not in first,
-          f"T-44: the criterion id follows the repo's test naming (name or comment), not a fixed `test_ac1_…`: {first}")
+    check("comment" in first and "test_ac1_" not in first,
+          f"T-44: the criterion id sits in a comment by the test (T-59), not a fixed `test_ac1_…` name: {first}")
     sr = next(iter(agents.rglob("spec-reviewer.md")), None)
     srt = sr.read_text(encoding="utf-8") if sr else ""
     check("domain" in srt and "Unchanged" in srt,
@@ -255,6 +255,10 @@ def main() -> int:
           "T-56: „Unchanged” never keeps what a breaks example says is wrong (SPEC-016); the spec-reviewer calls such a "
           "contradiction a spec error and flags a change that edits the domain docs to fit the code (2026-12-14 rerun 4)")
     wt = ref("weight.md")
+    td = ref("test-depth.md")
+    check("in a comment" in body and "test name" in td and "comment" in td,
+          "T-59: the criterion id goes in a comment above the test, the name says the behaviour (2026-12-15 rerun 5: "
+          "graders mark `AC-1:` names as ticket jargon)")
     check("run_in_background: false" in body,
           "T-58: a reviewer the loop waits for runs in the foreground, never a wakeup (2026-12-14 rerun 4, LOOP-011 r2)")
     check("criteria do not name" in wt and "parked:" in wt and "the spec wins" in wt,

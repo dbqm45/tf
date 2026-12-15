@@ -26,6 +26,11 @@ through HTTP only (`docs/evals/2026-12-14-powtorka-tf.md`).
   and looks for a string or a regex proves the text is there, not that the button works — `verify` warns about it.
 - Reading the source to run it (Node's `vm`, the runner's import) is fine: the check is on the behaviour.
 
+## The criterion id and the test name
+- The id goes in a comment above the test (`// AC-1`, `# AC-1`); the test name says the behaviour in the repo's words
+  ("accepts a priority in any case"). The trace finds the id in the comment. An `AC-1:` prefix in the name reads as
+  ticket jargon to a reviewer — use it only where the repo's tests already name criteria that way. `verify` warns.
+
 ## What it is not
 - Not every edge case: cases the criteria do not name go to `parked.md` (KISS).
 - Not a test per class: one parametrized test per criterion, the classes as its rows.
