@@ -153,6 +153,11 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 - [x] **`tools/stress`: trzy usterki z przebiegów `LOOP-011`** (2026-12-13): blokada budowy szablonu przy
   `--concurrency` (S-10), zatrzymanie `stress.py` (SIGTERM, SIGINT, wyjście) zatrzymuje uruchomione sesje `claude`
   (S-11), `rescore` ocenia też warianty `ID~…` (S-12).
+- [x] **Test odrzucenia: klasy złych danych i warstwa poprawki** (2026-12-15, źródło: szósta powtórka, `LOOP-005`
+  r1 z oceną 7,3). `verify` ostrzega w dwóch sytuacjach. Pierwsza: kryterium odrzuca dane, a testy plastra nie mają
+  wiersza z pustą wartością ani z null. Druga: reguła zmieniła się w module, którego własny plik testów
+  (`src/store.js` → `test/store.test.js`) nie jest w plastrze. Pliki tras są wyłączone. Na danych szóstej powtórki
+  podpowiedź odpala tylko w `LOOP-005` r1. Testy LE-63–66 i T-61, scenariusz `odrzucenie-klasy-i-warstwa`.
 
 ## Przepisanie historii repo i usunięcie atrybucji — zapisane 2026-11-20
 Prośba człowieka (2026-11-20). Pliki repo są już czyste (bez nazw kursu, szkolenia i przepisanych materiałów),
