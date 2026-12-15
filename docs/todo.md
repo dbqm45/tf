@@ -18,7 +18,7 @@ w stylu fabryki, bez kopiowania jego tekstów ani kodu.
 Źródło pozycji: `docs/evals/2026-12-14-powtorka-tf4.md` (po #570–#571 `LOOP-011` 1/3 i ślepa ocena 6,0 wobec 7,5
 Maistra; limit 12 USD przekroczony: 13,74 USD).
 
-1. **Czas `LOOP-011`**: 459–1299 s wobec 340–418 s w trzeciej powtórce — sprawdzić w profilu, skąd różnica.
+Brak otwartych pozycji; następny pomiar: piąta płatna powtórka tf (tylko za zgodą właściciela).
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 

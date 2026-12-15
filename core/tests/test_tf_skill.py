@@ -255,6 +255,8 @@ def main() -> int:
           "T-56: „Unchanged” never keeps what a breaks example says is wrong (SPEC-016); the spec-reviewer calls such a "
           "contradiction a spec error and flags a change that edits the domain docs to fit the code (2026-12-14 rerun 4)")
     wt = ref("weight.md")
+    check("run_in_background: false" in body,
+          "T-58: a reviewer the loop waits for runs in the foreground, never a wakeup (2026-12-14 rerun 4, LOOP-011 r2)")
     check("criteria do not name" in wt and "parked:" in wt and "the spec wins" in wt,
           "T-57: a panel finding that adds behaviour the criteria do not name goes to parked.md as a question, not code; "
           "between reviewers the spec wins (2026-12-14 rerun 4, LOOP-011 r2)")

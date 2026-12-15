@@ -4,6 +4,16 @@ Odhaczone pozycje są zrobione (`- [x]`). Źródła faktów: dokumentacja code.c
 2026-10-20.
 
 ## Sesja pomiarowa z budżetem — 2026-12-13
+- [x] **Czas `LOOP-011`** (2026-12-15, po czwartej powtórce tf): 459–1299 s wobec 340–418 s. Profil: r0 w normie
+  (463 s); r1 — `run_state.py close` 605 s w trzech wywołaniach: dowód regresji uruchamiał testy bez poprawki, test
+  zostawiał otwarty serwer po nieudanej asercji, więc proces wisiał (limit 600 s > 300 s wywołania Bash), a przerwanie
+  zostawiło w drzewie kod bez poprawki (`money.js` z błędem); r2 — faza pr 608 s: recenzenci w tle i czekanie przez
+  `ScheduleWakeup` (300 i 1200 s). Teraz `task_state.run_command` uruchamia polecenie we własnej grupie procesów
+  i na limicie zabija całą grupę z podpowiedzią o otwartym uchwycie (RP-9); dowód regresji ma limit 180 s, test, który
+  wisi bez poprawki, nie liczy się jako dowód (RP-6), a kod poprawki wraca po SIGTERM i — z kopii w katalogu git — po
+  SIGKILL przy następnym wywołaniu `run_state.py` (RP-7, RP-8). Panel i SKILL.md: recenzent, na którego pętla czeka,
+  z `run_in_background: false`, oba w jednej wiadomości, bez budzika (PN-20, T-58). Scenariusz
+  `recenzent-na-pierwszym-planie`. Nie zmierzone na modelu.
 - [x] **Uwaga z recenzji nie zmienia zachowania poza kryteriami** (2026-12-15, po czwartej powtórce tf): `LOOP-011` r2
   — security-reviewer dał „Important” za brak kontroli stanu faktury (reguła biznesowa, nie atak), choć otwarte pytanie
   w spec.md rozstrzygnięto „bez ograniczenia statusu”, a scope-reviewer wcześniej uznał takie ograniczenie za regułę
