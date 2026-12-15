@@ -15,10 +15,15 @@ Zasady (porządki 2026-12-12):
 Cel właściciela (2026-12-14): przy obecnej szybkości i niższych kosztach fabryka daje lepszą jakość niż Maister.
 Zasada właściciela: można inspirować się Maistrem (v3.1.0, MIT), gdy coś jest tego warte — własne rozwiązanie
 w stylu fabryki, bez kopiowania jego tekstów ani kodu.
-Źródło pozycji: `docs/evals/2026-12-15-powtorka-tf5.md` (9/9, `LOOP-011` 3/3 i ślepa ocena 8,5 wobec 6,5 Maistra;
-`LOOP-005` 8,3 wobec 9,2; 9,45 USD przy limicie 12 USD).
+Źródło pozycji: `docs/evals/2026-12-15-powtorka-tf6.md` (9/9, ślepa ocena tf 8,2 wobec 7,6 Maistra;
+`LOOP-005` 8,4 wobec 8,8; 10,16 USD przy limicie 12 USD).
 
-Brak otwartych pozycji; następny pomiar: szósta płatna powtórka tf (tylko za zgodą właściciela).
+1. **Test odrzucenia pokrywa klasy złych danych i warstwę poprawki** (`LOOP-005` r1: 7,3, jedyny wyraźnie słaby
+   przebieg). Kryterium „odrzuca X” sprawdzono jedną wartością („urgent”), bez pustej i bez wartości innego typu, i tylko
+   przez API, choć poprawka siedzi w `src/store.js`. Do zrobienia: podpowiedź w `run_state.py` (przy `verify`)
+   i akapit w `references/test-depth.md`. Gdy kryterium odrzuca dane, test ma obejmować każdą klasę złych danych
+   ze zgłoszenia. Gdy zmieniony plik nie jest kodem trasy, potrzebny jest też test tej warstwy. Wszystko w stylu
+   fabryki: TDD, scenariusz w `tf-task.json` i bramka.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
