@@ -18,10 +18,7 @@ w stylu fabryki, bez kopiowania jego tekstów ani kodu.
 Źródło pozycji: `docs/evals/2026-12-14-powtorka-tf4.md` (po #570–#571 `LOOP-011` 1/3 i ślepa ocena 6,0 wobec 7,5
 Maistra; limit 12 USD przekroczony: 13,74 USD).
 
-1. **Uwaga z recenzji nie zmienia zachowania poza kryteriami**: `LOOP-011` r2 po recenzji bezpieczeństwa dodał
-   ograniczenie spoza zgłoszenia (korekta tylko do faktury wysłanej albo zapłaconej) — taka uwaga idzie do
-   `parked.md`, nie do kodu.
-2. **Czas `LOOP-011`**: 459–1299 s wobec 340–418 s w trzeciej powtórce — sprawdzić w profilu, skąd różnica.
+1. **Czas `LOOP-011`**: 459–1299 s wobec 340–418 s w trzeciej powtórce — sprawdzić w profilu, skąd różnica.
 
 ## Czeka na właściciela (płatne albo praca człowieka)
 
