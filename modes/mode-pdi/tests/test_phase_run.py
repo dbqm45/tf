@@ -496,6 +496,12 @@ def main() -> int:
               and "OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}" in body
               and "PDI_SECOND_MODEL:" in body,
               "W-14: second review as a separate step with the provider key only for that step (Z8g)")
+        review_step = body.split("- name: Second review", 1)[-1].split("- name:", 1)[0]
+        check("PDI_AI_GATEWAY_KEY: ${{ secrets.PDI_AI_GATEWAY_KEY }}" in review_step
+              and "PDI_TF_SIGNING_SECRET: ${{ secrets.PDI_TF_SIGNING_SECRET }}" in review_step
+              and "PDI_EVENTS_URL: ${{ vars.PDI_EVENTS_URL }}" in review_step
+              and body.count("PDI_AI_GATEWAY_KEY: ") == 1,
+              "W-15: the second review asks pdi for the organization's model; the gateway key only in that step (AN14)")
         wf.write_text("moje\n", encoding="utf-8")
         r = run(["workflow", "install"], repo)
         check(r.returncode != 0 and wf.read_text(encoding="utf-8") == "moje\n", "W-5: bez nadpisania")
