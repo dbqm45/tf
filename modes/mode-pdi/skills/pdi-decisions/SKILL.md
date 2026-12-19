@@ -146,7 +146,10 @@ CHG-n --phase P`. An independent model reads the artifact with the change's deci
 Given/When/Then, contradictions with a decision, cuts without proof of verifiability) as JSON with a schema and a
 "Second-model review" section in the artifact. Provider: `PDI_SECOND_MODEL` (`openai:<model>` → `OPENAI_API_KEY`;
 `claude:<model>` → `ANTHROPIC_API_KEY`); without it — the fallback `claude:claude-sonnet-5-5`, marked
-`same_vendor: true`. The key never in the persona's container (Z8g) — in Actions only for the second review step.
+`same_vendor: true`. The organization's model first (AN14): with `PDI_EVENTS_URL` and `PDI_TF_SIGNING_SECRET` the script
+asks pdi `GET /model` and uses the organization's gateway (`provider: gateway`; model `gateway:<model>` or the
+organization's default; `PDI_AI_GATEWAY_KEY` for `app_key`); 404 → the variables above; unreadable → `unavailable`.
+The key never in the persona's container (Z8g) — in Actions only for the second review step.
 `gate request` reads the sidecar `.review/<phase>.json`, adds `blocker`/`major` to `questions` with the prefix
 `[second review]`, and contradictions as `[contradicts <ref>]`. A finding on a settled question (`settled_ref`)
 is skipped; no sidecar for requirements/architecture → `second_review: {status: unavailable, reason: not_run}`.

@@ -4,6 +4,7 @@
 # Install: python3 .claude/skills/pdi-decisions/scripts/phase_run.py workflow install
 # Repository secrets: ANTHROPIC_API_KEY (Claude Code), PDI_TF_SIGNING_SECRET (the same as PDI_TF_SIGNING_SECRET
 # of the pdi receiver). Repository variable: PDI_EVENTS_URL (the pdi receiver's address, https).
+# Optional: OPENAI_API_KEY and PDI_AI_GATEWAY_KEY (the organization's gateway key, for app_key) for the second review.
 # Inputs from pdi reach the commands only through env (never directly in `run:`), so that no command can be injected.
 # Note: for security pin the actions to a full commit SHA (e.g. skill ops-ci-cd in pack-it).
 # Persona isolation (pdi Z8a): a checkout without a stored token, GH_TOKEN only in the steps with push and PR, and the persona works in
@@ -169,11 +170,17 @@ jobs:
       # Second review (N1, DZ12): an independent model reads the artifact together with the change's decisions and lists gaps for the gate.
       # The provider key is visible ONLY to this step (not to the phase persona) — Z8g: it does not enter the phase container.
       # OPENAI_API_KEY optional; without it the script falls back to a Claude model and marks the result as same-vendor.
+      # The organization's model first (AN14): the step asks the pdi receiver (GET /model, signed with PDI_TF_SIGNING_SECRET)
+      # for the organization's gateway; PDI_AI_GATEWAY_KEY is its key when the organization chose app_key. Without a
+      # connection in the suite the keys above decide, as before.
       - name: Second review (requirements/architecture)
         if: env.PHASE == 'requirements' || env.PHASE == 'architecture'
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PDI_EVENTS_URL: ${{ vars.PDI_EVENTS_URL }}
+          PDI_TF_SIGNING_SECRET: ${{ secrets.PDI_TF_SIGNING_SECRET }}
+          PDI_AI_GATEWAY_KEY: ${{ secrets.PDI_AI_GATEWAY_KEY }}
           PDI_SECOND_MODEL: ${{ vars.PDI_SECOND_MODEL }}
           PDI_SECOND_MODEL_PRICE_IN: ${{ vars.PDI_SECOND_MODEL_PRICE_IN }}
           PDI_SECOND_MODEL_PRICE_OUT: ${{ vars.PDI_SECOND_MODEL_PRICE_OUT }}
