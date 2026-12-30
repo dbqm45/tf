@@ -10,12 +10,13 @@ with what outcome).
                                     most 200 (`x-pdi-event: agent.audit`, the same signature as the run events)
 
 Recorded: a file edit or write (`propose`: it reaches others through a branch and a pull request), a shell command and
-an MCP call that is not a read (`execute`). Reads, searches and the agent's own tools are not. A record carries names,
-ids, times and paths relative to the project only: never a command, file content, prompt or answer, and no path outside
-the project. The agent is the subagent's type, else TF_AGENT_NAME, else `claude-code`; its owner the person signed in
-with `tf login` (name and `sub` from the session file, never its token), else `git config user.name`. The model is the
-one the transcript names last; TF_AI_SYSTEM names the AI inventory entry, TF_RUN_CHANGE the change, and the run id is
-run_report.py's, so pdi links the record to the run.
+an MCP call that is not a read (`execute`; a command guard_bash counts as touching production in the system `prod`,
+AN16). Reads, searches and the agent's own tools are not; agent_action.py classifies, as for permissions_guard.py.
+A record carries names, ids, times and paths relative to the project only: never a command, file content, prompt or
+answer, and no path outside the project. The agent is the subagent's type, else TF_AGENT_NAME, else `claude-code`;
+its owner the person signed in with `tf login` (name and `sub` from the session file, never its token), else
+`git config user.name`. The model is the one the transcript names last; TF_AI_SYSTEM names the AI inventory entry,
+TF_RUN_CHANGE the change, and the run id is run_report.py's, so pdi links the record to the run.
 
 Opt-in: nothing is recorded without PDI_SUITE_ORGANIZATION (the organization's alias, as on pdi's side), nothing is
 sent without PDI_EVENTS_URL and PDI_TF_SIGNING_SECRET; TF_AUDIT_REPORT=0 turns it off. A batch pdi refuses (4xx) is
@@ -44,14 +45,10 @@ LOG = Path(".tf") / "logs" / "agent-audit.jsonl"
 LOG_MAX_BYTES = 5_000_000
 QUEUE_DIR = Path(".tf") / "cache" / "agent-audit"
 QUEUE = QUEUE_DIR / "pending.jsonl"
-FILE_TOOLS = {"Edit": "Edited a file.", "MultiEdit": "Edited a file.", "Write": "Wrote a file.",
-              "NotebookEdit": "Edited a notebook."}
-READ_VERBS = ("get", "list", "search", "read", "fetch", "query", "find", "describe", "view", "lookup", "retrieve")
 RUN_ID = re.compile(r"[^A-Za-z0-9._-]")
 KEY = re.compile(r"^[A-Z][A-Z0-9]+-[0-9]+$")
 SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 REPO = re.compile(r"[:/]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
-SYSTEM = re.compile(r"[^a-z0-9_.-]")
 MODEL = re.compile(r'"model"\s*:\s*"([^"]{1,200})"')
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -60,6 +57,7 @@ try:
 except ImportError:   # the hook copied alone: errors go nowhere, the session still never breaks
     def record(hook: str, exc: BaseException) -> None:  # noqa: ARG001
         return None
+from agent_action import agent_name, classify   # noqa: E402 — mode-pdi helper in the same directory
 
 
 def now_iso() -> str:
@@ -72,29 +70,9 @@ def run_id(session_id: str) -> str:
 
 
 def action(name: str, tool_input: dict, root: Path) -> dict | None:
-    """`action` of the contract for a tool call, or None when it is not recorded (a read, the agent's own tools)."""
-    if name in FILE_TOOLS:
-        target: dict = {"system": "repo"}
-        raw = tool_input.get("file_path") or tool_input.get("notebook_path")
-        if isinstance(raw, str) and raw:
-            target["files"] = 1
-            try:
-                rel = (root / raw).resolve().relative_to(root.resolve()).as_posix()
-                target["paths"] = [rel[:300]]
-            except (ValueError, OSError):
-                pass   # outside the project: counted, never named
-        return {"kind": "propose", "tool": name, "target": target, "summary": FILE_TOOLS[name]}
-    if name == "Bash":
-        return {"kind": "execute", "tool": name, "target": {"system": "repo"}, "summary": "Ran a shell command."}
-    if name.startswith("mcp__"):
-        parts = name.split("__")
-        server, verb = (parts[1], "__".join(parts[2:])) if len(parts) >= 3 else (name[5:], "")
-        if not verb or verb.lower().startswith(READ_VERBS):
-            return None
-        system = SYSTEM.sub("-", server.lower())[:64] or "mcp"
-        return {"kind": "execute", "tool": f"mcp:{server}.{verb}"[:120], "target": {"system": system},
-                "summary": f"Called {verb[:100]} on {server[:60]}."}
-    return None
+    """`action` of the contract for a tool call, or None when it is not recorded (a read, the agent's own tools).
+    The same classification as permissions_guard.py (agent_action.py), without the reads."""
+    return classify(name, tool_input, root, reads=False)
 
 
 def repo_name(root: Path) -> str | None:
@@ -150,7 +128,7 @@ def build(hook: dict, root: Path, env: dict[str, str]) -> dict | None:
         repo = repo_name(root)
         if repo:
             act["target"]["repo"] = repo
-    name = str(hook.get("agent_type") or env.get("TF_AGENT_NAME") or "claude-code").strip()[:120] or "claude-code"
+    name = agent_name(hook, env)
     agent: dict = {"name": name, "owner": owner(root, env)}
     if env.get("TF_AGENT_SUB"):
         agent = {"name": name, "id": env["TF_AGENT_SUB"][:255], "owner": agent["owner"]}

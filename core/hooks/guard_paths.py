@@ -49,7 +49,8 @@ SAFE_ENV = re.compile(r"\.env\.(example|sample|template|dist)$", re.IGNORECASE)
 # Self-modification of the safeguards requires human approval
 # the factory's engine and plugin are installed files ("like node_modules"): a change goes to the factory repository
 GUARDRAILS = re.compile(r"(^|/)\.claude/(settings(\.local)?\.json|hooks/|cleanroom\.json)|(^|/)\.git/|"
-                        r"(^|/)\.tf/(factory|plugin)/")
+                        r"(^|/)\.tf/(factory|plugin)/|"
+                        r"(^|/)\.tf/config/permissions\.yaml$")   # the organization's agent permissions (AN16)
 
 # The isolation level: only a human lowers it (tf isolation in a terminal)
 ISOLATION_FILES = re.compile(r"^\.tf/(cache|plugin)/session-settings\.json$|^\.tf/factory/templates/sandbox\.settings\.json$")
