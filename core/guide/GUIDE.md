@@ -298,6 +298,13 @@ machine without your credentials.
   drops the noise (bots, "+1", status changes) and the agent takes only decisions against something ("we rejected X")
   into the spec's "Out of scope" or "Rejected", each with the comment's number, author, date and quote — `tf spec
   check` compares them with the comments, and the plan Checkpoint shows them for you to keep or strike.
+  When your organization reads the comments in DI Definition (a person accepts or strikes each finding on the story's
+  screen), set `TF_DEFINITION_URL` to its address and sign in with `tf login`: with `--comments` the agent then runs
+  `intake.py definition <KEY>`, which fetches only the accepted findings, saves them as `definition.json` next to the
+  spec and writes each into `spec.md` with `[DI Definition, comment #N, <author>, <date>: "<quote>"]`. `tf spec check`
+  compares them with that file (a finding struck in DI Definition stops the spec until you remove it), and the plan
+  Checkpoint lists them apart as accepted in DI Definition. Without the address, a login or the story there, the agent
+  reads the comments itself as above.
   Large or many-call reads go to the cheap `mcp-runner` agent (a budget of a few calls, in the
   background while the work goes on): it keeps the large results (JSON lists, page bodies, design context) in its own
   context or in `.tf/cache/mcp/`, and returns a short answer. Writes through MCP
