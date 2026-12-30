@@ -948,6 +948,22 @@ PASS_THROUGH = ("--packs", "--add", "--remove",   # → the new version's instal
                 "--pack-dir", "--drop-pack-dir", "--trust-pack", "--layout")
 
 
+def organization_permissions(root: Path) -> str | None:
+    """AN16: the organization's agent permissions from DI Identity into .tf/config/permissions.yaml, when a person is
+    signed in with `tf login` and the organization is known (agent_permissions.py of the version just installed).
+    One line, or None; never fails the update."""
+    engine = root / ".tf" / "factory" / "agent_permissions.py"
+    if not engine.is_file():
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location("tf_update_agent_permissions", engine)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.after_update(root)
+    except Exception as e:  # noqa: BLE001 — the update itself is done
+        return f"⚠ tf permissions: {type(e).__name__}: {e}"
+
+
 def main(argv: list[str]) -> int:
     opts, it, passthrough = {}, iter(argv[1:]), []
     for a in it:
@@ -1096,6 +1112,9 @@ def main(argv: list[str]) -> int:
         print("  ✓ engine scripts and hooks compile, build.py check passes" if not problems else
               "  ✗ the installation needs attention — undo: python3 .tf/factory/update.py --rollback")
         print("  (factory tests passed in the release CI; run them here: python3 .tf/factory/update.py --full-check)")
+    permissions = organization_permissions(ROOT)
+    if permissions:
+        print(permissions)
     print("Done. If Claude Code is open, restart it so it loads the new skills and agents.")
     return 0
 

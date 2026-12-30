@@ -226,6 +226,20 @@ def main() -> int:
         run_hook(project, {"hook_event_name": "Stop"}, {**send, "PDI_EVENTS_URL": "http://pdi.example"})
         check(Receiver.got == [] and len(pending(project)) == 1, "A-8: http elsewhere refused, queue kept")
 
+        # A-9 (AN16): a command guard_bash counts as touching production is `execute` in the system `prod`, without
+        # the repo; any other command stays in `repo` (agent_action.py, the same classification as permissions_guard)
+        before = len(log(project))
+        run_hook(project, tool("Bash", {"command": "kubectl apply -f deploy.yaml --context prod"}), org)
+        run_hook(project, tool("Bash", {"command": "psql -c 'DROP TABLE orders'"}), org)
+        run_hook(project, tool("Bash", {"command": "npm test"}), org)
+        new = log(project)[before:]
+        check([(x["action"]["kind"], x["action"]["target"]["system"]) for x in new]
+              == [("execute", "prod"), ("execute", "prod"), ("execute", "repo")], f"A-9: systems: {new}")
+        check("repo" not in new[0]["action"]["target"] and new[2]["action"]["target"].get("repo") == "ck-global/ev-platform",
+              f"A-9: the repo only on a repo record: {new}")
+        check(all(problems(x, SCHEMA) == [] for x in new) and "kubectl" not in json.dumps(new),
+              f"A-9: valid, no command: {new}")
+
     srv.shutdown()
     if fails:
         print(f"✗ {len(fails)}/{total}:")

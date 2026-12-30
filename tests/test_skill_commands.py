@@ -382,6 +382,7 @@ TF_ROUTES: dict[str, tuple[str | None, list[str]]] = {
     "whoami": (".tf/factory/suite_login.py", ["whoami"]),
     "token": (".tf/factory/suite_login.py", ["token"]),
     "logout": (".tf/factory/suite_login.py", ["logout"]),
+    "permissions": (".tf/factory/agent_permissions.py", []),
     "cooldown": (".claude/skills/tf/scripts/security_scan.py", ["cooldown"]),
     "metrics": (".tf/factory/metrics.py", []),
 }

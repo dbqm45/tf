@@ -38,6 +38,9 @@ tf — the team factory command: install, update, packs, health check (standard 
   tf login [--issuer <url>] | whoami | token | logout
                               # sign in to DI Suite with a code typed in the browser (device code); the session for pdi's
                               # read API in ~/.tf/credentials/ (.tf/factory/suite_login.py)
+  tf permissions pull [--organization <alias>] | show
+                              # the organization's agent permissions from DI Identity (AN16), as signed in with tf login,
+                              # into .tf/config/permissions.yaml; mode-pdi enforces them (.tf/factory/agent_permissions.py)
   tf uninstall [--dry-run] [--yes] [--force]   # remove the factory from this project (keeps your files; --force removes
                               # them too); backup in ~/.tf/backups/
   tf style [<name>] [--here]  # your work style: autonomous | step-by-step | conversation; no name — show the current one;
@@ -944,6 +947,8 @@ def main(argv: list[str]) -> int:
         return engine("build.py", ["new-skill", *rest[1:]])
     if cmd in ("login", "whoami", "token", "logout"):
         return engine("suite_login.py", [cmd, *rest])
+    if cmd == "permissions":
+        return engine("agent_permissions.py", rest)
     if cmd == "suite":
         if not rest or rest[0] not in ("outbox", "flush", "status"):
             print("✗ Usage: tf suite outbox [--json] | tf suite flush | tf suite status")

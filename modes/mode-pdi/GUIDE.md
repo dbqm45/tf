@@ -54,6 +54,18 @@ Install: `tf add mode-pdi`, remove: `tf remove mode-pdi`.
   each turn's end to pdi's `POST /audit/tf` in signed batches of at most 200; pdi keeps them in `agent-audit/` and shows
   them with `pdi-records audit show`. On only with `PDI_SUITE_ORGANIZATION` (the organization's alias, as pdi has it);
   `TF_AUDIT_REPORT=0` turns it off. A batch pdi refuses is dropped and logged, an unreachable pdi keeps the queue.
+  A command guard_bash counts as touching production (`prod_command`, `infra_change`, `destructive_sql`) is recorded
+  in the system `prod` (AN16); `agent_action.py` classifies, the same as for the permissions below.
+- **The organization's agent permissions (AN16, contract 0.45.0):** an admin of the organization sets in DI Identity's
+  Admin Console (Agents) what each agent may do in each system (`none` < `read` < `propose` < `execute`, a `*` row for
+  every other agent). `tf permissions pull` (and `tf update`, when a person is signed in with `tf login` and the
+  organization is known: `--organization`, `PDI_SUITE_ORGANIZATION` or the copy) writes a copy to
+  `.tf/config/permissions.yaml`; `tf permissions show` lists it. The hook `permissions_guard.py` (PreToolUse, after
+  `agents_pause.py`) blocks a tool call above the agent's level: its own row, else `*`, else `read`; the message names
+  the row. It only tightens: `execute` in the matrix removes no question of guard_bash or `autonomy.operations`.
+  Note that a shell command is `execute` in `repo`, so `repo: propose` lets an agent edit files but not run commands.
+  Without a copy nothing changes; a copy changed by hand counts as `read` everywhere until it is pulled again, and
+  guard_paths asks a person before an agent edits it.
 - **Decisions in the suite index (D3, contract 0.17.0):** the hook `decision_publish.py` (session start and end) sends
   the project's decisions to pdi as `decision.recorded`: accepted rows of `docs/project/decisions.md` (D-NNN) and
   accepted ADRs in `04-architecture/adr/`. Each carries its origin (app `tf`, the repo, `D-012` / `ADR-0003`, the file,
