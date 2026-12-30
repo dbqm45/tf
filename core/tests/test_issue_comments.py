@@ -143,7 +143,7 @@ def main() -> int:
         gh.chmod(0o755)
         env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}", "TF_DASHBOARD": "0",
                "TF_DASHBOARD_OPEN": "0", "CLAUDE_PROJECT_DIR": str(proj), "CLAUDE_CONFIG_DIR": str(t / "cfg")}
-        for k in ("JIRA_BASE_URL", "JIRA_EMAIL", "JIRA_API_TOKEN", "JIRA_TOKEN"):
+        for k in ("JIRA_BASE_URL", "JIRA_EMAIL", "JIRA_API_TOKEN", "JIRA_TOKEN", "TF_DEFINITION_URL"):
             env.pop(k, None)
 
         def run(*args, extra=None):
@@ -212,6 +212,11 @@ def main() -> int:
         out = json.loads(r.stdout) if r.returncode == 0 else {}
         check(out.get("options", {}).get("comments") is False and "comments" not in out.get("next", "").lower(),
               f"IC-6b: off by default: {r.stdout[:600]}")
+        r = run("resolve", "--json", "EBO-12 --comments", extra={"TF_DEFINITION_URL": "https://definition.example"})
+        nxt = (json.loads(r.stdout) if r.returncode == 0 else {}).get("next", "")
+        check("intake.py definition EBO-12" in nxt and "intake.py comments EBO-12" in nxt
+              and nxt.index("intake.py definition") < nxt.index("intake.py comments"),
+              f"IC-6c: with DI Definition the accepted findings first, the comments as the fallback: {nxt[:800]}")
 
         # IC-7: spec items from comments are checked against comments.md (SPEC-010, SPEC-011)
         comments = spec_check.parse_comments(md)

@@ -83,6 +83,13 @@ def read(path: Path) -> str:
         return ""
 
 
+def definition_items(spec_md: str) -> list[str]:
+    """The spec's items a person accepted in DI Definition from the issue's comments (`[DI Definition, comment #N, …]`,
+    intake.py definition, AN12), one line each."""
+    return [one_line(re.sub(r"^\s*[-*]\s+", "", ln), 240) for ln in spec_md.splitlines()
+            if "[DI Definition, comment #" in ln and re.match(r"^\s*[-*]\s+", ln)]
+
+
 def section(md: str, title: str) -> list[str]:
     """The bullets of a `## <title>` section (empty placeholders like `- …` or `- none` dropped)."""
     out, inside = [], False
@@ -232,7 +239,11 @@ def compose(*, run_dir: str, meta: dict, task: dict, spec_md: str, plan_md: str,
     # Taken from the issue's comments (intake.py comments): the human keeps them by approving, or strikes them in a revision
     sourced = [one_line(re.sub(r"^\s*[-*]\s+", "", ln), 240) for ln in spec_md.splitlines()
                if "[comment #" in ln and re.match(r"^\s*[-*]\s+", ln)] if gate == "plan" else []
+    # Accepted by a person in DI Definition (AN12): the source is a human's decision there, not the run's reading
+    accepted = definition_items(spec_md) if gate == "plan" else []
     for title, items in (("Open risks", risks), ("Fixed by the run", fixed), ("Decided by the run", decided),
+                         ("Accepted in DI Definition from the issue's comments (keep, or strike there and in a spec "
+                          "revision)", accepted),
                          ("From the issue's comments (keep, or strike in a spec revision)", sourced)):
         shown = capped(items)
         if shown:

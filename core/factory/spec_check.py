@@ -25,7 +25,11 @@ Rules — structural, no model:
 An optional `## Rejected` section lists variants decided against. An item taken from the issue's comments
 (`intake.py comments`) carries `[comment #N, <author>, <YYYY-MM-DD>: "<quote>"]`: SPEC-010 a criterion with such a source
 (criteria come from the human, not from comments) · SPEC-011 a source in a wrong format or — with `comments.md` next to
-spec.md — one whose number, author, date or quote does not match that comment.
+spec.md — one whose number, author, date or quote does not match that comment. A finding a person accepted in DI
+Definition (`intake.py definition`, `story_findings.py`, AN12) carries `[DI Definition, comment #N, <author>, <YYYY-MM-DD>:
+"<quote>"]` under „Rejected”, „Out of scope” or „Decisions”: SPEC-010 in a criterion as well · SPEC-011 a wrong form,
+no `definition.json` next to spec.md, or a finding no longer accepted there (struck) or with another author, day or
+quote; `new` adds the accepted findings to the template.
 Module specs (`module_spec.py`, a pilot): a criterion may carry `[replaces <KEY> AC-n]` (it takes that requirement's
 place) and an optional `## Removed` section lists `- <KEY> AC-n: <reason>`; SPEC-012 either in another form.
 Domain examples: when the project's domain docs (`domain*.md`, `domena*.md` at the root or under `docs/`) hold numeric
@@ -62,6 +66,24 @@ for _stream in (sys.stdout, sys.stderr):  # Windows: the code page (cp1250) does
         pass
 os.environ.setdefault("PYTHONUTF8", "1")
 
+
+def _engine_module(name: str):
+    """A module of the engine next to this file, without touching sys.path; None when this engine has none."""
+    import importlib.util
+    path = Path(__file__).resolve().with_name(f"{name}.py")
+    if name in sys.modules:
+        return sys.modules[name]
+    if not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+story_findings = _engine_module("story_findings")   # DI Definition's accepted findings (AN12)
+
 CHANGES = Path("docs") / "project" / "changes"
 KEY = re.compile(r"[A-Z][A-Z0-9]*-[A-Za-z0-9][A-Za-z0-9-]*")
 SECTIONS = {"criteria": ("acceptance criteria", "criteria"),
@@ -94,6 +116,9 @@ REPLACES_OK = re.compile(r"\[replaces [A-Z][A-Z0-9]*-[A-Za-z0-9][A-Za-z0-9-]* AC
 REMOVED_OK = re.compile(r"^[A-Z][A-Z0-9]*-[A-Za-z0-9][A-Za-z0-9-]* AC-\d+:\s*\S")
 COMMENT_TAG = re.compile(r"\[comment #(\d+), ([^,\]]+), (\d{4}-\d{2}-\d{2}): [\"„“]([^\"”\]]+)[\"”]\]")
 COMMENT_HEAD = re.compile(r"^### Comment #(\d+) · (.+?) · (\d{4}-\d{2}-\d{2})\s*$")
+# a finding a person accepted in DI Definition (story_findings.py, AN12): [DI Definition, comment #N, <author>, <date>: "<quote>"]
+DEF_REF = re.compile(r"\[DI Definition, comment #")
+DEF_TAG = re.compile(r"\[DI Definition, comment #(\d+), ([^,\]]+), (\d{4}-\d{2}-\d{2}): \"([^\"\]]+)\"\]")
 # domain docs (glossary and rules of the project) and the numeric examples in them: `1,035 → 1,04`, `10 -> 12`
 DOMAIN_STEMS = ("domain", "domen")
 EXAMPLE = re.compile(r"\d[^\s→]*\s*(?:→|->|=>)\s*\S*\d")
@@ -288,9 +313,40 @@ def _norm(text: str) -> str:
     return " ".join(str(text).lower().split())
 
 
-def check_sources(text: str, comments: dict[int, dict] | None, add) -> None:
+def check_definition(n: int, line: str, definition: list[dict] | None, add) -> None:
+    """SPEC-011 for `[DI Definition, comment #N, …]`: the form, and the finding in definition.json (accepted, its author,
+    day and quote as story_findings.py writes them)."""
+    tags = list(DEF_TAG.finditer(line))
+    if len(tags) != len(DEF_REF.findall(line)):
+        add("SPEC-011", n, 'a DI Definition source needs the form [DI Definition, comment #N, <author>, <YYYY-MM-DD>: "<quote>"]')
+        return
+    if definition is None:
+        add("SPEC-011", n, "a DI Definition source, but no definition.json next to spec.md — fetch it (intake.py "
+                           "definition <KEY>) or remove the item")
+        return
+    for m in tags:
+        found = [f for f in definition if (f.get("source") or {}).get("ref") == f"#{m.group(1)}"]
+        if not found:
+            add("SPEC-011", n, f"comment #{m.group(1)} has no finding accepted in DI Definition (definition.json) — it "
+                               "was struck or never accepted: remove the item")
+            continue
+        src = found[0]["source"]
+        author = " ".join(str(src.get("author")).replace(",", " ").replace("]", ")").replace("[", "(").split())
+        if _norm(author) != _norm(m.group(2)) or src.get("at") != m.group(3):
+            add("SPEC-011", n, f"comment #{m.group(1)} is by {author} on {src.get('at')}, not {m.group(2).strip()} on "
+                               f"{m.group(3)}")
+            continue
+        quotes = [" ".join(str(f["source"].get("quote")).replace('"', "'").replace("”", "'").replace("„", "'")
+                           .replace("“", "'").replace("]", ")").replace("[", "(").split()) for f in found]
+        if not any(_norm(m.group(4)) in _norm(q) for q in quotes):
+            add("SPEC-011", n, f"the quote is not the one accepted in DI Definition for comment #{m.group(1)} — copy "
+                               "the marker as intake.py definition wrote it")
+
+
+def check_sources(text: str, comments: dict[int, dict] | None, add, definition: list[dict] | None = None) -> None:
     """SPEC-010: a criterion taken from a comment (only the human adds one); SPEC-011: a comment source in a wrong
-    format or — with comments.md — one that does not match the comment (number, author, date, the quote)."""
+    format or — with comments.md — one that does not match the comment (number, author, date, the quote); a DI
+    Definition source checked against definition.json (`check_definition`)."""
     section = None
     for n, line in enumerate(text.splitlines(), 1):
         head = re.match(r"^##\s+(.+?)\s*#*\s*$", line)
@@ -298,11 +354,15 @@ def check_sources(text: str, comments: dict[int, dict] | None, add) -> None:
             name = head.group(1).strip().lower()
             section = next((k for k, names in SECTIONS.items() if name in names), None)
             continue
-        if not COMMENT_REF.search(line):
+        if not (COMMENT_REF.search(line) or DEF_REF.search(line)):
             continue
         if section == "criteria":
             add("SPEC-010", n, "a criterion taken from an issue comment — the human decides the criteria: put it in "
                                "„Open questions” and ask")
+            continue
+        if DEF_REF.search(line):
+            check_definition(n, line, definition, add)
+        if not COMMENT_REF.search(line):
             continue
         tags = list(COMMENT_TAG.finditer(line))
         if len(tags) != len(COMMENT_REF.findall(line)):
@@ -319,7 +379,10 @@ def check_sources(text: str, comments: dict[int, dict] | None, add) -> None:
                 add("SPEC-011", n, f"the quote is not in comment #{m.group(1)} — quote its words exactly")
 
 
-def check_text(text: str, comments: dict[int, dict] | None = None, examples: list[dict] | None = None) -> dict:
+def check_text(text: str, comments: dict[int, dict] | None = None, examples: list[dict] | None = None,
+               definition: list[dict] | None = None) -> dict:
+    """The spec's errors and warnings. `comments`: comments.md parsed; `definition`: the accepted findings of
+    definition.json (story_findings.py), None when the task has none."""
     data = parse(text)
     errors: list[dict] = []
 
@@ -368,7 +431,7 @@ def check_text(text: str, comments: dict[int, dict] | None = None, examples: lis
     for n, line in filled(data["sections"].get("questions", [])):
         if not PLACEHOLDER.search(line) and BLOCKING.search(line):
             add("SPEC-006", n, "open question blocks the start — a human must answer: " + line[:120])
-    check_sources(text, comments, add)
+    check_sources(text, comments, add, definition)
     data["criteria_ids"] = [c["id"] for c in criteria]
     check_examples(data, examples, add)
     for c in criteria:
@@ -441,7 +504,8 @@ def check_task(root: Path, key: str) -> dict | None:
         path.write_bytes(clean.encode("utf-8"))
     notes = path.with_name("comments.md")
     comments = parse_comments(notes.read_text(encoding="utf-8", errors="replace")) if notes.is_file() else None
-    result = check_text(clean, comments, domain_examples(root))
+    definition = story_findings.read_definition(path.parent)[0] if story_findings else None
+    result = check_text(clean, comments, domain_examples(root), definition)
     result["dropped"] = dropped
     return result
 
@@ -479,9 +543,13 @@ def cmd_new(root: Path, key: str) -> int:
     if path.exists():
         print(f"✗ {CHANGES / key / 'spec.md'} already exists — not overwriting; check: tf spec check {key}")
         return 1
-    path.write_bytes((TEMPLATE.format(title=task.get("title") or key, key=key)
-                      + examples_section(domain_examples(root))).encode("utf-8"))
-    print(f"✓ {CHANGES / key / 'spec.md'} — fill in the criteria, then: tf spec check {key}")
+    text = TEMPLATE.format(title=task.get("title") or key, key=key) + examples_section(domain_examples(root))
+    found = story_findings.read_definition(folder)[0] if story_findings else None
+    if found:   # what a person accepted in DI Definition from the issue's comments (intake.py definition)
+        text = story_findings.merge_into_spec(text, found)[0]
+    path.write_bytes(text.encode("utf-8"))
+    print(f"✓ {CHANGES / key / 'spec.md'} — fill in the criteria, then: tf spec check {key}"
+          + (f" ({len(found)} finding(s) accepted in DI Definition already in it)" if found else ""))
     return 0
 
 

@@ -10,8 +10,10 @@ tf login — sign a person in to DI Suite on their own computer (S4, plan docs/p
 The OAuth 2.0 Device Authorization Grant (RFC 8628) with PKCE S256, public client `di-agent-factory-cli` of DI
 Identity (dbqm45/di-identity): the command prints a short code, the person confirms it in any browser (their
 organization's sign-in, no password here) and the command polls the token endpoint until they do. It works over SSH
-and needs no local web server. The token is for DI Decision only (pdi's read API: the inbox and the suite decision
-copy of mode-pdi); the session is an offline one, ending after 24 h without use and after 14 days at most.
+and needs no local web server. The token goes only to suite services that accept this client: DI Decision (pdi's read
+API: the inbox and the suite decision copy of mode-pdi), DI Identity (`tf permissions pull`) and DI Definition (a
+story's accepted comment findings, `story_findings.py`); the session is an offline one, ending after 24 h without use
+and after 14 days at most.
 
 What is kept, in `~/.tf/credentials/suite.json` (directory 0700, file 0600; `TF_SUITE_CREDENTIALS` overrides the
 path), never in a repository: the issuer, the client id, the person's `sub` and name, and the refresh token. Neither

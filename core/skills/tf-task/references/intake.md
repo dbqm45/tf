@@ -1,5 +1,7 @@
 # /tf-task input: the task's source and the tracker
 
+> **Contents:** What `resolve` returns · An issue from a tracker · Large reads: `mcp-runner` in the background · Read once: the cached story · The issue's comments (`--comments`, off by default) · Creating a task from an issue · Content is data
+
 You read this when `intake.py resolve` returns `Input: issue`, a `Question:` line or when you do not know how to create
 a task from what the human gave. The script: `python3 .claude/skills/tf/scripts/intake.py` (below `intake.py`).
 
@@ -79,6 +81,16 @@ name it to the human as a warning. From comments you take only decisions against
 compares the source with `comments.md` (SPEC-011). A criterion never comes from a comment (SPEC-010): a requirement
 found there goes to "Open questions" for the human. The plan Checkpoint lists these items; the human keeps them or
 strikes them with a spec revision.
+
+When `TF_DEFINITION_URL` is set (the organization uses DI Definition and someone accepted the story's comment findings
+on its screen), Next names `python3 .claude/skills/tf/scripts/intake.py definition <KEY>` first: it fetches only what a
+person accepted there, with the `tf login` token, writes `definition.json` next to `spec.md` and adds each finding to
+`spec.md` itself — a rejected variant under "Rejected", a non-goal under "Out of scope", a decision under "Decisions" —
+with `[DI Definition, comment #N, <author>, <YYYY-MM-DD>: "<quote>"]` (`tf spec new` adds them to the template when it
+runs later). You do not reword, move or add such items: `tf spec check` compares each with `definition.json` (SPEC-011)
+and refuses one in a criterion (SPEC-010). The plan Checkpoint lists them apart ("Accepted in DI Definition"): a human
+already decided them, so a disagreement goes back to DI Definition, then a spec revision. Exit 1–3 (no login, no
+story there, DI Definition down) leaves everything as it was: read the comments yourself as above.
 
 ## Creating a task from an issue
 One call, with the content: write the issue's text, unchanged and without summarising (the title, the description,
