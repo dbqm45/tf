@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.51.0] — 2026-12-30
+### Added
+- **tf-task:** take a story's comment findings accepted in DI Definition (#587)
+
 ## [25.50.0] — 2026-12-30
 ### Added
 - **mode-pdi:** enforce the organization's agent permissions (AN16) (#585)
