@@ -36,7 +36,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HOOK = "audit_report"
-CONTRACT_VERSION = "0.46.0"
+CONTRACT_VERSION = "0.47.0"
 EVENT = "agent.audit"
 TIMEOUT_S = 3
 BATCH = 200            # pdi's agent_audit.MAX_BATCH
