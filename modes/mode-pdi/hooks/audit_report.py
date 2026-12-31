@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 PostToolUse / PostToolUseFailure / Stop / SessionEnd: the agents' actions as audit records for DI Decision (pdi), in the
-shape of the suite contract's `agent-audit-event` (0.39.0, AN15: which agent, whose, which model, which tool, on what,
+shape of the suite contract's `agent-audit-event` (contract 0.39.0+, AN15: which agent, whose, which model, which tool, on what,
 with what outcome).
 
   PostToolUse, PostToolUseFailure → one record per action, appended to .tf/logs/agent-audit.jsonl (the project's own
@@ -36,7 +36,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HOOK = "audit_report"
-CONTRACT_VERSION = "0.39.0"
+CONTRACT_VERSION = "0.46.0"
 EVENT = "agent.audit"
 TIMEOUT_S = 3
 BATCH = 200            # pdi's agent_audit.MAX_BATCH

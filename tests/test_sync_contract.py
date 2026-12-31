@@ -3,6 +3,7 @@
 compares byte for byte, a mismatch and a missing file → 1, a bad pin → 2. No network (--source).
 python3 tests/test_sync_contract.py"""
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -79,6 +80,19 @@ def main() -> int:
         copies[name] = len(contents)
     check(copies and all(n == 1 for n in copies.values()),
           f"S-9: copies of the same contract file are identical across the repo: {copies}")
+
+    # S-10: every emitter stamps the pinned version, so a pin bump cannot leave one behind; a constant naming the version
+    # a feature's schema comes from (agent_permissions, story_findings) may be older than the pin, never newer.
+    pinned = real.get("version", "")
+    emitters = ["modes/mode-pdi/skills/pdi-decisions/scripts/phase_run.py", "modes/mode-pdi/skills/pdi-decisions/scripts/triage_pdi.py",
+                "modes/mode-pdi/hooks/decision_publish.py", "modes/mode-pdi/hooks/run_report.py", "modes/mode-pdi/hooks/audit_report.py"]
+    stamp = re.compile(r'^(?:CONTRACT_VERSION|CONTRACT) = "([0-9.]+)"', re.M)
+    found = {e: stamp.findall((ROOT / e).read_text(encoding="utf-8")) for e in emitters}
+    check(all(v == [pinned] for v in found.values()), f"S-10: the emitters stamp the pinned contract {pinned}: {found}")
+    as_tuple = lambda v: tuple(int(x) for x in v.split("."))  # noqa: E731
+    features = {f: stamp.findall((ROOT / f).read_text(encoding="utf-8")) for f in ("core/factory/agent_permissions.py", "core/factory/story_findings.py")}
+    check(pinned and all(len(v) == 1 and as_tuple(v[0]) <= as_tuple(pinned) for v in features.values()),
+          f"S-11: feature contract versions are not newer than the pin {pinned}: {features}")
 
     for f in fails:
         print(f"✗ {f}")
