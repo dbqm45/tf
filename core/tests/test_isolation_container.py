@@ -160,6 +160,23 @@ def main() -> int:
     check(hosts == ["api.github.com:140.82.114.6"],
           f"IC-18: the allowed domains' addresses resolved on the host go in as --add-host (unresolvable ones left out): {hosts}")
 
+    def local(host, *a, **k):              # a resolver answering with loopback (seen on a CI runner) or a private address
+        if host == "api.github.com":
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.2", 443)),
+                    (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("140.82.114.6", 443))]
+        if host in ("github.com", "claude.ai"):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.2" if host == "github.com" else "10.0.0.7", 443))]
+        raise socket.gaierror("no such host in the test")
+    socket.getaddrinfo = local
+    try:
+        with tempfile.TemporaryDirectory() as t:
+            args = mod.run_args(project(Path(t), "hosts-local"), [])
+    finally:
+        socket.getaddrinfo = real
+    hosts = [args[i + 1] for i, a in enumerate(args[:-1]) if a == "--add-host"]
+    check(hosts == ["api.github.com:140.82.114.6"],
+          f"IC-18b: only a public address is pinned; a domain with only a loopback or private one is left to the firewall: {hosts}")
+
     df = (ROOT / ".tf" / "factory" / "container" / "Dockerfile").read_text(encoding="utf-8")
     check("@sha256:" in df and "claude-code@" in df and "TF_CONTAINER=1" in df,
           "IC-15: the Dockerfile pins the base image by digest and Claude Code by version, and sets TF_CONTAINER=1")

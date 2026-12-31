@@ -57,6 +57,7 @@ def main() -> int:
             print(f"✗ CI-0: the image builds: {b.stdout[-1500:]}{b.stderr[-1500:]}")
             return 1
         args = mod.run_args(proj, [])
+        print("host pins: " + " ".join(args[i + 1] for i, a in enumerate(args[:-1]) if a == "--add-host"))
         args = args[:args.index(tag) + 1] + ["sh", "-c", PROBE]
         fails = []
         for attempt in range(1, RUNS + 1):     # a fresh container each time: the firewall resolves and pins anew
