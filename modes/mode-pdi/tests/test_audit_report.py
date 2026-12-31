@@ -144,7 +144,7 @@ def main() -> int:
         rec = rows[0] if rows else {}
         check(r.returncode == 0 and len(rows) == 1, f"A-2: one record: {rows} {r.stderr}")
         check(problems(rec, SCHEMA) == [], f"A-2: valid: {problems(rec, SCHEMA)}")
-        check(rec.get("contract_version") == "0.46.0" and rec.get("organization") == "ck-global",
+        check(rec.get("contract_version") == "0.47.0" and rec.get("organization") == "ck-global",
               f"A-2: version and organization: {rec}")
         check(rec.get("action", {}).get("kind") == "propose" and rec["action"].get("tool") == "Edit"
               and rec["action"].get("target") == {"system": "repo", "repo": "ck-global/ev-platform",
