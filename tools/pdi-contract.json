@@ -1,8 +1,9 @@
 {
   "repo": "dbqm45/di-contract",
-  "version": "0.39.0",
+  "version": "0.46.0",
   "version_files": [
-    "modes/mode-pdi/tests/fixtures/pdi-contract/VERSION"
+    "modes/mode-pdi/tests/fixtures/pdi-contract/VERSION",
+    "core/tests/fixtures/contract-comment-noise/VERSION"
   ],
   "files": {
     "problem.schema.json": [
@@ -75,6 +76,12 @@
     ],
     "examples/agent-audit-event.json": [
       "modes/mode-pdi/tests/fixtures/pdi-contract/agent-audit-event.json"
+    ],
+    "fixtures/comment-noise/cases.json": [
+      "core/tests/fixtures/contract-comment-noise/cases.json"
+    ],
+    "fixtures/comment-noise/rules.json": [
+      "core/tests/fixtures/contract-comment-noise/rules.json"
     ]
   }
 }
