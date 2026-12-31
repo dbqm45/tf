@@ -16,6 +16,7 @@
   container.py run [--] [claude arguments]    # build the image when missing, then run the session
 """
 import importlib.util
+import ipaddress
 import json
 import os
 import re
@@ -81,15 +82,18 @@ def allow_domains(root: Path) -> list[str]:
 
 def pinned_hosts(domains: list[str]) -> list[str]:
     """`--add-host <domain>:<address>` for each domain resolved here, on the host: the engine writes them into the
-    container's /etc/hosts (read-only inside), so the firewall and every program use one address per domain."""
+    container's /etc/hosts (read-only inside), so the firewall and every program use one address per domain. Only a
+    public address is pinned: a resolver that answers with a loopback or private one (a CI runner once gave
+    api.github.com 127.0.0.2) would send every request to the wrong place, so such a domain is left to the firewall."""
     out = []
     for d in domains:
         try:
             infos = socket.getaddrinfo(d, 443, socket.AF_INET, socket.SOCK_STREAM)
         except (socket.gaierror, OSError, UnicodeError):
             continue                       # not resolvable here: the firewall resolves it itself at the start
-        if infos:
-            out += ["--add-host", f"{d}:{infos[0][4][0]}"]
+        public = [i[4][0] for i in infos if ipaddress.ip_address(i[4][0]).is_global]
+        if public:
+            out += ["--add-host", f"{d}:{public[0]}"]
     return out
 
 
