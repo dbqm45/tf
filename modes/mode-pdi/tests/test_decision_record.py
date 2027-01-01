@@ -528,6 +528,71 @@ def main() -> int:
         r = run(["decision", "gate", "CHG-99", "--gate", "B1", "--outcome", "approved", "--id", "DEC-44"], repo)
         check(r.returncode != 0 and "change new" in r.stdout, "G-8: no change log → error with a hint")
 
+        # contract 0.48.0 (DV2 part 2): a gate passed by a gate policy rule, not by a person — rule and policy version
+        version = "cd" * 32
+        policy = repo / "policy.json"
+
+        def write_policy(**over):
+            policy.write_text(json.dumps({"rule": "docs-only", "version": version,
+                                          "veto_until": "2027-01-01T12:00:00Z", **over}), encoding="utf-8")
+            return ["--policy", str(policy)]
+
+        r = run(["decision", "gate", "CHG-12", "--gate", "B1", "--outcome", "approved", "--id", "DEC-48",
+                 "--by", "gate policy (docs-only)", *write_policy()], repo)
+        entry = dec.read_text(encoding="utf-8").split("- id: DEC-48")[-1].split("\n## ")[0]
+        check(r.returncode == 0 and "- authority: policy" in entry and "- policy_rule: docs-only" in entry
+              and f"- policy_version: {version}" in entry and "- veto_until: 2027-01-01T12:00:00Z" in entry
+              and "- drafted_by: human" in entry and "rule docs-only" in entry.split("- why:")[1].splitlines()[0],
+              f"GP-1: --policy records the rule, the policy version and the veto window: {r.stdout}{entry}")
+        r = run(["check"], repo)
+        check(r.returncode == 0, f"GP-2: an entry passed by a policy rule passes check: {r.stdout}")
+        r = run(["decision", "export"], repo)
+        exported = next((d for d in jl(r) if d.get("id") == "DEC-48"), {})
+        check(exported.get("authority") == "policy" and exported.get("automation") == {
+            "level": 2, "rule": "docs-only", "policy_version": version, "veto_until": "2027-01-01T12:00:00Z"},
+              f"GP-3: export gives authority policy and automation as in decision.schema.json: {exported}")
+        for n, (args, why) in enumerate((
+                (["--gate", "B2", "--outcome", "changes_requested"], "outcome other than approved"),
+                (["--gate", "B3", "--outcome", "approved"], "B3 always stays with a person"),
+                (["--gate", "B2", "--outcome", "approved", "*rule"], "bad rule id"),
+                (["--gate", "B2", "--outcome", "approved", "*version"], "bad policy version"),
+                (["--gate", "B2", "--outcome", "approved", "*veto"], "bad veto_until"),
+                (["--gate", "B2", "--outcome", "approved", "*missing"], "veto_until missing"))):
+            over = {"*rule": {"rule": "Docs Only"}, "*version": {"version": "abc"}, "*veto": {"veto_until": "jutro"},
+                    "*missing": {"veto_until": None}}.get(args[-1], {})
+            flags = write_policy(**over)
+            if over.get("veto_until", "") is None:
+                data = json.loads(policy.read_text(encoding="utf-8"))
+                del data["veto_until"]
+                policy.write_text(json.dumps(data), encoding="utf-8")
+            dec_id = f"DEC-6{n}"
+            r = run(["decision", "gate", "CHG-12", *[a for a in args if not a.startswith("*")], "--id", dec_id,
+                     *flags], repo)
+            check(r.returncode != 0 and dec_id not in dec.read_text(encoding="utf-8"),
+                  f"GP-4: {why} → error, nothing written: {r.stdout}")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        run(["change", "new", "CHG-7"], repo)
+        dec = repo / "docs" / "project" / "changes" / "CHG-7" / "decisions.md"
+        base = dec.read_text(encoding="utf-8")
+        entry = ("\n## Gate B1: approved\n- ref: CHG-7/D1\n- id: DEC-9\n- sent: yes\n- date: 2027-01-01\n"
+                 "- by: gate policy (docs-only)\n- kind: gate\n- why: passed by a rule\n- source: manual\n"
+                 "- drafted_by: human\n")
+        for extra, why in (("- policy_rule: docs-only\n", "policy fields without authority: policy"),
+                           ("- authority: policy\n- policy_rule: docs-only\n", "authority: policy without a version"),
+                           ("- authority: decider\n", "authority other than policy")):
+            dec.write_text(base + entry + extra, encoding="utf-8")
+            r = run(["check"], repo)
+            check(r.returncode != 0 and "CHG-7/D1" in r.stdout, f"GP-5: {why} → check error: {r.stdout}")
+        dec.write_text(base + entry.replace("approved", "rejected") + "- authority: policy\n- policy_rule: docs-only\n"
+                       f"- policy_version: {'ef' * 32}\n- veto_until: 2027-01-01T12:00:00Z\n", encoding="utf-8")
+        r = run(["check"], repo)
+        check(r.returncode != 0 and "approved" in r.stdout, f"GP-6: a policy entry is an approved gate only: {r.stdout}")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        run(["change", "new", "CHG-12"], repo)
         # --- report date in the header (pdi contract 0.5.0, lead time from the report in ShipScope) ---
         r = run(["change", "new", "CHG-30", "--source", "PRB-3", "--source-reported-at", "2026-10-20"], repo)
         h = header(repo / "docs" / "project" / "changes" / "CHG-30" / "intent.md")
@@ -635,6 +700,13 @@ def main() -> int:
     item = props.get("answers", {}).get("items", {})
     check(set(item.get("required", [])) == {"question", "answer"} and item.get("additionalProperties") is False,
           f"K-4: answers in the contract = question/answer pairs written by --answers and import: {item}")
+    auto = props["automation"]["properties"]
+    events = json.loads((FIX / "event.schema.json").read_text(encoding="utf-8"))
+    gate_policy = events["$defs"]["gate_decided"]["properties"]["policy"]["properties"]
+    check("policy" in props["authority"]["enum"] and drec.POLICY_RULE.pattern == gate_policy["rule"]["pattern"]
+          and drec.SHA256.pattern == gate_policy["version"]["pattern"] == auto["policy_version"]["pattern"]
+          and drec.MOMENT.pattern == gate_policy["veto_until"]["pattern"] == auto["veto_until"]["pattern"],
+          "K-4b: --policy checks rule, version and veto_until as gate.decided.policy and automation (contract 0.48.0)")
     example = json.loads((FIX / "decision.json").read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp)
