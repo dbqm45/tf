@@ -3,6 +3,10 @@
 Format: newest version on top. `python3 factory/update.py --check` shows entries newer than the installed version.
 Versions up to 2.45.0 are the history of claude-team-factory, from which this core was extracted.
 
+## [25.53.0] — 2027-01-01
+### Added
+- **mode-pdi:** pin contract 0.48.0 and record gate policy passes (#592)
+
 ## [25.52.2] — 2026-12-31
 ### Fixed
 - **core:** pin only public addresses in the session container (#591)
