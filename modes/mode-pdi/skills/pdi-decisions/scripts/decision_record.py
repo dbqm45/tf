@@ -36,10 +36,13 @@ Change log conforming to the pdi 0.3.0 contract (contract/change.schema.json; fr
   python3 .claude/skills/pdi-decisions/scripts/decision_record.py decision export
       JSON of all project decisions (with number and sent state)
   python3 .claude/skills/pdi-decisions/scripts/decision_record.py decision gate CHG-12 --gate B1 --outcome approved \
-      --id DEC-41 [--by pdi] [--date YYYY-MM-DD] [--why "…"] [--answers FILE] [--artifact-sha256 HEX]
+      --id DEC-41 [--by pdi] [--date YYYY-MM-DD] [--why "…"] [--answers FILE] [--artifact-sha256 HEX] [--policy FILE]
       a decision from the pdi inbox (gate.decided, inputs of the sdlc-phase.yml template) as an entry with a number and sent: yes;
       a repeat with the same number appends nothing; --answers: JSON [{question, answer}] — the human's answers to
-      questions from `## Gate questions` (pdi contract 0.12.0, field answers), in the entry as `question`/`answer` pairs
+      questions from `## Gate questions` (pdi contract 0.12.0, field answers), in the entry as `question`/`answer` pairs;
+      --policy: JSON {rule, version, veto_until} — gate.decided.policy (contract 0.48.0, DV2 part 2): a rule of the gate
+      policy a human adopted passed the gate after the veto window, not a person; only `approved` at B1, B2 or
+      design-review; the entry gets `authority: policy`, `policy_rule`, `policy_version` and `veto_until`
   python3 .claude/skills/pdi-decisions/scripts/decision_record.py decision import CHG-12 --json FILE
       decisions of the change from the pdi register (links.chg; JSON list {id, statement, why, decided_at, decided_by, kind,
       source_kind, drafted_by, answers?}) as entries with a number, sent: yes and origin: pdi; a decision whose number
@@ -65,6 +68,12 @@ REQUIRED = ("artifact", "phase", "status", "version", "created", "updated", "cha
 OUTCOMES = ("approved", "changes_requested", "rejected")   # gate.decided w kontrakcie pdi 0.4.0
 KINDS = ("product", "technical", "process", "triage", "intent", "gate", "other")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
+# gate.decided.policy (contract 0.48.0, DV2 part 2): the rule's id from gate-policy.yaml, the policy version (SHA-256 of
+# the file) and the end of the veto window; only these gates can be passed by a rule (contract.json gate_policy.gates).
+POLICY_RULE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+MOMENT = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
+POLICY_GATES = ("B1", "B2", "design-review")
+POLICY_FIELDS = ("policy_rule", "policy_version", "veto_until")
 # applies_to (contract 0.22.0, decision-record.md §4a): a path pattern relative to the repo root and a component name;
 # in an entry the lists are comma-separated, so a pattern has no comma.
 PATH_PATTERN = re.compile(r"^(?!/)(?!.*(?:^|/)\.{1,2}(?:/|$))[^\\,]{1,300}$")
@@ -81,7 +90,8 @@ ENTRY = ("ref", "id", "sent", "date", "by", "kind", "why", "source", "tool", "dr
          "applies_to", "components",  # contract 0.22.0: what the decision applies to in the code
          "reversibility",    # contract 0.19.0: local | broad | one_way
          "verify", "verify_kind",  # contract 0.14.0 confirmation {how, kind}: how to check the decision was carried out
-         "supersedes")       # the decision this one replaces: a local ref (CHG-n/Dn) or a pdi number (DEC-n)
+         "supersedes",       # the decision this one replaces: a local ref (CHG-n/Dn) or a pdi number (DEC-n)
+         "authority", "policy_rule", "policy_version", "veto_until")   # contract 0.48.0: a gate passed by a policy rule
 REVERSIBILITY = ("local", "broad", "one_way")
 VERIFY_KINDS = ("test", "ci_check", "review", "metric", "manual")
 LOCAL_REF = re.compile(r"^[A-Z][A-Z0-9]+-[0-9]+/D[0-9]+$")
@@ -270,6 +280,10 @@ def as_record(e: dict, change_header: dict, ids: dict | None = None) -> dict:
         out["reversibility"] = e["reversibility"]
     if e.get("verify"):
         out["confirmation"] = {"how": e["verify"], **({"kind": e["verify_kind"]} if e.get("verify_kind") else {})}
+    if e.get("authority") == "policy":   # contract 0.48.0: automation level 2 with the rule and the policy version
+        out["authority"] = "policy"
+        out["automation"] = {"level": 2, "rule": e.get("policy_rule", ""), "policy_version": e.get("policy_version", ""),
+                             "veto_until": e.get("veto_until", "")}
     sup = (ids or {}).get(e.get("supersedes"), e.get("supersedes"))
     if sup and KEY.match(sup):   # a local ref not yet numbered by pdi cannot be sent; pdi links it once it has a number
         out["supersedes"] = sup
@@ -362,6 +376,46 @@ def decision_add(a) -> int:
     return 0
 
 
+def policy_errors(policy, gate: str, outcome: str) -> list[str]:
+    """What is wrong with gate.decided.policy (contract 0.48.0) for this gate and outcome; [] when it fits."""
+    if not isinstance(policy, dict) or set(policy) != {"rule", "version", "veto_until"}:
+        return ["--policy: JSON object {rule, version, veto_until} (gate.decided.policy, contract 0.48.0)"]
+    errs = [f"--policy rule '{policy['rule']}' — a rule id from gate-policy.yaml, e.g. docs-only"
+            for _ in [0] if not (isinstance(policy["rule"], str) and POLICY_RULE.match(policy["rule"])
+                                 and len(policy["rule"]) <= 60)]
+    errs += ["--policy version — SHA-256 of gate-policy.yaml, 64 hex characters"
+             for _ in [0] if not (isinstance(policy["version"], str) and SHA256.match(policy["version"]))]
+    errs += ["--policy veto_until — YYYY-MM-DDTHH:MM:SSZ (UTC)"
+             for _ in [0] if not (isinstance(policy["veto_until"], str) and MOMENT.match(policy["veto_until"]))]
+    errs += [f"--policy only with --outcome approved (a rule never stops a gate), not {outcome}"
+             for _ in [0] if outcome != "approved"]
+    errs += [f"--policy only at {', '.join(POLICY_GATES)}: gate {gate} always stays with a person"
+             for _ in [0] if gate not in POLICY_GATES]
+    return errs
+
+
+def load_policy(path: str):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ValueError(f"--policy {path}: {e}") from e
+
+
+def entry_policy_errors(e: dict) -> list[str]:
+    """A gate entry passed by a policy rule: authority: policy with the rule, version and veto window, approved only."""
+    present = [k for k in POLICY_FIELDS if e.get(k) is not None]
+    if e.get("authority") is None:
+        return [f"{', '.join(present)} only with authority: policy"] if present else []
+    if e["authority"] != "policy":
+        return [f"authority '{e['authority']}' — only policy (a gate passed by a gate policy rule, contract 0.48.0)"]
+    gate, _, outcome = e.get("statement", "").removeprefix("Gate ").rpartition(": ")
+    policy = {"rule": e.get("policy_rule"), "version": e.get("policy_version"), "veto_until": e.get("veto_until")}
+    errs = [m.replace("--policy ", "").replace("--outcome ", "outcome ") for m in policy_errors(policy, gate, outcome)]
+    errs += ["authority: policy only on a gate entry (kind: gate, sent: yes)"
+             for _ in [0] if e.get("kind") != "gate" or e.get("sent") != "yes"]
+    return errs
+
+
 def decision_gate(a) -> int:
     """A decision made in the pdi inbox: the register already assigned the number, so the entry is sent right away."""
     f = decisions_file(a.key) if KEY.match(a.key) else None
@@ -379,8 +433,13 @@ def decision_gate(a) -> int:
         return 1
     try:
         answers = load_answers(a.answers) if a.answers else []
+        policy = load_policy(a.policy) if a.policy else None
     except ValueError as e:
         print(f"✗ {e}")
+        return 1
+    errs = policy_errors(policy, a.gate.strip(), a.outcome) if policy is not None else []
+    if errs:
+        print("✗ " + "; ".join(errs))
         return 1
     entries = parse_entries(f)
     same = next((e for e in entries if e.get("id") == a.id), None)
@@ -391,14 +450,21 @@ def decision_gate(a) -> int:
     ref = f"{a.key}/D{n}"
     # The finding and rationale from pdi (PRB-3) in one row, because an entry is a `- field: value` list.
     why = " ".join((a.why or "").split())
+    if policy:
+        passed = (f"passed by gate policy rule {policy['rule']} (policy {policy['version'][:12]}) "
+                  f"with no veto until {policy['veto_until']}")
+        why = f"{passed}. {why}" if why else passed
     why = f"{why} (decision in the pdi gate inbox, {a.id})" if why else (
         f"decision in the pdi gate inbox ({a.id}); rationale in the pdi registry")
     entry = (f"\n## Gate {a.gate.strip()}: {a.outcome}\n- ref: {ref}\n- id: {a.id}\n- sent: yes\n"
              f"- date: {a.date or dt.date.today().isoformat()}\n- by: {a.by.strip()}\n- kind: gate\n"
              f"- why: {one_line(why)}\n- source: manual\n- drafted_by: human\n"
-             + (f"- artifact_sha256: {a.artifact_sha256}\n" if a.artifact_sha256 else "") + answers_lines(answers))
+             + (f"- artifact_sha256: {a.artifact_sha256}\n" if a.artifact_sha256 else "")
+             + (f"- authority: policy\n- policy_rule: {policy['rule']}\n- policy_version: {policy['version']}\n"
+                f"- veto_until: {policy['veto_until']}\n" if policy else "") + answers_lines(answers))
     f.write_text(f.read_text(encoding="utf-8").rstrip("\n") + "\n" + entry, encoding="utf-8")
     told = f", answers to questions: {len(answers)}" if answers else ""
+    told += f", passed by gate policy rule {policy['rule']}" if policy else ""
     print(f"✓ {ref} in {f} ({a.id}, sent: yes{told})")
     return 0
 
@@ -560,6 +626,7 @@ def check_entries(path: Path) -> list[str]:
             errs.append(f"{r}: origin '{e['origin']}' — only {', '.join(ORIGINS)} (decision import)")
         if e.get("origin") == "pdi" and not e.get("id"):
             errs.append(f"{r}: origin: pdi without an id number")
+        errs += [f"{r}: {m}" for m in entry_policy_errors(e)]
         for q, ans in e.get("answers") or []:
             if not q or not ans:
                 errs.append(f"{r}: `- question:` and `- answer:` lines go in pairs, both non-empty")
@@ -1088,6 +1155,8 @@ def main(argv: list[str]) -> int:
     gate.add_argument("--why", help="decision statement and rationale from the pdi registry (goes into the entry)")
     gate.add_argument("--answers", help="JSON file [{question, answer}] — answers to the gate questions (pdi 0.12.0)")
     gate.add_argument("--artifact-sha256", help="SHA-256 of the artifact version approved at the gate (contract 0.21.0)")
+    gate.add_argument("--policy", help="JSON file {rule, version, veto_until} — the gate passed by a gate policy rule "
+                                       "(gate.decided.policy, contract 0.48.0)")
     imp = dec.add_parser("import")
     imp.add_argument("key")
     imp.add_argument("--json", required=True, help="JSON file with the change decisions from the pdi registry (links.chg)")

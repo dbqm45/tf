@@ -774,6 +774,9 @@ if sys.argv[1:3] == ["pr", "create"]:
     check("      artifact_sha256:\n" in body and "APPROVED_ARTIFACT: ${{ inputs.artifact_sha256 }}" in body
           and '--artifact-sha256 "$APPROVED_ARTIFACT"' in body,
           "PIN-W1: the template takes the approved artifact hash and passes it to decision gate")
+    check("      policy:\n" in body and "GATE_POLICY: ${{ inputs.policy }}" in body
+          and body.count("${{ inputs.policy }}") == 1 and '--policy "$RUNNER_TEMP/policy.json"' in body,
+          "GP-W1: the template takes gate.decided.policy (contract 0.48.0) through env and passes it to decision gate")
     check(all(body.count("${{ inputs." + k + " }}") == 1 and f"{v}: ${{{{ inputs.{k} }}}}" in body
               for k, v in (("decision_text", "DECISION_TEXT"), ("answers", "ANSWERS"), ("decisions", "DECISIONS"))),
           "Z1-W2: pdi inputs only through env, never directly in run:")

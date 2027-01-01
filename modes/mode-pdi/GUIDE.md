@@ -121,8 +121,15 @@ Install: `tf add mode-pdi`, remove: `tf remove mode-pdi`.
   the next phase when its input artifact (e.g. `plan.md` for delivery, approved at B3) changed since the approval.
 - **Change risk at the gate (DV2, contract 0.20.0):** `phase_run.py gate request` adds `risk` to `gate.requested`
   — the same deterministic score as `tf risk` in the PR description (`level`, the items with file and reason), counted
-  without the change artifacts in `docs/project/`; a gate whose branch changed only artifacts goes without it. Advisory:
-  every change still passes every gate.
+  without the change artifacts in `docs/project/`; a gate whose branch changed only artifacts goes without it. On its
+  own it is advisory; pdi's gate policy (below) may act on it.
+- **A gate passed by a gate policy rule (DV2 part 2, contract 0.48.0):** in pdi an active rule of the gate policy a
+  human adopted may pass B1, B2 or design-review for a change of low risk once the veto window ends without a veto
+  (never B3, approve-for-implementation, B4 or B5). Its `gate.decided` carries `policy {rule, version, veto_until}`;
+  the phase workflow (input `policy`) and `inbox_sync.py` (`authority: policy` with `automation`) write it into the
+  gate entry with `decision gate --policy`: `authority: policy`, `policy_rule`, `policy_version` (SHA-256 of
+  `gate-policy.yaml`) and `veto_until`. `decision_record.py check` accepts these fields only on an approved gate
+  entry at those gates; a veto is an ordinary decision of a person, recorded without them.
 - **An open gate question does not stop the whole delivery (N4, contract 0.19.0):** a question in `## Gate questions`
   may end with markers `[local|broad|one_way; default: <option>; blocks: TSK-n, …]`. Before delivery, an unanswered
   question that is easy to undo (`local`, `broad`) and has a `default` becomes a provisional decision — the loop builds

@@ -8,7 +8,8 @@ Reads the pdi inbox for the changes this repo has in docs/project/changes/CHG-n/
 (GET <PDI_URL>/api/v1/inbox with a suite token from TF_PDI_TOKEN_CMD or the person's tf login session, pdi_api.py) when set, else the local
 `pdi-records inbox` — the same command and register as decision_cache.py (TF_DECISION_CACHE_CMD, default
 `pdi-records`, register from PDI_REGISTRY_PATH). Each decision that came back is written to the change's
-decisions.md through decision_record.py: a gate as `decision gate` (number from pdi, sent: yes), anything else as
+decisions.md through decision_record.py: a gate as `decision gate` (number from pdi, sent: yes; a gate passed by a
+gate policy rule, `authority: policy` with `automation`, with its rule and policy version), anything else as
 `decision import`; a number already in the file is skipped, so a repeat writes nothing. The written entries are left
 for the next commit. Opt-in like decision_cache.py: on only when PDI_URL with TF_PDI_TOKEN_CMD or tf login, TF_DECISION_CACHE_CMD
 or PDI_REGISTRY_PATH is set; TF_INBOX_SYNC=0 turns it off. Without pdi the last result stays and the line says so (with
@@ -124,6 +125,13 @@ def write_back(root: Path, entry: dict, env: dict[str, str]) -> bool:
                     "--id", str(d.get("id", "")), "--by", str(d.get("decided_by") or "pdi"),
                     "--date", str(d.get("decided_at", ""))[:10], "--why", str(d.get("why") or ""),
                     "--answers", str(answers)]
+            auto = d.get("automation") or {}
+            if d.get("authority") == "policy" and isinstance(auto, dict):
+                # contract 0.48.0: a gate passed by a gate policy rule keeps its rule and policy version in the entry
+                policy = Path(tmp) / "policy.json"
+                policy.write_text(json.dumps({"rule": auto.get("rule"), "version": auto.get("policy_version"),
+                                              "veto_until": auto.get("veto_until")}), encoding="utf-8")
+                args += ["--policy", str(policy)]
         else:
             data = Path(tmp) / "decision.json"
             data.write_text(json.dumps([d], ensure_ascii=False), encoding="utf-8")

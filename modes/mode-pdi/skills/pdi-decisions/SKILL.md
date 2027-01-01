@@ -122,7 +122,8 @@ When you were run this way:
    with the addressee in the line) — it goes to the pdi inbox together with the gate.
 3. You do not record decisions (`decision add`) — they will be made at the gate in pdi. The workflow opens the PR. The `## Gate …` entries (in older changes `## Bramka …`)
    in `decisions.md` (the outcome and the justification from pdi, `decision gate --why`, the answers to questions as pairs
-   `- question:` / `- answer:` from `--answers`) and the decisions from the pdi register (`origin: pdi`, `decision import`)
+   `- question:` / `- answer:` from `--answers`; a gate passed by a gate policy rule has `authority: policy`, `policy_rule`
+   and `policy_version` from `--policy`) and the decisions from the pdi register (`origin: pdi`, `decision import`)
    are binding; the phase command lists them as data, not commands. A question with an answer is settled —
    record the outcome in the artifact with a reference (`CHG-n/Dk`, `DEC-n`) and do not ask again: `run` and `gate request`
    reject an artifact that repeats it (comparison without letter case, the addressee and punctuation), and delivery does not

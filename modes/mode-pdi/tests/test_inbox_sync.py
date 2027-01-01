@@ -109,6 +109,21 @@ def main() -> int:
         again = (project / "docs" / "project" / "changes" / "CHG-12" / "decisions.md").read_text(encoding="utf-8")
         check(again == decisions and "Wróciło" not in r.stdout, f"I-3: repeat writes nothing {r.stdout}")
 
+        # I-5: a gate passed by a gate policy rule (contract 0.48.0) keeps its rule and policy version in decisions.md
+        automation = {"level": 2, "rule": "docs-only", "policy_version": "ab" * 32, "veto_until": "2026-12-07T09:30:00Z"}
+        box["decided"].append({"item": "evt-3", "kind": "gate", "change": "CHG-12", "gate": "B1", "outcome": "approved",
+                               "decided_at": "2026-12-07T10:00:00Z",
+                               "decision": {**DECISION, "id": "DEC-42", "statement": "B1 przepuszczona regułą.",
+                                            "decided_by": "polityka bramek (docs-only)", "answers": [],
+                                            "authority": "policy", "automation": automation}})
+        box_file.write_text(json.dumps(box), encoding="utf-8")
+        r = run(project, on)
+        passed = (project / "docs" / "project" / "changes" / "CHG-12" / "decisions.md").read_text(encoding="utf-8")
+        entry = passed.split("- id: DEC-42")[-1]
+        check(r.returncode == 0 and "## Gate B1: approved" in passed and "- authority: policy" in entry
+              and "- policy_rule: docs-only" in entry and f"- policy_version: {'ab' * 32}" in entry
+              and "- veto_until: 2026-12-07T09:30:00Z" in entry, f"I-5: policy pass written {r.stdout}{entry}")
+
         # I-4: pdi unavailable — the last state stays, the line says so, the session goes on; `status` reads the state
         r = run(project, {**on, "FAKE_FAIL": "1"})
         check(r.returncode == 0 and "nieaktualne, pdi niedostępne" in r.stdout, f"I-4: stale line {r.stdout}")
